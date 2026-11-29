@@ -1,44 +1,114 @@
 ---
-import { requestableProducts, statusLabels } from "../data/products";
-import { site, withBase } from "../config/site";
+import { getProduct } from "../data/products";
+import { whatsappUrl } from "../config/site";
+
+const milk = getProduct("fresh-goat-milk");
+const fallback = whatsappUrl("Hello, I am enquiring from the Fresh Goat Milk first-batch page. My locality or PIN code is ____. I would like ____ (500 ml or 1 litre). Please confirm current availability, final price and pickup or delivery options for my area.");
 ---
-<section class="section section-cream trial-builder-section" id="trial-request">
-  <div class="container">
-    <div class="request-layout trial-request-layout" data-request-builder data-whatsapp={site.whatsappNumber} data-max-quantity={site.maxRequestQuantity}>
-      <div class="request-products">
-        <div class="trial-product-heading"><h2>Choose products</h2><span>500 ml selected</span></div>
-        {requestableProducts.map((product) => <article class="request-product" data-product-id={product.id} data-product-name={product.name}>
-          <div><p class="status">{statusLabels[product.status]}</p><h3>{product.name}</h3>{product.id === "goat-milk-paneer" && <p class="product-add-on">Optional add-on for the same request</p>}</div>
-          {product.indicativePackSizes.map((size, index) => {
-            const initial = product.id === "fresh-goat-milk" && index === 0 ? 1 : 0;
-            return <div class="pack-control" data-size={size} data-initial-quantity={initial}>
-              <span>{size}</span>
-              <div class="quantity-control" role="group" aria-label={`${product.name}, ${size} quantity`}>
-                <button type="button" data-action="decrease" aria-label={`Remove one ${product.name}, ${size}`}>−</button>
-                <output aria-live="polite">{initial}</output>
-                <button type="button" data-action="increase" aria-label={`Add one ${product.name}, ${size}`}>+</button>
-              </div>
-            </div>;
-          })}
-        </article>)}
+<section class="trial-order" id="trial-request" aria-labelledby="trial-order-title">
+  <h2 id="trial-order-title">Check your first batch</h2>
+  <form id="trial-form" data-trial-product={milk.id} hidden>
+    <fieldset>
+      <legend>Choose a pack size</legend>
+      <div class="pack-options">
+        {milk.indicativePackSizes.map((size, index) => (
+          <label class="pack-option">
+            <input type="radio" name="pack" value={size} checked={index === 0} required />
+            <span>{size}</span>
+          </label>
+        ))}
       </div>
-      <aside class="form-panel trial-form-panel" aria-label="Trial request details">
-        <p class="eyebrow">One quick check</p><h2>Your details</h2>
-        <form id="batch-form" novalidate>
-          <div class="field-grid">
-            <div class="field"><label for="request-name">Name *</label><input id="request-name" name="name" autocomplete="name" required aria-describedby="request-name-error"><p class="field-error" id="request-name-error"></p></div>
-            <div class="field"><label for="request-area">Area or postcode *</label><input id="request-area" name="area" autocomplete="postal-code" required aria-describedby="request-area-help request-area-error"><p class="field-help" id="request-area-help">Pune and nearby service areas. <a href={withBase("/delivery-areas")}>View delivery areas</a>.</p><p class="field-error" id="request-area-error"></p></div>
-            <div class="field"><label for="request-arrangement">Preferred arrangement *</label><select id="request-arrangement" name="arrangement" required aria-describedby="request-arrangement-error"><option value="">Select a preference</option><option>Pickup, if available</option><option>Delivery, if available</option><option>Either option</option></select><p class="field-error" id="request-arrangement-error"></p></div>
-            <div class="field"><label for="request-date">Preferred date</label><input id="request-date" name="date" type="date" aria-describedby="request-date-error"><p class="field-error" id="request-date-error"></p></div>
-            <div class="field trial-field-full"><label for="request-notes">Anything we should know?</label><textarea id="request-notes" name="notes" placeholder="Timing or practical details"></textarea></div>
-          </div>
-          <button class="button button-accent trial-submit" type="submit"><span class="trial-submit-full">Check price &amp; availability on WhatsApp</span><span class="trial-submit-short">Check on WhatsApp</span> <span aria-hidden="true">↗</span></button>
-          <p class="submit-reassurance">No payment on this page. Review the prepared message before sending.</p>
-          <p id="request-status" class="form-status" role="status" aria-live="polite"></p>
-          <p class="privacy-note">Your entries stay in this page until you continue to WhatsApp. Read our <a href={withBase("/privacy")}>privacy information</a>.</p>
-        </form>
-        <div class="fallback" data-fallback hidden><h4>Your prepared request</h4><pre data-request-text></pre><button class="button button-secondary" type="button" data-copy-request>Copy request</button><p>WhatsApp: {site.phoneDisplay}</p><p data-copy-status role="status" aria-live="polite"></p></div>
-      </aside>
-    </div>
-  </div>
+    </fieldset>
+    <label class="area-label" for="trial-area">Locality or PIN code</label>
+    <input class="area-input" id="trial-area" type="text" placeholder="e.g. Kothrud or 411038" maxlength="80" pattern={".*\\S.*"} required />
+    <button class="button button-accent button-arrow" type="submit" data-analytics-location="trial_order" data-analytics-label="Check price and availability on WhatsApp">
+      Check on WhatsApp <span aria-hidden="true">↗</span>
+    </button>
+  </form>
+  <a class="button button-accent button-arrow" href={fallback} id="trial-whatsapp" data-analytics-location="trial_order_fallback" data-analytics-label="Ask about the first batch on WhatsApp">
+    Check on WhatsApp <span aria-hidden="true">↗</span>
+  </a>
+  <p class="trial-reassurance">Review your message in WhatsApp. No payment now.</p>
 </section>
+
+<script>
+  import { whatsappUrl } from "../config/site";
+
+  const form = document.querySelector<HTMLFormElement>("#trial-form");
+  const area = document.querySelector<HTMLInputElement>("#trial-area");
+  const fallback = document.querySelector<HTMLAnchorElement>("#trial-whatsapp");
+
+  if (form && area && fallback) {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const pack = form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
+      if (!pack) return;
+
+      const whatsapp = whatsappUrl(`Hello, I am enquiring from the Fresh Goat Milk first-batch page. My locality or PIN code is ${area.value.trim()}. I would like one ${pack.value} pack. Please confirm current availability, final price and pickup or delivery options for my area.`);
+
+      // Track the handoff with fixed metadata only. The enquiry details go to WhatsApp.
+      Reflect.get(window, "hhbTrack")?.("batch_request_handoff", {
+        form_type: "first_batch",
+        product_id: form.dataset.trialProduct,
+        pack_size: pack.value,
+        cta_location: "trial_order",
+        contact_method: "whatsapp"
+      });
+      window.location.assign(whatsapp);
+    });
+
+    form.hidden = false;
+    fallback.hidden = true;
+  }
+</script>
+
+<style>
+  .trial-order {
+    padding: clamp(1.1rem, 3vw, 1.75rem);
+    color: var(--milk);
+    background: var(--forest);
+    border-radius: var(--radius-md);
+  }
+
+  .trial-order h2 {
+    margin-bottom: .95rem;
+    color: var(--milk);
+    font-size: clamp(1.75rem, 3vw, 2.5rem);
+  }
+
+  .trial-order fieldset { min-width: 0; margin: 0 0 .85rem; padding: 0; border: 0; }
+  .trial-order legend, .area-label { display: block; margin-bottom: .35rem; font-size: .84rem; font-weight: 750; }
+  .pack-options { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pack-option {
+    display: flex;
+    min-height: 46px;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    padding: .4rem .6rem;
+    border: 1px solid rgba(255, 250, 240, .52);
+    border-radius: var(--radius-sm);
+    font-weight: 750;
+    cursor: pointer;
+  }
+
+  .pack-option input { margin: 0; accent-color: var(--forest); }
+  .pack-option:has(:checked) { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
+  .pack-option:has(:focus-visible) { outline: 3px solid var(--honey); outline-offset: 3px; }
+  .pack-option input:focus-visible { outline: none; }
+  .area-input {
+    width: 100%;
+    min-height: 46px;
+    padding: .55rem .75rem;
+    color: var(--ink);
+    background: var(--milk);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+
+  .area-input::placeholder { color: var(--muted); }
+  .trial-order .button { width: 100%; margin-top: .8rem; }
+  .trial-order .button[hidden] { display: none; }
+  .trial-order .button:focus-visible { outline-color: var(--milk); }
+  .trial-reassurance { margin: .55rem 0 0; font-size: .79rem; line-height: 1.45; text-align: center; }
+</style>

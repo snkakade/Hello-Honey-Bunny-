@@ -1,60 +1,173 @@
 ---
 import { Picture } from "astro:assets";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import Breadcrumbs from "../components/Breadcrumbs.astro";
+import FaqAccordion from "../components/FaqAccordion.astro";
 import TrialRequestBuilder from "../components/TrialRequestBuilder.astro";
 import milkArt from "../assets/images/illustrated-milk-v3.webp";
-import { whatsappUrl, withBase } from "../config/site";
+import { withBase } from "../config/site";
+import { deliveryRoutes } from "../data/deliveryRoutes";
+import { getProduct } from "../data/products";
 
-const trialWhatsapp = whatsappUrl("Hello, I would like to try the current fresh goat milk batch. I am considering 500 ml or 1 litre. Please confirm availability, the current price and the available pickup or delivery option for my area.");
+const milk = getProduct("fresh-goat-milk");
+const faqs = [
+  {
+    category: "First batch",
+    question: "How much does a pack cost?",
+    answer: "Send us your pack size and area. We’ll confirm the final price for the current batch, including the available pickup or delivery arrangement, before you decide."
+  },
+  {
+    category: "First batch",
+    question: "Can I collect my order?",
+    answer: "Ask us whether pickup is available for your batch. Confirm the collection time and arrangement with us before travelling."
+  },
+  {
+    category: "First batch",
+    question: "Can I request extra packs or goat milk paneer?",
+    answer: "Use the full request form if you’d like to ask about more than one pack or include paneer in the same enquiry.",
+    link: { href: "/request-a-batch?product=fresh-goat-milk", label: "Build a milk or paneer request" }
+  },
+  {
+    category: "First batch",
+    question: "How should I store the milk?",
+    answer: milk.storageSummary!,
+    link: { href: "/fresh-goat-milk", label: "Read more about fresh goat milk" }
+  }
+];
 ---
-<BaseLayout title="Try the Current Fresh Goat Milk Batch | Hello Honey Bunny" description="Try 500 ml or 1 litre of the current fresh goat milk batch. Price and the available pickup or delivery option are confirmed on WhatsApp. No subscription required." canonicalPath="/fresh-goat-milk" activePage="milk" image={milkArt.src} imageAlt="Illustrated bottle and glass of fresh goat milk" noindex={true}>
-  <main id="main" class="conversion-page trial-page">
-    <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "Try the current batch" }]} />
-    <section class="conversion-hero">
-      <div class="container conversion-hero-grid">
-        <div class="conversion-copy">
-          <p class="eyebrow">A simple first order</p>
-          <h1>Try the current fresh goat milk batch</h1>
-          <p class="lede">Start with 500 ml or 1 litre. We will confirm the current price and available pickup or delivery option on WhatsApp before you decide.</p>
-          <div class="button-row"><a class="button button-primary button-arrow conversion-primary" href="#trial-request">Start with 500 ml <span aria-hidden="true">↓</span></a><a class="button button-secondary" href={trialWhatsapp} target="_blank" rel="noopener" data-analytics-location="trial_hero" data-analytics-label="Ask about the current trial batch">Ask directly on WhatsApp</a></div>
-          <p class="cta-reassurance">No subscription. No automatic payment. No order until you confirm.</p>
-          <ul class="conversion-trust" aria-label="Trial batch summary">
-            <li><strong>500 ml or 1 L</strong><span>Choose a small first quantity</span></li>
-            <li><strong>Price confirmed first</strong><span>Know the current details before deciding</span></li>
-            <li><strong>Handled personally</strong><span>Pickup or delivery depends on your area</span></li>
-          </ul>
+<BaseLayout title="Try Fresh Goat Milk in Pune | Hello Honey Bunny" description="Check a first 500 ml or 1 litre goat milk batch from Hello Honey Bunny in Kunjirwadi. We confirm the price and pickup or delivery on WhatsApp." canonicalPath={milk.slug} batchCtaHref="#trial-request" image={milkArt.src} imageAlt={milk.imageAlt} noindex={true}>
+  <main id="main" class="trial-page">
+    <section class="trial-hero" aria-labelledby="trial-title">
+      <div class="container trial-hero-grid">
+        <div class="trial-intro">
+          <p class="eyebrow">From our Kunjirwadi dairy</p>
+          <h1 id="trial-title">Try fresh goat milk in Pune</h1>
+          <p class="lede">Check the batch price and delivery options for Pune and nearby PCMC.</p>
         </div>
-        <div class="conversion-art">
-          <Picture src={milkArt} formats={["avif"]} fallbackFormat="webp" widths={[480, 768, 1100]} sizes="(max-width: 820px) 100vw, 44vw" alt="Illustrated fresh goat milk bottle and glass in a farm landscape" fetchpriority="high" loading="eager" decoding="async" />
-          <div class="offer-ticket" aria-label="Trial offer"><span>Try once</span><strong>500 ml or 1 L</strong><small>No subscription required</small></div>
+        <div class="trial-order-slot"><TrialRequestBuilder /></div>
+        <div class="conversion-art trial-art">
+          <Picture src={milkArt} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 768, 1100]} sizes="(max-width: 739px) calc(100vw - 24px), (max-width: 1280px) 47vw, 595px" alt={milk.imageAlt!} fetchpriority="high" loading="eager" decoding="async" />
         </div>
       </div>
     </section>
-    <TrialRequestBuilder />
-    <section class="section">
-      <div class="container conversion-steps">
-        <div class="section-heading"><p class="eyebrow">Three clear steps</p><h2>Ask first. Decide after the details are clear.</h2></div>
+
+    <div class="container">
+      <ul class="conversion-trust trial-trust" aria-label="What to expect with your first batch">
+        <li><strong>No subscription required</strong><span>Start with one pack and decide if it suits you.</span></li>
+        <li><strong>Price confirmed first</strong><span>See the final price before you accept the order.</span></li>
+        <li><strong>Delivery by planned route</strong><span>We confirm your date and approximate window for the batch.</span></li>
+      </ul>
+    </div>
+
+    <section class="section trial-section">
+      <div class="container conversion-steps trial-steps">
+        <h2>What happens after you enquire?</h2>
         <ol>
-          <li><span>01</span><div><h3>Tell us your area</h3><p>Share your locality and whether you would like 500 ml or 1 litre.</p></div></li>
-          <li><span>02</span><div><h3>Receive the current answer</h3><p>We confirm batch availability, final price and the practical pickup or delivery option.</p></div></li>
-          <li><span>03</span><div><h3>Choose without commitment</h3><p>Confirm this one order only if the available arrangement works for you.</p></div></li>
+          <li><span aria-hidden="true">01</span><div><h3>Send your request</h3><p>Review your pack size and area in WhatsApp, then send the message.</p></div></li>
+          <li><span aria-hidden="true">02</span><div><h3>Get the batch details</h3><p>We reply with availability, final price and the pickup or delivery option for your area.</p></div></li>
+          <li><span aria-hidden="true">03</span><div><h3>Decide if it works</h3><p>Confirm the order once the quantity, price and timing work for you.</p></div></li>
         </ol>
       </div>
     </section>
-    <section class="section">
-      <div class="container conversion-split">
-        <div><p class="eyebrow">What this offer is</p><h2>One batch, before any weekly plan.</h2></div>
-        <div><p class="large-copy">The first order is simply a chance to check the product and the practical delivery arrangement.</p><p>If you later want milk regularly, you can explore a <a href={withBase("/goat-milk-subscription")}>reserved weekly allocation</a>. There is no need to decide now.</p><a class="button button-secondary" href={withBase("/fresh-goat-milk")}>Read full milk information</a></div>
+
+    <section class="section section-cream trial-section">
+      <div class="container trial-delivery">
+        <figure>
+          <img src={withBase("/assets/images/editorial/pune-delivery-landscape.webp")} width="1672" height="941" alt="Illustration of a small dairy delivery vehicle travelling through the Pune countryside" loading="lazy" decoding="async" />
+        </figure>
+        <div>
+          <p class="eyebrow">Pune and nearby PCMC</p>
+          <h2>Can we deliver to your area?</h2>
+          <p>Hello Honey Bunny is a small goat dairy in Kunjirwadi. We consider requests across these planned delivery corridors:</p>
+          <ul class="trial-corridors">
+            {deliveryRoutes.map(({ name }) => <li>{name}</li>)}
+          </ul>
+          <p>We confirm the batch, date and delivery window before accepting an order. Wakad and Shivajinagar need an address review to assign a route.</p>
+          <a class="text-link trial-context-link" href={withBase("/delivery-areas")} data-analytics-location="trial_delivery" data-analytics-label="View published delivery routes">View localities and route days <span aria-hidden="true">→</span></a>
+        </div>
       </div>
     </section>
-    <section class="section final-cta">
-      <div class="container cta-band">
-        <div><p class="eyebrow">Current batch</p><h2>Ready to check 500 ml or 1 litre?</h2><p>Send your area and preferred quantity. We will reply with the current details.</p></div>
-        <a class="button button-light button-arrow" href={trialWhatsapp} target="_blank" rel="noopener" data-analytics-location="trial_final_cta" data-analytics-label="Try the current goat milk batch">Try the current batch <span aria-hidden="true">↗</span></a>
-        <span class="cta-mark" aria-hidden="true">01</span>
+
+    <section class="section trial-section">
+      <div class="container trial-questions">
+        <div>
+          <h2>Questions before you order?</h2>
+          <a class="text-link trial-context-link" href={withBase("/our-farm")}>About Hello Honey Bunny <span aria-hidden="true">→</span></a>
+        </div>
+        <FaqAccordion items={faqs} />
+      </div>
+    </section>
+
+    <section class="section final-cta trial-section">
+      <div class="container cta-band trial-final">
+        <div><h2>Ready to check your first batch?</h2><p>Share your area and pack size to get the current details.</p></div>
+        <a class="button button-light" href="#trial-request" data-analytics-location="trial_final_cta" data-analytics-label="Return to the first-batch enquiry">Check availability</a>
       </div>
     </section>
   </main>
-  <script>import "../scripts/request-builder.js";</script>
 </BaseLayout>
+
+<style>
+  .trial-hero { padding-block: clamp(1.35rem, 4vw, 3.5rem) clamp(1.8rem, 4vw, 3rem); }
+  .trial-hero-grid {
+    display: grid;
+    gap: 1.15rem;
+    grid-template-areas: "intro" "order" "art";
+  }
+
+  .trial-intro { grid-area: intro; }
+  .trial-intro .eyebrow { margin-bottom: .7rem; }
+  .trial-intro h1 { margin-bottom: .65rem; font-size: clamp(2.65rem, 9.5vw, 5.4rem); line-height: 1; }
+  .trial-intro .lede { margin: 0; line-height: 1.5; }
+  .trial-order-slot { grid-area: order; }
+  .trial-art { grid-area: art; width: 100%; }
+  .trial-art picture { border-radius: 50% 50% var(--radius-md) var(--radius-md) / 19% 19% var(--radius-md) var(--radius-md); box-shadow: none; }
+  .trial-art img { aspect-ratio: 16 / 10; object-position: center 60%; }
+  .trial-trust { margin-top: 0; }
+  .trial-trust li { padding: .8rem 1rem; }
+  .trial-trust span { font-size: .83rem; }
+  .trial-section { padding-block: clamp(2.8rem, 6vw, 5.5rem); }
+  .trial-section h2 { font-size: clamp(2.3rem, 5vw, 4.2rem); line-height: 1.02; }
+  .trial-steps { padding-top: 0; }
+  .trial-steps li { padding-inline: 0; }
+  .trial-steps p, .trial-final p { margin-bottom: 0; }
+  .trial-delivery, .trial-questions { display: grid; gap: clamp(1.4rem, 4vw, 4.5rem); }
+  .trial-delivery figure { align-self: center; margin: 0; }
+  .trial-delivery img { width: 100%; border-radius: var(--radius-md); }
+  .trial-corridors {
+    display: grid;
+    gap: .3rem 1.25rem;
+    margin-block: -.25rem 1rem;
+    padding-left: 1.2rem;
+    color: var(--forest);
+    font-size: .94rem;
+    font-weight: 700;
+  }
+
+  .trial-corridors li::marker { color: var(--honey-dark); }
+  .trial-context-link { display: inline-flex; min-height: 44px; align-items: center; gap: .5rem; }
+  .trial-questions :global(.faq-list details:hover) { transform: none; }
+  .trial-final { padding: clamp(1.4rem, 5vw, 3.5rem); }
+  .trial-final .button { flex: 0 0 auto; }
+
+  @media (min-width: 510px) {
+    .trial-corridors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (min-width: 740px) {
+    .trial-hero-grid {
+      align-items: start;
+      column-gap: clamp(1.6rem, 4vw, 4.5rem);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas: "art intro" "art order";
+      grid-template-rows: auto 1fr;
+    }
+
+    .trial-art { align-self: center; }
+    .trial-art img { aspect-ratio: 4 / 5; }
+    .trial-intro h1 { font-size: clamp(2.85rem, 5.3vw, 5.4rem); }
+    .trial-trust li { padding: 1rem 1.25rem; }
+    .trial-steps li { padding-inline: 1rem; }
+    .trial-delivery { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+    .trial-questions { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+  }
+</style>

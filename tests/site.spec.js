@@ -61,15 +61,47 @@ test("sitemap and robots expose canonical production URLs only", async ({ reques
   expect(sitemap).not.toContain(".html"); expect(sitemap).not.toContain("/404"); expect(sitemap).not.toContain("/try-goat-milk");
 });
 
-test("paid trial page is noindex and consolidates to the existing milk page", async ({ page }) => {
+test("paid trial page is noindex and prepares a qualified milk enquiry", async ({ page }) => {
+  await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
+  await page.route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp handoff" }));
   const response = await page.goto("/try-goat-milk"); expect(response.status()).toBe(200);
-  await expect(page.locator("h1")).toHaveText("Try the current fresh goat milk batch");
+  await expect(page.locator("h1")).toHaveText("Try fresh goat milk in Pune");
   await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow");
   await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://hellohoneybunny.com/fresh-goat-milk");
   await expect(page.locator("main")).toContainText("No subscription required");
-  await expect(page.locator("[data-product-id]")).toHaveCount(2);
-  await expect(page.locator("[data-size] output").first()).toHaveText("1");
-  await expect(page.locator("#batch-form button[type='submit']")).toContainText("Check price & availability on WhatsApp");
+  await expect(page.getByRole("radio", { name: "500 ml" })).toBeChecked();
+  await expect(page.getByRole("banner").getByRole("link", { name: "Check Current Batch" })).toHaveAttribute("href", "#trial-request");
+
+  const submit = page.getByRole("button", { name: "Check on WhatsApp" });
+  await submit.click();
+  await expect(page.getByLabel("Locality or PIN code")).toBeFocused();
+  await expect(page).toHaveURL(/\/try-goat-milk$/);
+
+  const handoffs = [];
+  await page.exposeFunction("captureTrialHandoff", (parameters) => handoffs.push(parameters));
+  await page.evaluate(() => {
+    const track = window.hhbTrack;
+    window.hhbTrack = (event, parameters) => {
+      if (event === "batch_request_handoff") window.captureTrialHandoff(parameters);
+      track?.(event, parameters);
+    };
+  });
+
+  await page.getByRole("radio", { name: "1 litre" }).check();
+  await page.getByLabel("Locality or PIN code").fill("Kothrud & Pune");
+  await submit.click();
+  await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
+  const message = new URL(page.url()).searchParams.get("text");
+  expect(message).toContain("first-batch page");
+  expect(message).toContain("Kothrud & Pune");
+  expect(message).toContain("one 1 litre pack");
+  expect(handoffs).toEqual([{
+    form_type: "first_batch",
+    product_id: "fresh-goat-milk",
+    pack_size: "1 litre",
+    cta_location: "trial_order",
+    contact_method: "whatsapp"
+  }]);
 });
 
 test("subscription hero uses the local delivery artwork", async ({ page }) => {
@@ -154,5 +186,12 @@ test("pages have no serious or critical accessibility violations", async ({ page
 });
 
 test("site remains readable without JavaScript and 404 is noindex", async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false }); const page = await context.newPage(); await page.goto("/"); await expect(page.locator("h1")).toBeVisible(); await expect(page.locator("main")).toContainText("Fresh goat milk and paneer"); await page.goto("/404"); await expect(page.locator("h1")).toContainText("could not find"); await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow"); await context.close();
+  const context = await browser.newContext({ javaScriptEnabled: false }); const page = await context.newPage(); await page.goto("/"); await expect(page.locator("h1")).toBeVisible(); await expect(page.locator("main")).toContainText("Fresh goat milk and paneer"); await page.goto("/404"); await expect(page.locator("h1")).toContainText("could not find"); await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow");
+  await page.goto("/try-goat-milk");
+  const fallback = page.getByRole("main").getByRole("link", { name: "Check on WhatsApp" });
+  await expect(fallback).toBeVisible();
+  const message = new URL(await fallback.getAttribute("href")).searchParams.get("text");
+  expect(message).toContain("My locality or PIN code is ____");
+  expect(message).toContain("500 ml or 1 litre");
+  await context.close();
 });
