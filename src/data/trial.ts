@@ -3,6 +3,18 @@ export const trialPacks = [
   { size: "1 litre", price: 365 }
 ] as const;
 
+export function trialOrderMessage({ pack, price, pin }: { pack: string; price: string; pin: string }) {
+  return [
+    "Hello, I’d like to order fresh goat milk.",
+    "",
+    `Pack: ${pack} × 1`,
+    `Listed price: ${price}`,
+    `Delivery PIN: ${pin}`,
+    "",
+    "Please confirm availability, the final total, and delivery or pickup timing."
+  ].join("\n");
+}
+
 export const trialDelivery = "Delivery may be available in 2–3 hours when milk is in stock and your address is on a route we can serve. We confirm your window before accepting the order.";
 
 export const trialConfirmations = [

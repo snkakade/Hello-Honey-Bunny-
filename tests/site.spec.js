@@ -133,9 +133,15 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
   const message = new URL(page.url()).searchParams.get("text");
-  expect(message).toContain("first-batch page");
-  expect(message).toContain("My delivery PIN code is 411008");
-  expect(message).toContain("one 1 litre pack at the listed price of ₹365");
+  expect(message).toBe([
+    "Hello, I’d like to order fresh goat milk.",
+    "",
+    "Pack: 1 litre × 1",
+    "Listed price: ₹365",
+    "Delivery PIN: 411008",
+    "",
+    "Please confirm availability, the final total, and delivery or pickup timing."
+  ].join("\n"));
   expect(handoffs).toEqual([{
     form_type: "first_batch",
     product_id: "fresh-goat-milk",
@@ -233,7 +239,8 @@ test("site remains readable without JavaScript and 404 is noindex", async ({ bro
   const fallback = page.getByRole("main").getByRole("link", { name: "Ask on WhatsApp" });
   await expect(fallback).toBeVisible();
   const message = new URL(await fallback.getAttribute("href")).searchParams.get("text");
-  expect(message).toContain("My 6-digit delivery PIN code is ____");
-  expect(message).toContain("500 ml for ₹265 or 1 litre for ₹365");
+  expect(message).toContain("Pack: ____ × 1");
+  expect(message).toContain("Listed price: 500 ml for ₹265 or 1 litre for ₹365");
+  expect(message).toContain("Delivery PIN: ____");
   await context.close();
 });

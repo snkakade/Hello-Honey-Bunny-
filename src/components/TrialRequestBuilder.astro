@@ -1,11 +1,11 @@
 ---
 import { getProduct } from "../data/products";
 import { whatsappUrl } from "../config/site";
-import { trialPacks } from "../data/trial";
+import { trialOrderMessage, trialPacks } from "../data/trial";
 
 const milk = getProduct("fresh-goat-milk");
 const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`).join(" or ");
-const fallback = whatsappUrl(`Hello, I would like to buy fresh goat milk from the first-batch page. My 6-digit delivery PIN code is ____. My preferred pack is ____ (${packPrices}). Please check availability, the final total and delivery or pickup timing.`);
+const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices, pin: "____" }));
 ---
 <section class="trial-order" id="trial-request" aria-labelledby="trial-order-title">
   <h2 id="trial-order-title">Choose your pack</h2>
@@ -40,6 +40,7 @@ const fallback = whatsappUrl(`Hello, I would like to buy fresh goat milk from th
 <script>
   import { whatsappUrl } from "../config/site";
   import { possibleDeliveryCorridors } from "../data/deliveryPins";
+  import { trialOrderMessage } from "../data/trial";
 
   const form = document.querySelector<HTMLFormElement>("#trial-form");
   const pinInput = document.querySelector<HTMLInputElement>("#trial-pin");
@@ -104,7 +105,7 @@ const fallback = whatsappUrl(`Hello, I would like to buy fresh goat milk from th
         return;
       }
 
-      const whatsapp = whatsappUrl(`Hello, I would like to buy fresh goat milk from the first-batch page. My delivery PIN code is ${pin}. I would like one ${pack.value} pack at the listed price of ₹${pack.dataset.price}. Please check stock, the final total and delivery or pickup timing.`);
+      const whatsapp = whatsappUrl(trialOrderMessage({ pack: pack.value, price: `₹${pack.dataset.price}`, pin }));
 
       // Track the handoff with fixed metadata only. The enquiry details go to WhatsApp.
       Reflect.get(window, "hhbTrack")?.("batch_request_handoff", {
