@@ -90,13 +90,14 @@ const fallback = whatsappUrl(`Hello, I would like to buy fresh goat milk from th
 
       if (pin !== checkedPin) {
         const corridors = possibleDeliveryCorridors(pin);
-        const matched = corridors.length > 0;
+        const matched = pin.startsWith("411") || corridors.length > 0;
+        const routeHint = corridors.length ? ` Your possible route is ${corridors.join(" or ")}.` : "";
         checkedPin = pin;
         coverage = matched ? "possible_route" : "manual_check";
         pinInput.removeAttribute("aria-invalid");
         result.dataset.state = coverage;
         result.textContent = matched
-          ? `This PIN may be served by ${corridors.join(" or ")}. We’ll confirm your exact address and delivery window on WhatsApp.`
+          ? `Your PIN is in our delivery area.${routeHint} We’ll confirm your exact address and delivery window on WhatsApp.`
           : "We’ll need to check this PIN code personally. Ask us on WhatsApp about delivery or pickup.";
         labelButton(matched ? "Continue on WhatsApp" : "Ask on WhatsApp");
         button.focus();

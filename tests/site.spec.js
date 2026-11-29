@@ -108,6 +108,16 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(result).toContainText("West & Central Pune");
   await expect(page).toHaveURL(/\/try-goat-milk$/);
 
+  await pin.fill("412201");
+  await checkDelivery.click();
+  await expect(result).toContainText("Hadapsar & Solapur Road");
+  await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
+
+  await pin.fill("411008");
+  await checkDelivery.click();
+  await expect(result).toContainText("Your PIN is in our delivery area.");
+  await expect(result).toHaveAttribute("data-state", "possible_route");
+
   const handoffs = [];
   await page.exposeFunction("captureTrialHandoff", (parameters) => handoffs.push(parameters));
   await page.evaluate(() => {
@@ -124,7 +134,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
   const message = new URL(page.url()).searchParams.get("text");
   expect(message).toContain("first-batch page");
-  expect(message).toContain("My delivery PIN code is 411038");
+  expect(message).toContain("My delivery PIN code is 411008");
   expect(message).toContain("one 1 litre pack at the listed price of ₹365");
   expect(handoffs).toEqual([{
     form_type: "first_batch",
