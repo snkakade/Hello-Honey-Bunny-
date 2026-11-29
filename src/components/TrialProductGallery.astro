@@ -1,0 +1,155 @@
+---
+import { Image, Picture } from "astro:assets";
+import packPhoto from "../assets/images/trial-milk-packs.webp";
+import pourPhoto from "../assets/images/trial-milk-pour.webp";
+import handlingPhoto from "../assets/images/trial-milk-handling.webp";
+import comparisonPhoto from "../assets/images/trial-milk-comparison.webp";
+import milkArt from "../assets/images/illustrated-milk-v3.webp";
+import { trialConfirmations } from "../data/trial";
+
+const slides = [
+  { title: "Pack sizes", image: packPhoto, alt: "Mockup of a small and a large glass bottle filled with milk", caption: "Fresh goat milk in 500 ml and 1 litre packs.", note: "Packaging shown is a mockup." },
+  { title: "Milk & storage", image: pourPhoto, alt: "Milk being poured from a glass bottle into a tumbler", caption: "Keep refrigerated. Follow the storage and use-by guidance for your batch.", note: "Serving illustration." },
+  { title: "Five order checks", image: handlingPhoto, alt: "Illustrative photograph of a capped milk bottle on a clean worktop", caption: trialConfirmations.map(({ title }) => title).join(" · "), note: "Five details we confirm before accepting your order." },
+  { title: "Goat vs cow", image: comparisonPhoto, alt: "Two matching glasses of milk side by side", caption: "Both contain protein, calcium and lactose. Their fat and protein profiles can differ.", note: "A side-by-side comparison." },
+  { title: "Dietary guidance", image: milkArt, alt: "Illustration of a milk glass, a bottle and a goat in a farm landscape", caption: "If you’re choosing milk for someone with a medical diet or dairy allergy, ask their clinician first.", note: "Guidance for choosing dairy." }
+];
+---
+<section class="trial-gallery" aria-label="Goat milk product gallery" data-trial-gallery>
+  <div class="gallery-frame">
+    <div class="gallery-track" data-gallery-track tabindex="0" role="group" aria-label="Swipe or use arrow keys to browse product images">
+      {slides.map((slide, index) => (
+        <figure class="gallery-slide" id={`trial-gallery-${index + 1}`}>
+          <Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 800, 1100]} sizes="(max-width: 739px) calc(100vw - 24px), (max-width: 1280px) 47vw, 590px" alt={slide.alt} fetchpriority={index === 0 ? "high" : undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />
+          <figcaption><strong>{slide.caption}</strong><span>{slide.note}</span></figcaption>
+        </figure>
+      ))}
+    </div>
+    <div class="gallery-arrows" data-gallery-arrows hidden>
+      <button type="button" aria-label="Previous product image">‹</button>
+      <button type="button" aria-label="Next product image">›</button>
+    </div>
+  </div>
+
+  <ul class="gallery-thumbnails" aria-label="Choose a product image">
+    {slides.map((slide, index) => (
+      <li>
+        <a href={`#trial-gallery-${index + 1}`} aria-current={index === 0 ? "true" : undefined}>
+          <Image src={slide.image} width={96} height={72} format="webp" alt="" loading="lazy" />
+          <span>{slide.title}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<script>
+  const gallery = document.querySelector<HTMLElement>("[data-trial-gallery]");
+  const track = gallery?.querySelector<HTMLElement>("[data-gallery-track]");
+  const arrows = gallery?.querySelector<HTMLElement>("[data-gallery-arrows]");
+  if (gallery && track && arrows) {
+    const thumbnails = [...gallery.querySelectorAll<HTMLAnchorElement>(".gallery-thumbnails a")];
+    const [previous, next] = [...arrows.querySelectorAll("button")];
+    const activeIndex = () => Math.round(track.scrollLeft / track.clientWidth);
+    const syncControls = () => {
+      const active = activeIndex();
+      thumbnails.forEach((thumbnail, index) => {
+        if (index === active) thumbnail.setAttribute("aria-current", "true");
+        else thumbnail.removeAttribute("aria-current");
+      });
+    };
+
+    const select = (index: number) => {
+      const target = (index + thumbnails.length) % thumbnails.length;
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      track.scrollTo({ left: target * track.clientWidth, behavior: reduceMotion ? "instant" : "smooth" });
+    };
+
+    thumbnails.forEach((thumbnail, index) => thumbnail.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      select(index);
+    }));
+    previous.addEventListener("click", () => select(activeIndex() - 1));
+    next.addEventListener("click", () => select(activeIndex() + 1));
+    track.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      select(activeIndex() + (event.key === "ArrowLeft" ? -1 : 1));
+    });
+    track.addEventListener("scroll", syncControls, { passive: true });
+    syncControls();
+    arrows.hidden = false;
+  }
+</script>
+
+<style>
+  .trial-gallery { min-width: 0; }
+  .gallery-frame { position: relative; }
+  .gallery-track {
+    display: flex;
+    overflow-x: auto;
+    background: var(--cream);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+  }
+
+  .gallery-slide { flex: 0 0 100%; min-width: 0; margin: 0; scroll-snap-align: start; }
+  .gallery-slide img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+  .gallery-slide figcaption { display: grid; gap: .25rem; padding: .75rem 1rem 1rem; color: var(--forest); font-size: .9rem; line-height: 1.4; }
+  .gallery-slide figcaption span { color: var(--muted); font-size: .79rem; }
+  .gallery-arrows { position: absolute; inset: .65rem .65rem auto; display: flex; justify-content: space-between; pointer-events: none; }
+  .gallery-arrows[hidden] { display: none; }
+  .gallery-arrows button {
+    width: 44px;
+    height: 44px;
+    padding: 0 0 .2rem;
+    color: var(--forest);
+    background: var(--milk);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    font-size: 1.7rem;
+    line-height: 1;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .gallery-thumbnails {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: .5rem;
+    margin: .5rem -.25rem 0;
+    padding: .25rem;
+    list-style: none;
+  }
+
+  .gallery-thumbnails a {
+    display: grid;
+    height: 100%;
+    gap: .25rem;
+    padding: .25rem;
+    color: var(--forest);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font-size: .7rem;
+    font-weight: 750;
+    line-height: 1.25;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .gallery-thumbnails a[aria-current="true"] { background: var(--cream); border-color: var(--forest); }
+  .gallery-thumbnails a:focus-visible { outline-offset: 1px; }
+  .gallery-thumbnails img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--radius-sm) / 2); }
+  @media (max-width: 739px) {
+    .gallery-slide img { aspect-ratio: 16 / 10; }
+  }
+  @media (max-width: 460px) {
+    .gallery-thumbnails { gap: .3rem; }
+    .gallery-thumbnails a { padding: .2rem; font-size: .65rem; }
+    .gallery-thumbnails img { max-height: 2.65rem; }
+  }
+</style>

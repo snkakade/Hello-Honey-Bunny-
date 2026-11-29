@@ -1,34 +1,40 @@
 ---
 import { getProduct } from "../data/products";
 import { whatsappUrl } from "../config/site";
+import { trialPacks } from "../data/trial";
 
 const milk = getProduct("fresh-goat-milk");
-const fallback = whatsappUrl("Hello, I am enquiring from the Fresh Goat Milk first-batch page. My locality or PIN code is ____. I would like ____ (500 ml or 1 litre). Please confirm current availability, final price and pickup or delivery options for my area.");
+const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`).join(" or ");
+const fallback = whatsappUrl(`Hello, I am ordering from the Fresh Goat Milk first-batch page. My locality or PIN code is ____. My preferred pack is ____ (${packPrices}). Please confirm availability, the final total and delivery or pickup timing.`);
 ---
 <section class="trial-order" id="trial-request" aria-labelledby="trial-order-title">
-  <h2 id="trial-order-title">Check your first batch</h2>
+  <h2 id="trial-order-title">Choose your pack</h2>
   <form id="trial-form" data-trial-product={milk.id} hidden>
+    <p class="pack-total"><output id="trial-pack-price" aria-live="polite">₹{trialPacks[0].price}</output><span>for one pack</span></p>
     <fieldset>
-      <legend>Choose a pack size</legend>
+      <legend>Pack size</legend>
       <div class="pack-options">
-        {milk.indicativePackSizes.map((size, index) => (
+        {trialPacks.map(({ size, price }, index) => (
           <label class="pack-option">
-            <input type="radio" name="pack" value={size} checked={index === 0} required />
-            <span>{size}</span>
+            <input type="radio" name="pack" value={size} data-price={price} aria-label={size} aria-describedby={`trial-pack-${index}-price`} checked={index === 0} required />
+            <span>{size} <small id={`trial-pack-${index}-price`}>₹{price}</small></span>
           </label>
         ))}
       </div>
     </fieldset>
     <label class="area-label" for="trial-area">Locality or PIN code</label>
     <input class="area-input" id="trial-area" type="text" placeholder="e.g. Kothrud or 411038" maxlength="80" pattern={".*\\S.*"} required />
-    <button class="button button-accent button-arrow" type="submit" data-analytics-location="trial_order" data-analytics-label="Check price and availability on WhatsApp">
-      Check on WhatsApp <span aria-hidden="true">↗</span>
+    <button class="button button-accent button-arrow" type="submit" data-analytics-location="trial_order" data-analytics-label="Start fresh goat milk order on WhatsApp">
+      Start order on WhatsApp <span aria-hidden="true">↗</span>
     </button>
   </form>
-  <a class="button button-accent button-arrow" href={fallback} id="trial-whatsapp" data-analytics-location="trial_order_fallback" data-analytics-label="Ask about the first batch on WhatsApp">
-    Check on WhatsApp <span aria-hidden="true">↗</span>
-  </a>
-  <p class="trial-reassurance">Review your message in WhatsApp. No payment now.</p>
+  <div id="trial-order-fallback">
+    <p class="fallback-prices">{packPrices}</p>
+    <a class="button button-accent button-arrow" href={fallback} data-analytics-location="trial_order_fallback" data-analytics-label="Start fresh goat milk order on WhatsApp">
+      Start order on WhatsApp <span aria-hidden="true">↗</span>
+    </a>
+  </div>
+  <p class="trial-reassurance">We confirm the final total and delivery window before you order. No payment now.</p>
 </section>
 
 <script>
@@ -36,15 +42,25 @@ const fallback = whatsappUrl("Hello, I am enquiring from the Fresh Goat Milk fir
 
   const form = document.querySelector<HTMLFormElement>("#trial-form");
   const area = document.querySelector<HTMLInputElement>("#trial-area");
-  const fallback = document.querySelector<HTMLAnchorElement>("#trial-whatsapp");
+  const fallback = document.querySelector<HTMLElement>("#trial-order-fallback");
+  const price = document.querySelector<HTMLOutputElement>("#trial-pack-price");
 
-  if (form && area && fallback) {
+  if (form && area && fallback && price) {
+    const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
+    const syncPrice = () => {
+      const pack = selectedPack();
+      if (pack) price.value = `₹${pack.dataset.price}`;
+    };
+    form.addEventListener("change", syncPrice);
+    window.addEventListener("pageshow", syncPrice);
+    syncPrice();
+
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      const pack = form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
+      const pack = selectedPack();
       if (!pack) return;
 
-      const whatsapp = whatsappUrl(`Hello, I am enquiring from the Fresh Goat Milk first-batch page. My locality or PIN code is ${area.value.trim()}. I would like one ${pack.value} pack. Please confirm current availability, final price and pickup or delivery options for my area.`);
+      const whatsapp = whatsappUrl(`Hello, I am ordering from the Fresh Goat Milk first-batch page. My locality or PIN code is ${area.value.trim()}. I would like one ${pack.value} pack at the listed price of ₹${pack.dataset.price}. Please confirm availability, the final total and delivery or pickup timing.`);
 
       // Track the handoff with fixed metadata only. The enquiry details go to WhatsApp.
       Reflect.get(window, "hhbTrack")?.("batch_request_handoff", {
@@ -71,17 +87,20 @@ const fallback = whatsappUrl("Hello, I am enquiring from the Fresh Goat Milk fir
   }
 
   .trial-order h2 {
-    margin-bottom: .95rem;
+    margin-bottom: .4rem;
     color: var(--milk);
     font-size: clamp(1.75rem, 3vw, 2.5rem);
   }
 
+  .pack-total { display: flex; align-items: baseline; gap: .65rem; margin-bottom: .85rem; }
+  .pack-total output { font-family: var(--font-display); font-size: 2.55rem; font-weight: 600; line-height: 1; }
+  .pack-total span, .fallback-prices { font-size: .9rem; }
   .trial-order fieldset { min-width: 0; margin: 0 0 .85rem; padding: 0; border: 0; }
   .trial-order legend, .area-label { display: block; margin-bottom: .35rem; font-size: .84rem; font-weight: 750; }
   .pack-options { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pack-option {
     display: flex;
-    min-height: 46px;
+    min-height: 62px;
     align-items: center;
     justify-content: center;
     gap: .45rem;
@@ -92,6 +111,8 @@ const fallback = whatsappUrl("Hello, I am enquiring from the Fresh Goat Milk fir
     cursor: pointer;
   }
 
+  .pack-option span { line-height: 1.25; }
+  .pack-option small { display: block; font-size: .88rem; font-weight: 600; }
   .pack-option input { margin: 0; accent-color: var(--forest); }
   .pack-option:has(:checked) { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
   .pack-option:has(:focus-visible) { outline: 3px solid var(--honey); outline-offset: 3px; }
