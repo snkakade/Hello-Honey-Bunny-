@@ -17,16 +17,15 @@ export interface ArticleSummary {
 export const articles: ArticleSummary[] = [
   {
     path: "/journal/goat-milk-near-me-pune",
-    title: "Looking for Goat Milk Near You in Pune? Here's Where to Start",
-    seoTitle: "Goat Milk Near Me in Pune | Check Local Delivery",
-    description: "Searching for goat milk near you in Pune? See areas where Hello Honey Bunny considers fresh goat milk delivery, and how to check availability and pricing.",
-    topic: "Local delivery guide",
+    title: "How to Plan Goat Milk Pickup or Delivery in Pune",
+    description: "Plan when to receive your goat milk, what to confirm before collection or delivery, and how to get it into the fridge after handover.",
+    topic: "Pickup and delivery guide",
     datePublished: "2026-10-23",
-    dateModified: "2026-10-23",
+    dateModified: "2026-11-29",
     displayDate: "23 October 2026",
-    readingTime: "7 minute read",
+    readingTime: "2 minute read",
     image: "/assets/images/editorial/pune-delivery-landscape.webp",
-    imageAlt: "Illustrated fresh goat milk delivery route connecting Kunjirwadi with Pune neighbourhoods",
+    imageAlt: "Illustration of a milk delivery vehicle driving through a rural landscape",
     imageWidth: 1672,
     imageHeight: 941
   },

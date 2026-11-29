@@ -47,7 +47,7 @@ export const products: Product[] = [
     imageWidth: 1122,
     imageHeight: 1402,
     seoTitle: "Fresh Goat Milk Near Pune | Hello Honey Bunny",
-    seoDescription: "Request fresh goat milk from Hello Honey Bunny in Kunjirwadi near Pune. Delivery may be available across Pune, nearby PCMC and listed local areas.",
+    seoDescription: "Check fresh goat milk availability in Pune and nearby PCMC. Ask about 500 ml or 1 litre packs, the current price and delivery to your area.",
     primaryKeyword: "fresh goat milk near Pune",
     secondaryKeywords: ["goat milk in Pune", "fresh goat milk"],
     schemaEnabled: true
