@@ -1,12 +1,13 @@
 ---
 import { navItems, withBase } from "../config/site";
-interface Props { activePage?: string; batchCtaHref?: string }
-const { activePage = "", batchCtaHref = withBase("/request-a-batch") } = Astro.props;
+interface Props { activePage?: string; batchCtaHref?: string; compactMobile?: boolean }
+const { activePage = "", batchCtaHref = withBase("/request-a-batch"), compactMobile = false } = Astro.props;
 ---
 <header class="site-header">
   <div class="container header-inner">
     <a class="wordmark" href={withBase("/")} aria-label="Hello Honey Bunny home">
       <img src={withBase("/assets/brand/header-logo.webp")} width="224" height="224" alt="" fetchpriority="high" />
+      {compactMobile && <span class="wordmark-name">Hello Honey Bunny</span>}
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span>Open menu</span></button>
     <nav class="site-nav" id="site-nav" aria-label="Main navigation">

@@ -2,6 +2,7 @@
 .site-header::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--honey), transparent); opacity: 0.4; content: ""; }
 .header-inner { display: flex; min-height: var(--header); align-items: center; justify-content: space-between; gap: 1.25rem; }
 .wordmark { display: block; flex: 0 0 auto; text-decoration: none; }
+.wordmark-name { display: none; }
 .wordmark img { display: block; width: clamp(64px, 6vw, 74px); height: auto; transition: transform 350ms var(--ease), filter 350ms ease; }
 .wordmark:hover img { filter: drop-shadow(0 7px 12px rgba(24,61,43,.12)); transform: translateY(-2px); }
 .site-nav { display: flex; align-items: center; gap: clamp(0.8rem, 1.6vw, 1.35rem); }
@@ -32,3 +33,12 @@
 @keyframes nav-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (max-width: 520px) { .wordmark img { width: 62px; } }
+
+@media (max-width: 739px) {
+  .compact-mobile-header { --header: 60px; }
+  .compact-mobile-header .header-inner { align-items: center; gap: .5rem; padding-block: .25rem; }
+  .compact-mobile-header .wordmark { display: flex; min-width: 0; min-height: 44px; flex: 1 1 0; align-items: center; gap: .35rem; }
+  .compact-mobile-header .wordmark img { width: 44px; flex: none; }
+  .compact-mobile-header .wordmark-name { display: block; color: var(--forest); font-family: var(--font-display); font-size: clamp(.9rem, 4.1vw, 1.13rem); font-weight: 600; line-height: 1.1; }
+  .compact-mobile-header .nav-toggle { min-width: 44px; min-height: 44px; flex: none; padding-inline: .65rem; color: var(--forest); background: var(--milk); border: 1px solid var(--line); }
+}

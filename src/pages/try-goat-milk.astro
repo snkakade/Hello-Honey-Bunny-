@@ -58,17 +58,14 @@ const faqs = [
   }
 ];
 ---
-<BaseLayout title="Buy Goat Milk in Pune | Hello Honey Bunny" description={`Choose ${packPrices} to buy goat milk from Hello Honey Bunny. Check your delivery PIN code for Pune or PCMC and continue on WhatsApp.`} canonicalPath={milk.slug} batchCtaHref="#trial-request" image={packPhoto.src} imageAlt="Product mockup showing two glass milk bottles" noindex={true}>
+<BaseLayout title="Buy Goat Milk in Pune | Hello Honey Bunny" description={`Choose ${packPrices} to buy goat milk from Hello Honey Bunny. Check your delivery PIN code for Pune or PCMC and continue on WhatsApp.`} canonicalPath={milk.slug} batchCtaHref="#trial-request" compactMobileHeader={true} image={packPhoto.src} imageAlt="Product mockup showing two glass milk bottles" noindex={true}>
   <main id="main" class="trial-page">
     <section class="trial-hero" aria-labelledby="trial-title">
       <div class="container trial-hero-grid">
         <div class="trial-intro">
           <p class="eyebrow">From our Kunjirwadi dairy</p>
           <h1 id="trial-title">Buy goat milk in Pune</h1>
-          <p class="lede">Choose a pack of fresh goat milk and check delivery to your PIN code in Pune or nearby PCMC.</p>
-          <p class="trial-mobile-prices">{trialPacks.map(({ size, price }) => `${size} ₹${price}`).join(" · ")}</p>
-          <p class="trial-delivery-note">Ask about 2–3 hour delivery on eligible in-stock orders.</p>
-          <a class="trial-hero-action button button-primary" href="#trial-request" data-analytics-location="trial_hero" data-analytics-label="Choose a goat milk pack">Choose a pack</a>
+          <p class="lede">Fresh goat milk for pickup or delivery across selected Pune and PCMC areas.</p>
         </div>
         <div class="trial-gallery-slot"><TrialProductGallery /></div>
         <div class="trial-order-slot"><TrialRequestBuilder /></div>
@@ -195,20 +192,17 @@ const faqs = [
 </BaseLayout>
 
 <style>
-  .trial-hero { padding-block: clamp(1.35rem, 4vw, 3.5rem) clamp(1.8rem, 4vw, 3rem); }
+  .trial-hero { padding-block: 1rem 1.25rem; }
   .trial-hero-grid {
     display: grid;
-    gap: 1.15rem;
+    gap: .75rem;
     grid-template-areas: "intro" "gallery" "order";
   }
 
   .trial-intro { grid-area: intro; }
-  .trial-intro .eyebrow { margin-bottom: .7rem; }
-  .trial-intro h1 { margin-bottom: .65rem; font-size: clamp(2.65rem, 9.5vw, 5.4rem); line-height: 1; }
-  .trial-intro .lede { margin: 0; line-height: 1.5; }
-  .trial-mobile-prices { margin: .55rem 0 0; color: var(--forest); font-weight: 750; }
-  .trial-delivery-note { margin: .55rem 0 0; color: var(--forest); font-size: .9rem; font-weight: 700; line-height: 1.45; }
-  .trial-hero-action { margin-top: .9rem; }
+  .trial-intro .eyebrow { margin-bottom: .35rem; }
+  .trial-intro h1 { margin-bottom: .35rem; font-size: clamp(1.85rem, 7.4vw, 3rem); line-height: 1.06; text-wrap: initial; }
+  .trial-intro .lede { margin: 0; font-size: .94rem; line-height: 1.45; }
   .trial-order-slot { grid-area: order; }
   .trial-gallery-slot { grid-area: gallery; min-width: 0; }
   .trial-trust { margin-top: 0; }
@@ -250,22 +244,38 @@ const faqs = [
   .trial-final { padding: clamp(1.4rem, 5vw, 3.5rem); }
   .trial-final .button { flex: 0 0 auto; }
 
+  @media (max-width: 739px) {
+    .trial-intro .eyebrow { font-size: .65rem; letter-spacing: .09em; }
+    .trial-intro .eyebrow::before { width: 14px; }
+    .trial-section { padding-block: 1.8rem; }
+    .trial-section h2 { margin-bottom: .7rem; font-size: clamp(1.8rem, 6vw, 2.6rem); }
+    .trial-section p, .trial-section li, .trial-specs { font-size: .93rem; line-height: 1.55; }
+    .trial-trust { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .trial-trust li { padding: .55rem .4rem; }
+    .trial-trust li + li { border-top: 0; border-left: 1px solid var(--line); }
+    .trial-trust strong { font-size: .77rem; line-height: 1.35; }
+    .trial-trust span { display: none; }
+    .trial-final { gap: .8rem; border-radius: var(--radius-md); }
+  }
+
   @media (min-width: 510px) {
     .trial-corridors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
   @media (min-width: 740px) {
+    .trial-hero { padding-block: clamp(1.35rem, 4vw, 3.5rem) clamp(1.8rem, 4vw, 3rem); }
     .trial-hero-grid {
       align-items: start;
+      gap: 1.15rem;
       column-gap: clamp(1.6rem, 4vw, 4.5rem);
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       grid-template-areas: "gallery intro" "gallery order";
       grid-template-rows: auto 1fr;
     }
 
-    .trial-intro h1 { font-size: clamp(2.85rem, 5.3vw, 5.4rem); }
-    .trial-mobile-prices { display: none; }
-    .trial-hero-action { display: none; }
+    .trial-intro .eyebrow { margin-bottom: .7rem; }
+    .trial-intro h1 { margin-bottom: .65rem; font-size: clamp(2.85rem, 5.3vw, 5.4rem); line-height: 1; text-wrap: balance; }
+    .trial-intro .lede { font-size: clamp(1.08rem, 1.8vw, 1.32rem); line-height: 1.5; }
     .trial-trust li { padding: 1rem 1.25rem; }
     .trial-product-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .trial-delivery { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }

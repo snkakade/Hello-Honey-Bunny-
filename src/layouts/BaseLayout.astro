@@ -11,6 +11,7 @@ interface Props {
   canonicalPath: string;
   activePage?: string;
   batchCtaHref?: string;
+  compactMobileHeader?: boolean;
   image?: string;
   imageAlt?: string;
   noindex?: boolean;
@@ -19,13 +20,13 @@ interface Props {
   dateModified?: string;
   schema?: Record<string, unknown> | (Record<string, unknown> | undefined)[];
 }
-const { title, description, canonicalPath, activePage = "", batchCtaHref, image = "/assets/brand/official-full-logo.png", imageAlt = "Hello Honey Bunny official logo", noindex = false, pageType = "website", datePublished, dateModified, schema } = Astro.props;
+const { title, description, canonicalPath, activePage = "", batchCtaHref, compactMobileHeader = false, image = "/assets/brand/official-full-logo.png", imageAlt = "Hello Honey Bunny official logo", noindex = false, pageType = "website", datePublished, dateModified, schema } = Astro.props;
 const canonical = new URL(canonicalPath, `${site.url}/`).href;
 const socialImage = new URL(image, `${site.url}/`).href;
 const schemas = (Array.isArray(schema) ? schema : [schema]).filter(Boolean);
 ---
 <!doctype html>
-<html lang="en-IN">
+<html lang="en-IN" class:list={{ "compact-mobile-header": compactMobileHeader }}>
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -45,7 +46,7 @@ const schemas = (Array.isArray(schema) ? schema : [schema]).filter(Boolean);
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <Header activePage={activePage} batchCtaHref={batchCtaHref} />
+    <Header activePage={activePage} batchCtaHref={batchCtaHref} compactMobile={compactMobileHeader} />
     <slot />
     <Footer><Analytics slot="analytics" /></Footer>
     <script>import "../scripts/navigation.js";</script>

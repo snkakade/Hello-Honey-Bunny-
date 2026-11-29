@@ -24,7 +24,7 @@ const fallback = whatsappUrl(`Hello, I would like to buy fresh goat milk from th
     </fieldset>
     <label class="area-label" for="trial-pin">Delivery PIN code</label>
     <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" aria-describedby="trial-pin-help trial-pin-result" required />
-    <p id="trial-pin-help" class="pin-help">Enter the 6-digit PIN code for your delivery address.</p>
+    <p id="trial-pin-help" class="pin-help">Ask about 2–3 hour delivery on eligible in-stock orders.</p>
     <p id="trial-pin-result" class="pin-result" role="status"></p>
     <button class="button button-accent" type="submit" data-analytics-location="trial_order" data-analytics-label="Check delivery PIN code">Check delivery PIN code</button>
   </form>
@@ -149,6 +149,8 @@ const fallback = whatsappUrl(`Hello, I would like to buy fresh goat milk from th
     justify-content: center;
     gap: .45rem;
     padding: .4rem .6rem;
+    color: var(--milk);
+    background: var(--forest);
     border: 1px solid rgba(255, 250, 240, .52);
     border-radius: var(--radius-sm);
     font-weight: 750;
@@ -156,7 +158,7 @@ const fallback = whatsappUrl(`Hello, I would like to buy fresh goat milk from th
   }
 
   .pack-option span { line-height: 1.25; }
-  .pack-option small { display: block; font-size: .88rem; font-weight: 600; }
+  .pack-option small { display: block; color: inherit; font-size: .88rem; font-weight: 600; }
   .pack-option input { margin: 0; accent-color: var(--forest); }
   .pack-option:has(:checked) { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
   .pack-option:has(:focus-visible) { outline: 3px solid var(--honey); outline-offset: 3px; }
@@ -181,4 +183,17 @@ const fallback = whatsappUrl(`Hello, I would like to buy fresh goat milk from th
   .trial-order .button[hidden] { display: none; }
   .trial-order .button:focus-visible { outline-color: var(--milk); }
   .trial-reassurance { margin: .55rem 0 0; font-size: .79rem; line-height: 1.45; text-align: center; }
+
+  @media (max-width: 739px) {
+    .trial-order { padding: .9rem; border-radius: var(--radius-sm); }
+    .trial-order h2 { font-size: 1.55rem; }
+    .pack-total { gap: .45rem; margin-bottom: .65rem; }
+    .pack-total output { font-size: 2rem; }
+    .trial-order fieldset { margin-bottom: .65rem; }
+    .pack-option { min-height: 48px; padding-block: .25rem; }
+    .pack-option span { font-size: .9rem; }
+    .pack-option small { font-size: .78rem; }
+    .trial-order .button { min-height: 46px; margin-top: .6rem; padding-block: .5rem; }
+    .trial-reassurance { margin-top: .4rem; }
+  }
 </style>

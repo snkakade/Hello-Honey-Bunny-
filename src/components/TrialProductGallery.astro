@@ -145,11 +145,18 @@ const slides = [
   .gallery-thumbnails a:focus-visible { outline-offset: 1px; }
   .gallery-thumbnails img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--radius-sm) / 2); }
   @media (max-width: 739px) {
-    .gallery-slide img { aspect-ratio: 16 / 10; }
-  }
-  @media (max-width: 460px) {
-    .gallery-thumbnails { gap: .3rem; }
-    .gallery-thumbnails a { padding: .2rem; font-size: .65rem; }
-    .gallery-thumbnails img { max-height: 2.65rem; }
+    .gallery-track { border-radius: var(--radius-sm); scrollbar-width: none; }
+    .gallery-track::-webkit-scrollbar { display: none; }
+    .gallery-slide img { aspect-ratio: 16 / 9; max-height: 240px; object-position: center 52%; }
+    .gallery-slide figcaption { gap: .15rem; padding: .45rem .7rem .5rem; font-size: .76rem; line-height: 1.3; }
+    .gallery-slide figcaption span { font-size: .7rem; }
+    .gallery-arrows { inset: .35rem .35rem auto; }
+    .gallery-thumbnails { grid-template-columns: repeat(5, 44px); justify-content: center; gap: 0; margin: 0; padding: 0; }
+    .gallery-thumbnails a { position: relative; min-height: 44px; place-items: center; padding: 0; border: 0; }
+    .gallery-thumbnails a[aria-current="true"] { background: transparent; }
+    .gallery-thumbnails a::before { width: 8px; height: 8px; border: 1px solid var(--forest); border-radius: 50%; content: ""; }
+    .gallery-thumbnails a[aria-current="true"]::before { background: var(--forest); }
+    .gallery-thumbnails img { display: none; }
+    .gallery-thumbnails span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
 </style>
