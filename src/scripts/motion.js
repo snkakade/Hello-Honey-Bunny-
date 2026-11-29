@@ -23,8 +23,6 @@ if (!reduceMotion) {
   gsap.ticker.lagSmoothing(0);
   window.addEventListener("hhb:menu", (event) => event.detail?.open ? lenis.stop() : lenis.start());
 
-  gsap.from(".site-header", { yPercent: -110, duration: 0.85, ease: "power3.out" });
-
   const hero = document.querySelector("[data-hero]");
   if (hero) {
     const timeline = gsap.timeline({ defaults: { ease: "power3.out" } });
