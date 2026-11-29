@@ -14,7 +14,12 @@ const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`
 const faqs = [
   {
     category: "Ordering",
-    question: "What is the price of fresh goat milk in Pune?",
+    question: "How do I order goat milk online?",
+    answer: "Choose 500 ml or 1 litre, check your delivery PIN code, then continue to WhatsApp. We confirm the batch, final total and delivery or pickup before you place your order."
+  },
+  {
+    category: "Ordering",
+    question: "What is the price of goat milk in Pune?",
     answer: `The listed pack prices are ${packPrices}. We confirm the final total and your pickup or delivery options before accepting your order.`
   },
   {
@@ -22,6 +27,17 @@ const faqs = [
     question: "Can I get goat milk delivered today?",
     answer: trialDelivery,
     link: { href: "/delivery-areas", label: "See the listed delivery areas" }
+  },
+  {
+    category: "First batch",
+    question: "Can I buy organic goat milk?",
+    answer: "We offer fresh goat milk from our Kunjirwadi dairy. Organic certification for this product is unverified. If organic certification matters to you, check the seller’s credentials before ordering.",
+    link: { href: "https://jaivikbharat.fssai.gov.in/", label: "Check FSSAI’s Jaivik Bharat directory" }
+  },
+  {
+    category: "Ordering",
+    question: "What should I ask when comparing goat milk suppliers near me?",
+    answer: "Ask where the milk comes from, how it was processed, what storage guidance comes with the batch and what the final delivery total will be."
   },
   {
     category: "First batch",
@@ -42,16 +58,17 @@ const faqs = [
   }
 ];
 ---
-<BaseLayout title="Buy Fresh Goat Milk in Pune | Hello Honey Bunny" description={`Fresh goat milk from our Kunjirwadi dairy. Choose ${packPrices}. Check current stock and delivery to your area on WhatsApp.`} canonicalPath={milk.slug} batchCtaHref="#trial-request" image={packPhoto.src} imageAlt="Product mockup showing two glass milk bottles" noindex={true}>
+<BaseLayout title="Buy Goat Milk in Pune | Hello Honey Bunny" description={`Choose ${packPrices} to buy goat milk from Hello Honey Bunny. Check your delivery PIN code for Pune or PCMC and continue on WhatsApp.`} canonicalPath={milk.slug} batchCtaHref="#trial-request" image={packPhoto.src} imageAlt="Product mockup showing two glass milk bottles" noindex={true}>
   <main id="main" class="trial-page">
     <section class="trial-hero" aria-labelledby="trial-title">
       <div class="container trial-hero-grid">
         <div class="trial-intro">
           <p class="eyebrow">From our Kunjirwadi dairy</p>
-          <h1 id="trial-title">Fresh goat milk in Pune</h1>
-          <p class="lede">Small-batch goat milk for pickup or delivery in selected areas of Pune and nearby PCMC.</p>
+          <h1 id="trial-title">Buy goat milk in Pune</h1>
+          <p class="lede">Choose a pack of fresh goat milk and check delivery to your PIN code in Pune or nearby PCMC.</p>
           <p class="trial-mobile-prices">{trialPacks.map(({ size, price }) => `${size} ₹${price}`).join(" · ")}</p>
           <p class="trial-delivery-note">Ask about 2–3 hour delivery on eligible in-stock orders.</p>
+          <a class="trial-hero-action button button-primary" href="#trial-request" data-analytics-location="trial_hero" data-analytics-label="Choose a goat milk pack">Choose a pack</a>
         </div>
         <div class="trial-gallery-slot"><TrialProductGallery /></div>
         <div class="trial-order-slot"><TrialRequestBuilder /></div>
@@ -69,20 +86,27 @@ const faqs = [
     <section class="section trial-section">
       <div class="container trial-product-details">
         <div>
-          <p class="eyebrow">Product details</p>
-          <h2>What’s in your pack?</h2>
+          <h2>About your goat milk</h2>
           <dl class="trial-specs">
-            <div><dt>Product</dt><dd>Fresh goat milk (<em>bakri ka doodh</em>) from our Kunjirwadi dairy.</dd></div>
-            <div><dt>Pack sizes</dt><dd>{packPrices}.</dd></div>
+            <div><dt>Source</dt><dd>Small-batch goat milk (<em>bakri ka doodh</em>) from our Kunjirwadi dairy.</dd></div>
+            <div><dt>Your pack</dt><dd>{packPrices}. Order once or ask about a regular supply later.</dd></div>
             <div><dt>Allergen</dt><dd>Contains milk and naturally occurring lactose.</dd></div>
             <div><dt>Storage</dt><dd>{milk.storageSummary}</dd></div>
           </dl>
         </div>
         <div class="trial-checks">
-          <h2>Five details we check before you order</h2>
+          <h2>How ordering works</h2>
           <ol>
-            {trialConfirmations.map(({ title, detail }) => <li><strong>{title}</strong><span>{detail}</span></li>)}
+            <li><strong>Choose your pack</strong><span>Pick 500 ml or 1 litre.</span></li>
+            <li><strong>Check your delivery PIN code</strong><span>See possible routes or ask us to check your area personally.</span></li>
+            <li><strong>Continue on WhatsApp</strong><span>Review and send your request. We’ll confirm the details before you decide.</span></li>
           </ol>
+          <details class="trial-confirmations">
+            <summary>What we confirm before you order</summary>
+            <ul>
+              {trialConfirmations.map(({ title, detail }) => <li><strong>{title}</strong><span>{detail}</span></li>)}
+            </ul>
+          </details>
         </div>
       </div>
     </section>
@@ -111,7 +135,7 @@ const faqs = [
         </figure>
         <div>
           <p class="eyebrow">Fast local delivery</p>
-          <h2>Need goat milk near you?</h2>
+          <h2>Where can I find fresh goat milk near me?</h2>
           <p>{trialDelivery}</p>
           <p>We consider requests across these planned delivery corridors.</p>
           <ul class="trial-corridors">
@@ -163,7 +187,7 @@ const faqs = [
 
     <section class="section final-cta trial-section">
       <div class="container cta-band trial-final">
-        <div><h2>Ready to order your pack?</h2><p>Choose a size and share your area. We’ll confirm the current details on WhatsApp.</p></div>
+        <div><h2>Ready to order your pack?</h2><p>Choose a size and check your delivery PIN code.</p></div>
         <a class="button button-light" href="#trial-request" data-analytics-location="trial_final_cta" data-analytics-label="Return to pack selection">Choose your pack</a>
       </div>
     </section>
@@ -184,6 +208,7 @@ const faqs = [
   .trial-intro .lede { margin: 0; line-height: 1.5; }
   .trial-mobile-prices { margin: .55rem 0 0; color: var(--forest); font-weight: 750; }
   .trial-delivery-note { margin: .55rem 0 0; color: var(--forest); font-size: .9rem; font-weight: 700; line-height: 1.45; }
+  .trial-hero-action { margin-top: .9rem; }
   .trial-order-slot { grid-area: order; }
   .trial-gallery-slot { grid-area: gallery; min-width: 0; }
   .trial-trust { margin-top: 0; }
@@ -202,6 +227,9 @@ const faqs = [
   .trial-checks ol { display: grid; gap: .45rem; margin: 0; padding-left: 1.2rem; }
   .trial-checks li::marker { color: var(--honey-dark); font-weight: 750; }
   .trial-checks li span { display: block; }
+  .trial-confirmations { margin-top: .95rem; border-top: 1px solid var(--line); }
+  .trial-confirmations summary { min-height: 44px; padding-block: .6rem; color: var(--forest); font-weight: 750; cursor: pointer; }
+  .trial-confirmations ul { margin: 0; padding-left: 1.2rem; }
   .trial-diet h3 { margin-bottom: .45rem; }
   .trial-review { padding: 1.5rem; background: var(--cream); border: 1px dashed var(--honey-dark); border-radius: var(--radius-md); }
   .trial-delivery figure { align-self: center; margin: 0; }
@@ -237,6 +265,7 @@ const faqs = [
 
     .trial-intro h1 { font-size: clamp(2.85rem, 5.3vw, 5.4rem); }
     .trial-mobile-prices { display: none; }
+    .trial-hero-action { display: none; }
     .trial-trust li { padding: 1rem 1.25rem; }
     .trial-product-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .trial-delivery { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }

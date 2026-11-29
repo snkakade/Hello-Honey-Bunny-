@@ -65,7 +65,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
   await page.route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp handoff" }));
   const response = await page.goto("/try-goat-milk"); expect(response.status()).toBe(200);
-  await expect(page.locator("h1")).toHaveText("Fresh goat milk in Pune");
+  await expect(page.locator("h1")).toHaveText("Buy goat milk in Pune");
   await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow");
   await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://hellohoneybunny.com/fresh-goat-milk");
   await expect(page.locator("main")).toContainText("No subscription required");
@@ -81,9 +81,31 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await gallery.getByRole("link", { name: "Goat vs cow", exact: true }).click();
   await expect(gallery.getByRole("link", { name: "Goat vs cow", exact: true })).toHaveAttribute("aria-current", "true");
 
-  const submit = page.getByRole("button", { name: "Start order on WhatsApp" });
-  await submit.click();
-  await expect(page.getByLabel("Locality or PIN code")).toBeFocused();
+  const checkDelivery = page.getByRole("button", { name: "Check delivery PIN code" });
+  const pin = page.getByLabel("Delivery PIN code");
+  const result = page.locator("#trial-pin-result");
+  await checkDelivery.click();
+  await expect(pin).toBeFocused();
+  await expect(result).toHaveText("Enter a valid 6-digit PIN code.");
+  await pin.fill("4110387");
+  await checkDelivery.click();
+  await expect(result).toHaveText("Enter a valid 6-digit PIN code.");
+  await expect(page).toHaveURL(/\/try-goat-milk$/);
+
+  await pin.fill("400001");
+  await checkDelivery.click();
+  await expect(result).toContainText("check this PIN code personally");
+  await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
+
+  await pin.fill("411057");
+  await checkDelivery.click();
+  await expect(result).toContainText("West Pune & Hinjewadi or PCMC");
+  await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
+
+  await pin.fill("411038");
+  await expect(result).toBeEmpty();
+  await checkDelivery.click();
+  await expect(result).toContainText("West & Central Pune");
   await expect(page).toHaveURL(/\/try-goat-milk$/);
 
   const handoffs = [];
@@ -98,19 +120,19 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
 
   await page.getByRole("radio", { name: "1 litre" }).check();
   await expect(page.locator("#trial-pack-price")).toHaveText("₹365");
-  await page.getByLabel("Locality or PIN code").fill("Kothrud & Pune");
-  await submit.click();
+  await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
   const message = new URL(page.url()).searchParams.get("text");
   expect(message).toContain("first-batch page");
-  expect(message).toContain("Kothrud & Pune");
+  expect(message).toContain("My delivery PIN code is 411038");
   expect(message).toContain("one 1 litre pack at the listed price of ₹365");
   expect(handoffs).toEqual([{
     form_type: "first_batch",
     product_id: "fresh-goat-milk",
     pack_size: "1 litre",
     cta_location: "trial_order",
-    contact_method: "whatsapp"
+    contact_method: "whatsapp",
+    service_area_context: "possible_route"
   }]);
 });
 
@@ -198,10 +220,10 @@ test("pages have no serious or critical accessibility violations", async ({ page
 test("site remains readable without JavaScript and 404 is noindex", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false }); const page = await context.newPage(); await page.goto("/"); await expect(page.locator("h1")).toBeVisible(); await expect(page.locator("main")).toContainText("Fresh goat milk and paneer"); await page.goto("/404"); await expect(page.locator("h1")).toContainText("could not find"); await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow");
   await page.goto("/try-goat-milk");
-  const fallback = page.getByRole("main").getByRole("link", { name: "Start order on WhatsApp" });
+  const fallback = page.getByRole("main").getByRole("link", { name: "Ask on WhatsApp" });
   await expect(fallback).toBeVisible();
   const message = new URL(await fallback.getAttribute("href")).searchParams.get("text");
-  expect(message).toContain("My locality or PIN code is ____");
+  expect(message).toContain("My 6-digit delivery PIN code is ____");
   expect(message).toContain("500 ml for ₹265 or 1 litre for ₹365");
   await context.close();
 });

@@ -5,11 +5,11 @@ import { trialPacks } from "../data/trial";
 
 const milk = getProduct("fresh-goat-milk");
 const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`).join(" or ");
-const fallback = whatsappUrl(`Hello, I am ordering from the Fresh Goat Milk first-batch page. My locality or PIN code is ____. My preferred pack is ____ (${packPrices}). Please confirm availability, the final total and delivery or pickup timing.`);
+const fallback = whatsappUrl(`Hello, I would like to buy fresh goat milk from the first-batch page. My 6-digit delivery PIN code is ____. My preferred pack is ____ (${packPrices}). Please check availability, the final total and delivery or pickup timing.`);
 ---
 <section class="trial-order" id="trial-request" aria-labelledby="trial-order-title">
   <h2 id="trial-order-title">Choose your pack</h2>
-  <form id="trial-form" data-trial-product={milk.id} hidden>
+  <form id="trial-form" data-trial-product={milk.id} novalidate hidden>
     <p class="pack-total"><output id="trial-pack-price" aria-live="polite">₹{trialPacks[0].price}</output><span>for one pack</span></p>
     <fieldset>
       <legend>Pack size</legend>
@@ -22,30 +22,47 @@ const fallback = whatsappUrl(`Hello, I am ordering from the Fresh Goat Milk firs
         ))}
       </div>
     </fieldset>
-    <label class="area-label" for="trial-area">Locality or PIN code</label>
-    <input class="area-input" id="trial-area" type="text" placeholder="e.g. Kothrud or 411038" maxlength="80" pattern={".*\\S.*"} required />
-    <button class="button button-accent button-arrow" type="submit" data-analytics-location="trial_order" data-analytics-label="Start fresh goat milk order on WhatsApp">
-      Start order on WhatsApp <span aria-hidden="true">↗</span>
-    </button>
+    <label class="area-label" for="trial-pin">Delivery PIN code</label>
+    <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" aria-describedby="trial-pin-help trial-pin-result" required />
+    <p id="trial-pin-help" class="pin-help">Enter the 6-digit PIN code for your delivery address.</p>
+    <p id="trial-pin-result" class="pin-result" role="status"></p>
+    <button class="button button-accent" type="submit" data-analytics-location="trial_order" data-analytics-label="Check delivery PIN code">Check delivery PIN code</button>
   </form>
   <div id="trial-order-fallback">
     <p class="fallback-prices">{packPrices}</p>
     <a class="button button-accent button-arrow" href={fallback} data-analytics-location="trial_order_fallback" data-analytics-label="Start fresh goat milk order on WhatsApp">
-      Start order on WhatsApp <span aria-hidden="true">↗</span>
+      Ask on WhatsApp <span aria-hidden="true">↗</span>
     </a>
   </div>
-  <p class="trial-reassurance">We confirm the final total and delivery window before you order. No payment now.</p>
+  <p class="trial-reassurance">We confirm stock, the final total and your delivery window on WhatsApp before you order.</p>
 </section>
 
 <script>
   import { whatsappUrl } from "../config/site";
+  import { possibleDeliveryCorridors } from "../data/deliveryPins";
 
   const form = document.querySelector<HTMLFormElement>("#trial-form");
-  const area = document.querySelector<HTMLInputElement>("#trial-area");
+  const pinInput = document.querySelector<HTMLInputElement>("#trial-pin");
   const fallback = document.querySelector<HTMLElement>("#trial-order-fallback");
   const price = document.querySelector<HTMLOutputElement>("#trial-pack-price");
+  const result = document.querySelector<HTMLElement>("#trial-pin-result");
+  const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 
-  if (form && area && fallback && price) {
+  if (form && pinInput && fallback && price && result && button) {
+    let checkedPin = "";
+    let coverage: "possible_route" | "manual_check" = "manual_check";
+    const labelButton = (label: string) => {
+      button.textContent = label;
+      button.dataset.analyticsLabel = label;
+    };
+    const resetCheck = () => {
+      checkedPin = "";
+      result.textContent = "";
+      delete result.dataset.state;
+      pinInput.removeAttribute("aria-invalid");
+      labelButton("Check delivery PIN code");
+    };
+
     const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
     const syncPrice = () => {
       const pack = selectedPack();
@@ -53,14 +70,40 @@ const fallback = whatsappUrl(`Hello, I am ordering from the Fresh Goat Milk firs
     };
     form.addEventListener("change", syncPrice);
     window.addEventListener("pageshow", syncPrice);
+    pinInput.addEventListener("input", resetCheck);
     syncPrice();
 
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const pack = selectedPack();
       if (!pack) return;
+      const pin = pinInput.value.trim();
 
-      const whatsapp = whatsappUrl(`Hello, I am ordering from the Fresh Goat Milk first-batch page. My locality or PIN code is ${area.value.trim()}. I would like one ${pack.value} pack at the listed price of ₹${pack.dataset.price}. Please confirm availability, the final total and delivery or pickup timing.`);
+      if (!/^[1-9][0-9]{5}$/.test(pin)) {
+        resetCheck();
+        pinInput.setAttribute("aria-invalid", "true");
+        result.dataset.state = "invalid";
+        result.textContent = "Enter a valid 6-digit PIN code.";
+        pinInput.focus();
+        return;
+      }
+
+      if (pin !== checkedPin) {
+        const corridors = possibleDeliveryCorridors(pin);
+        const matched = corridors.length > 0;
+        checkedPin = pin;
+        coverage = matched ? "possible_route" : "manual_check";
+        pinInput.removeAttribute("aria-invalid");
+        result.dataset.state = coverage;
+        result.textContent = matched
+          ? `This PIN may be served by ${corridors.join(" or ")}. We’ll confirm your exact address and delivery window on WhatsApp.`
+          : "We’ll need to check this PIN code personally. Ask us on WhatsApp about delivery or pickup.";
+        labelButton(matched ? "Continue on WhatsApp" : "Ask on WhatsApp");
+        button.focus();
+        return;
+      }
+
+      const whatsapp = whatsappUrl(`Hello, I would like to buy fresh goat milk from the first-batch page. My delivery PIN code is ${pin}. I would like one ${pack.value} pack at the listed price of ₹${pack.dataset.price}. Please check stock, the final total and delivery or pickup timing.`);
 
       // Track the handoff with fixed metadata only. The enquiry details go to WhatsApp.
       Reflect.get(window, "hhbTrack")?.("batch_request_handoff", {
@@ -68,7 +111,8 @@ const fallback = whatsappUrl(`Hello, I am ordering from the Fresh Goat Milk firs
         product_id: form.dataset.trialProduct,
         pack_size: pack.value,
         cta_location: "trial_order",
-        contact_method: "whatsapp"
+        contact_method: "whatsapp",
+        service_area_context: coverage
       });
       window.location.assign(whatsapp);
     });
@@ -128,6 +172,11 @@ const fallback = whatsappUrl(`Hello, I am ordering from the Fresh Goat Milk firs
   }
 
   .area-input::placeholder { color: var(--muted); }
+  .pin-help, .pin-result { font-size: .82rem; line-height: 1.45; }
+  .pin-help { margin: .4rem 0 0; }
+  .pin-result { margin: 0; }
+  .pin-result:not(:empty) { margin-top: .4rem; padding: .65rem .8rem; background: var(--forest-deep); border-radius: var(--radius-sm); }
+  .pin-result[data-state="invalid"] { color: var(--milk); outline: 1px solid var(--honey); }
   .trial-order .button { width: 100%; margin-top: .8rem; }
   .trial-order .button[hidden] { display: none; }
   .trial-order .button:focus-visible { outline-color: var(--milk); }
