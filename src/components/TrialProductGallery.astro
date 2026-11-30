@@ -19,7 +19,7 @@ const slides = [
     <div class="gallery-track" data-gallery-track tabindex="0" role="group" aria-label="Swipe or use arrow keys to browse product images">
       {slides.map((slide, index) => (
         <figure class="gallery-slide" id={`trial-gallery-${index + 1}`}>
-          <Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 800, 1100]} sizes="(max-width: 739px) calc(100vw - 24px), (max-width: 999px) 52vw, (max-width: 1280px) 39vw, 496px" alt={slide.alt} fetchpriority={index === 0 ? "high" : undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />
+          <Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 800, 1100]} sizes="(max-width: 739px) calc(100vw - 24px), (max-width: 999px) 52vw, (max-width: 1280px) 43vw, 532px" alt={slide.alt} fetchpriority={index === 0 ? "high" : undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />
           {slide.note && <span class="gallery-note" aria-hidden="true">{slide.note}</span>}
         </figure>
       ))}
@@ -102,17 +102,28 @@ const slides = [
   .gallery-arrows { position: absolute; inset: 50% .55rem auto; display: flex; justify-content: space-between; pointer-events: none; transform: translateY(-50%); }
   .gallery-arrows[hidden] { display: none; }
   .gallery-arrows button {
+    position: relative;
+    isolation: isolate;
     width: 44px;
     height: 44px;
     padding: 0 0 .2rem;
     color: var(--forest);
-    background: var(--milk);
-    border: 1px solid var(--line);
+    background: transparent;
+    border: 0;
     border-radius: 50%;
     font-size: 1.7rem;
     line-height: 1;
     cursor: pointer;
     pointer-events: auto;
+  }
+  .gallery-arrows button::before {
+    position: absolute;
+    z-index: -1;
+    inset: 4px;
+    background: var(--milk);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    content: "";
   }
 
   .gallery-thumbnails {
@@ -130,10 +141,10 @@ const slides = [
     gap: .25rem;
     padding: .25rem;
     color: var(--forest);
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     font-size: .7rem;
-    font-weight: 750;
+    font-weight: 650;
     line-height: 1.25;
     text-align: center;
     text-decoration: none;

@@ -10,14 +10,14 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
 <section class="trial-order" id="trial-request" aria-labelledby="trial-order-title">
   <h2 id="trial-order-title">Order fresh goat milk</h2>
   <form id="trial-form" data-trial-product={milk.id} novalidate hidden>
-    <p class="pack-total"><output id="trial-pack-price" aria-live="polite">₹{trialPacks[0].price}</output><span>for one pack</span></p>
     <fieldset>
       <legend>Pack size</legend>
       <div class="pack-options">
-        {trialPacks.map(({ size, price }, index) => (
+        {trialPacks.map(({ size, price, guide }, index) => (
           <label class="pack-option">
-            <input type="radio" name="pack" value={size} data-price={price} aria-label={size} aria-describedby={`trial-pack-${index}-price`} checked={index === 0} required />
-            <span>{size} <small id={`trial-pack-${index}-price`}>₹{price}</small></span>
+            <input type="radio" name="pack" value={size} data-price={price} aria-label={size} aria-describedby={`trial-pack-${index}-price trial-pack-${index}-guide`} checked={index === 0} required />
+            <span class="pack-option-top"><strong>{size}</strong><span id={`trial-pack-${index}-price`}>₹{price}</span></span>
+            <small id={`trial-pack-${index}-guide`}>{guide}</small>
           </label>
         ))}
       </div>
@@ -26,6 +26,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     <label class="area-label" for="trial-pin">Delivery PIN code</label>
     <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" aria-describedby="trial-pin-result" required />
     <p id="trial-pin-result" class="pin-result" role="status"></p>
+    <p class="pack-total"><span id="trial-pack-total-label">Pack subtotal</span><output id="trial-pack-price" aria-live="polite" aria-labelledby="trial-pack-total-label">₹{trialPacks[0].price}</output></p>
     <button class="button button-accent" type="submit" data-analytics-location="trial_order" data-analytics-label="Check delivery PIN code">Check delivery PIN code</button>
   </form>
   <div id="trial-order-fallback">
@@ -35,7 +36,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       Ask on WhatsApp <span aria-hidden="true">↗</span>
     </a>
   </div>
-  <p class="trial-reassurance"><strong>No subscription required</strong><span>Confirm stock, final total and timing on WhatsApp before paying.</span></p>
+  <p class="trial-reassurance"><strong>No payment now.</strong> We confirm stock, the final total and timing on WhatsApp.</p>
 </section>
 
 <script>
@@ -51,6 +52,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 
   if (form && pinInput && fallback && price && result && button) {
+    const pinPattern = /^[1-9][0-9]{5}$/;
     let checkedPin = "";
     let coverage: "possible_route" | "manual_check" = "manual_check";
     const labelButton = (label: string) => {
@@ -65,6 +67,20 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       labelButton("Check delivery PIN code");
     };
 
+    const showDeliveryCheck = (pin: string) => {
+      const corridors = possibleDeliveryCorridors(pin);
+      const matched = pin.startsWith("411") || corridors.length > 0;
+      const routeHint = corridors.length ? ` Possible route: ${corridors.join(" or ")}.` : "";
+      checkedPin = pin;
+      coverage = matched ? "possible_route" : "manual_check";
+      pinInput.removeAttribute("aria-invalid");
+      result.dataset.state = coverage;
+      result.textContent = matched
+        ? `We accept delivery enquiries for this PIN.${routeHint} We’ll confirm your address and timing on WhatsApp.`
+        : "We’ll need to check this PIN code personally. Ask us on WhatsApp about delivery or pickup.";
+      labelButton(matched ? "Continue on WhatsApp" : "Ask on WhatsApp");
+    };
+
     const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
     const syncPrice = () => {
       const pack = selectedPack();
@@ -72,12 +88,17 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     };
     form.addEventListener("change", syncPrice);
     window.addEventListener("pageshow", syncPrice);
-    pinInput.addEventListener("input", resetCheck);
+    pinInput.addEventListener("input", () => {
+      const pin = pinInput.value.trim();
+      if (pin === checkedPin) return;
+      if (pinPattern.test(pin)) showDeliveryCheck(pin);
+      else resetCheck();
+    });
     syncPrice();
 
     const orderPanel = form.closest("section");
     const packOptions = [...form.querySelectorAll<HTMLInputElement>('input[name="pack"]')];
-    document.querySelectorAll<HTMLAnchorElement>("[data-trial-pack], [data-trial-pin]").forEach((link) => {
+    document.querySelectorAll<HTMLAnchorElement>("[data-trial-pack], [data-trial-pin], [data-trial-focus-pack]").forEach((link) => {
       link.addEventListener("click", (event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const pack = packOptions.find((option) => option.value === link.dataset.trialPack);
@@ -86,7 +107,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
           pack.checked = true;
           syncPrice();
         }
-        (pack ?? pinInput).focus({ preventScroll: true });
+        const focusTarget = link.hasAttribute("data-trial-pin") ? pinInput : selectedPack();
+        focusTarget?.focus({ preventScroll: true });
         orderPanel?.scrollIntoView({ block: "start" });
       });
     });
@@ -97,7 +119,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       if (!pack) return;
       const pin = pinInput.value.trim();
 
-      if (!/^[1-9][0-9]{5}$/.test(pin)) {
+      if (!pinPattern.test(pin)) {
         resetCheck();
         pinInput.setAttribute("aria-invalid", "true");
         result.dataset.state = "invalid";
@@ -107,17 +129,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       }
 
       if (pin !== checkedPin) {
-        const corridors = possibleDeliveryCorridors(pin);
-        const matched = pin.startsWith("411") || corridors.length > 0;
-        const routeHint = corridors.length ? ` Your possible route is ${corridors.join(" or ")}.` : "";
-        checkedPin = pin;
-        coverage = matched ? "possible_route" : "manual_check";
-        pinInput.removeAttribute("aria-invalid");
-        result.dataset.state = coverage;
-        result.textContent = matched
-          ? `Your PIN is in our delivery area.${routeHint} We’ll confirm your exact address and delivery window on WhatsApp.`
-          : "We’ll need to check this PIN code personally. Ask us on WhatsApp about delivery or pickup.";
-        labelButton(matched ? "Continue on WhatsApp" : "Ask on WhatsApp");
+        showDeliveryCheck(pin);
         button.focus();
         return;
       }
@@ -146,30 +158,31 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     padding: clamp(.95rem, 1.4vw, 1.3rem);
     color: var(--milk);
     background: var(--forest);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
   }
 
   .trial-order h2 {
-    margin-bottom: .4rem;
+    margin-bottom: .8rem;
     color: var(--milk);
-    font-size: 1.45rem;
+    font-size: 1.65rem;
     line-height: 1.15;
     text-wrap: initial;
   }
 
-  .pack-total { display: flex; align-items: baseline; gap: .65rem; margin-bottom: .85rem; }
-  .pack-total output { font-family: var(--font-display); font-size: 2.1rem; font-weight: 600; line-height: 1; }
-  .pack-total span, .fallback-prices { font-size: .9rem; }
+  .pack-total { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; margin: .75rem 0 0; font-size: .85rem; }
+  .pack-total output { font-size: 1.35rem; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+  .fallback-prices { font-size: .9rem; }
   .trial-order fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   .trial-order legend, .area-label { display: block; margin-bottom: .35rem; font-size: .84rem; font-weight: 750; }
   .pack-options { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pack-option {
-    display: flex;
-    min-height: 52px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    min-height: 76px;
     align-items: center;
-    justify-content: center;
-    gap: .45rem;
-    padding: .4rem .6rem;
+    gap: .3rem .45rem;
+    padding: .55rem .6rem;
     color: var(--milk);
     background: var(--forest);
     border: 1px solid rgba(255, 250, 240, .52);
@@ -178,14 +191,16 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     cursor: pointer;
   }
 
-  .pack-option span { line-height: 1.25; }
-  .pack-option small { display: block; color: inherit; font-size: .88rem; font-weight: 600; }
+  .pack-option-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .35rem; font-size: .91rem; line-height: 1.25; }
+  .pack-option-top > span { font-weight: 600; }
+  .pack-option small { grid-column: 1 / -1; align-self: end; font-size: .74rem; font-weight: 550; line-height: 1.3; }
   .pack-option input { margin: 0; accent-color: var(--forest); }
+  .pack-option, .pack-option * { transition-property: none; }
   .pack-option:has(:checked) { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
   .pack-option:has(:focus-visible) { outline: 3px solid var(--honey); outline-offset: 3px; }
   .pack-option input:focus-visible { outline: none; }
   .trial-delivery-timing { margin: .8rem 0; padding-block: .65rem; border-block: 1px solid rgba(255, 250, 240, .26); font-size: .86rem; line-height: 1.4; }
-  .trial-delivery-timing span, .trial-reassurance span { display: block; }
+  .trial-delivery-timing span { display: block; }
   .area-input {
     width: 100%;
     min-height: 46px;
@@ -203,14 +218,12 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .trial-order .button { width: 100%; min-height: 46px; margin-top: .65rem; padding: .5rem .7rem; }
   .trial-order .button[hidden] { display: none; }
   .trial-order .button:focus-visible { outline-color: var(--milk); }
-  .trial-reassurance { margin: .65rem 0 0; font-size: .79rem; line-height: 1.45; }
+  .trial-reassurance { margin: .65rem 0 0; font-size: .8rem; line-height: 1.45; }
 
   @media (max-width: 739px) {
     .trial-order h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .pack-total { gap: .45rem; margin-bottom: .65rem; }
-    .pack-total output { font-size: 2rem; }
-    .pack-option { min-height: 48px; padding-block: .25rem; }
-    .pack-option span { font-size: .9rem; }
-    .pack-option small { font-size: .78rem; }
+    .trial-order { border-radius: var(--radius-sm); }
+    .pack-option { min-height: 68px; }
+    .trial-delivery-timing { margin-block: .65rem; padding-block: .55rem; }
   }
 </style>

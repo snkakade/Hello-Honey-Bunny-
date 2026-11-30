@@ -70,7 +70,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow");
   await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://hellohoneybunny.com/fresh-goat-milk");
   await expect(page.locator("main")).toContainText("No subscription required");
-  await expect(page.getByText("No published reviews yet")).toBeVisible();
+  await expect(page.getByText("No published reviews yet")).toBeHidden();
   await expect(page.locator("#trial-form").getByText("2–3 hour delivery may be available")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Review and quality-check mockup" })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: "500 ml" })).toBeChecked();
@@ -89,7 +89,8 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   for (const [label, detail] of [
     ["Pack offers", "₹165 less than two 500 ml packs"],
     ["Payment options", "Ask for UPI payment details"],
-    ["Why choose goat milk?", "Both goat and cow milk contain protein, calcium and lactose."]
+    ["Why choose goat milk?", "Both goat and cow milk contain protein, calcium and lactose."],
+    ["Customer reviews", "No published reviews yet"]
   ]) {
     const summary = page.locator("summary").getByText(label, { exact: true });
     const content = page.getByText(detail, { exact: false });
@@ -124,30 +125,29 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 
   await pin.fill("400001");
-  await checkDelivery.click();
   await expect(result).toContainText("check this PIN code personally");
   await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
 
   await pin.fill("411057");
-  await checkDelivery.click();
   await expect(result).toContainText("West Pune & Hinjewadi or PCMC");
   await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
 
-  await pin.fill("411038");
+  await pin.fill("41103");
   await expect(result).toBeEmpty();
-  await checkDelivery.click();
+  await expect(checkDelivery).toBeVisible();
+  await pin.fill("411038");
   await expect(result).toContainText("West & Central Pune");
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 
   await pin.fill("412201");
-  await checkDelivery.click();
   await expect(result).toContainText("Hadapsar & Solapur Road");
   await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
 
   await pin.fill("411008");
-  await checkDelivery.click();
-  await expect(result).toContainText("Your PIN is in our delivery area.");
+  await expect(result).toContainText("We accept delivery enquiries for this PIN.");
   await expect(result).toHaveAttribute("data-state", "possible_route");
+  await expect(pin).toBeFocused();
+  await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 
   const handoffs = [];
   await page.exposeFunction("captureTrialHandoff", (parameters) => handoffs.push(parameters));

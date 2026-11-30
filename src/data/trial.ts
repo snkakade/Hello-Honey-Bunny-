@@ -1,6 +1,6 @@
 export const trialPacks = [
-  { size: "500 ml", price: 265 },
-  { size: "1 litre", price: 365 }
+  { size: "500 ml", price: 265, guide: "First taste" },
+  { size: "1 litre", price: 365, guide: "Lower price per litre" }
 ] as const;
 
 export function trialOrderMessage({ pack, price, pin }: { pack: string; price: string; pin: string }) {
