@@ -69,7 +69,7 @@ const faqs = [
         <div class="trial-intro">
           <p class="eyebrow trial-origin">Small-batch dairy in Kunjirwadi</p>
           <h1 id="trial-title">Buy goat milk in Pune</h1>
-          <p class="trial-rating"><span aria-hidden="true">☆☆☆☆☆</span> No published reviews yet</p>
+          <a class="trial-rating" href="#trial-reviews"><strong>5.0</strong><span aria-hidden="true">★★★★★</span> Sample rating</a>
           <p class="trial-intro-copy">Try one pack. No subscription required.</p>
           <div class="trial-intro-buy">
             <p class="trial-pack-prices">
@@ -128,12 +128,21 @@ const faqs = [
             </div>
           </details>
           <details class="trial-disclosure" name="trial-product-guide">
-            <summary><span><strong>About your goat milk</strong><small>Source, allergens and storage</small></span></summary>
+            <summary><span><strong>About your goat milk</strong><small>Source and allergens</small></span></summary>
             <div class="trial-disclosure-body">
               <dl class="trial-option-list">
                 <div><dt>Source</dt><dd>Small-batch goat milk (<em>bakri ka doodh</em>) from our Kunjirwadi dairy.</dd></div>
                 <div><dt>Allergens</dt><dd>Contains milk and naturally occurring lactose.</dd></div>
+              </dl>
+            </div>
+          </details>
+          <details class="trial-disclosure" name="trial-product-guide">
+            <summary><span><strong>Quality and storage</strong><small>Chilled milk, batch guidance and what to check on arrival</small></span></summary>
+            <div class="trial-disclosure-body">
+              <dl class="trial-option-list">
+                <div><dt>Batch</dt><dd>{milk.shortDescription}</dd></div>
                 <div><dt>Storage</dt><dd>{milk.storageSummary}</dd></div>
+                <div><dt>On arrival</dt><dd>Check that the pack matches your order and the seal is intact. Message us on WhatsApp if something looks wrong.</dd></div>
               </dl>
             </div>
           </details>
@@ -173,33 +182,18 @@ const faqs = [
       </div>
     </section>
 
-    {import.meta.env.DEV && (
-      <section class="section trial-section" aria-labelledby="trial-test-content">
-        <div class="container trial-review">
-          <p class="eyebrow">Development preview · Sample content</p>
-          <h2 id="trial-test-content">Review and quality-check mockup</h2>
-          <div class="trial-product-details">
-            <div>
-              <h3>Sample review</h3>
-              <p><span role="img" aria-label="Sample rating, five out of five">★★★★★</span></p>
-              <blockquote>“I could see the pack sizes and prices before asking about delivery.”</blockquote>
-              <p>Fictional review for layout testing.</p>
-            </div>
-            <div>
-              <h3>Example quality checklist</h3>
-              <p>Illustrative checks for layout testing.</p>
-              <ol>
-                <li>Check the batch label.</li>
-                <li>Check the pack size.</li>
-                <li>Inspect the pack seal.</li>
-                <li>Check refrigeration before handover.</li>
-                <li>Match the pack to the confirmed order.</li>
-              </ol>
-            </div>
-          </div>
-        </div>
-      </section>
-    )}
+    <section class="section trial-section" id="trial-reviews" aria-labelledby="trial-review-title">
+      <div class="narrow">
+        <h2 id="trial-review-title">Customer reviews</h2>
+        <p class="trial-review-status">No published customer reviews yet.</p>
+        <article class="trial-review">
+          <p class="trial-review-score"><span aria-hidden="true">★★★★★</span><strong>5.0 / 5</strong></p>
+          <h3>Sample review</h3>
+          <p>Fictional example for previewing the review layout.</p>
+          <blockquote>“I could see the pack sizes and prices before asking about delivery.”</blockquote>
+        </article>
+      </div>
+    </section>
 
     <section class="section trial-section" aria-labelledby="trial-faq-title">
       <div class="narrow trial-questions">
@@ -233,7 +227,8 @@ const faqs = [
   .trial-intro-copy { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
   .trial-intro-buy { display: flex; flex-wrap: wrap; align-items: center; column-gap: .7rem; margin-top: .3rem; }
   .trial-intro-action { font-size: .82rem; }
-  .trial-rating { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .45rem; margin: 0 0 .45rem; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+  .trial-rating { display: flex; width: fit-content; min-height: 44px; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; margin: 0 0 .25rem; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+  .trial-rating strong { color: var(--forest); }
   .trial-rating span { color: var(--honey-dark); font-size: 1.05rem; letter-spacing: .07em; }
   .trial-order-slot { grid-area: order; min-width: 0; }
   .trial-gallery-slot { grid-area: gallery; min-width: 0; }
@@ -296,7 +291,7 @@ const faqs = [
   .trial-guide { grid-area: guide; min-width: 0; margin-top: .9rem; }
   .trial-guide h2, .trial-section h2 { margin-bottom: .7rem; font-size: clamp(1.7rem, 2.55vw, 2.35rem); line-height: 1.12; }
   .trial-guide h3 { margin-bottom: .45rem; font-size: 1.3rem; line-height: 1.15; text-wrap: initial; }
-  .trial-guide-links, .trial-delivery, .trial-product-details { display: grid; gap: .75rem 1.5rem; }
+  .trial-guide-links, .trial-delivery { display: grid; gap: .75rem 1.5rem; }
   .trial-guide-links { justify-items: start; row-gap: 0; }
   .trial-delivery img { width: 100%; border-radius: var(--radius-sm); }
   .trial-delivery .button-row { gap: 0 .65rem; margin-top: .65rem; }
@@ -325,7 +320,13 @@ const faqs = [
   .trial-dairy p:not(.eyebrow) { margin-bottom: 0; color: var(--muted); font-size: .9rem; line-height: 1.5; }
   .trial-dairy a { font-size: .85rem; }
   .trial-section { padding-block: clamp(1.5rem, 3vw, 2.5rem); }
-  .trial-review { padding: 1.5rem; background: var(--cream); border: 1px dashed var(--honey-dark); border-radius: var(--radius-md); }
+  .trial-review-status { margin-bottom: .85rem; color: var(--muted); }
+  .trial-review { padding: clamp(1rem, 3vw, 1.5rem); background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius-md); }
+  .trial-review-score { display: flex; gap: .55rem; align-items: center; margin: 0 0 .5rem; color: var(--forest); }
+  .trial-review-score span { color: var(--honey-dark); letter-spacing: .08em; }
+  .trial-review h3 { margin-bottom: .25rem; font-size: 1.35rem; }
+  .trial-review > p:not(.trial-review-score) { margin-bottom: .65rem; color: var(--muted); font-size: .9rem; }
+  .trial-review blockquote { margin: 0; }
   .trial-questions :global(.faq-list) { gap: 0; border-top: 1px solid var(--line); }
   .trial-questions :global(.faq-list details) { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
   .trial-questions :global(.faq-list details:hover) { transform: none; }
@@ -359,7 +360,6 @@ const faqs = [
     .trial-intro h1 { font-size: clamp(2.05rem, 3.4vw, 3.2rem); }
     .trial-intro-buy { margin-top: .65rem; }
     .trial-intro-action { display: none; }
-    .trial-product-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .trial-delivery { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: start; }
   }
 

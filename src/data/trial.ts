@@ -79,7 +79,26 @@ export function trialOrderMessage({ pack, price, pin }: { pack: string; price: s
   ].join("\n");
 }
 
-export const trialDelivery = "Delivery may be available in 2–3 hours when milk is in stock and your address is on a route we can serve. We confirm your window before accepting the order.";
+export const trialDelivery = "Next-day delivery may be available for 411xxx PIN codes when you order by midnight IST. We confirm stock, your address and the delivery window on WhatsApp before accepting the order.";
+
+const minuteMs = 60_000;
+const dayMs = 24 * 60 * minuteMs;
+const indiaOffsetMs = (5 * 60 + 30) * minuteMs;
+const deliveryDate = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata", day: "numeric", month: "long"
+});
+
+export function trialDeliveryWindow(now: Date) {
+  const nowMs = now.getTime();
+  const midnight = (Math.floor((nowMs + indiaOffsetMs) / dayMs) + 1) * dayMs - indiaOffsetMs;
+  const minutesLeft = Math.ceil((midnight - nowMs) / minuteMs);
+  const hours = Math.floor(minutesLeft / 60);
+  const minutes = minutesLeft % 60;
+  const countdown = minutesLeft <= 240
+    ? [hours && `${hours} hr`, minutes && `${minutes} min`].filter(Boolean).join(" ")
+    : null;
+  return { date: deliveryDate.format(midnight), countdown };
+}
 
 export const trialConfirmations = [
   { title: "Batch stock", detail: "Whether milk from the current batch is available." },

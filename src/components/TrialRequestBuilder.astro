@@ -40,7 +40,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         </select>
       </div>
     </fieldset>
-    <p class="trial-delivery-timing"><strong id="trial-timing-title">2–3 hour delivery may be available</strong><span id="trial-timing-detail">For in-stock orders on eligible routes.</span></p>
+    <p class="trial-delivery-timing"><strong id="trial-timing-title">Ask about next-day delivery</strong><span id="trial-timing-detail">Order by midnight IST for a 411xxx PIN code, subject to confirmation.</span></p>
+    <p class="trial-stock" id="trial-stock" data-stock-until={import.meta.env.PUBLIC_TRIAL_STOCK_UNTIL ?? ""}>Check batch availability</p>
     <label class="area-label" for="trial-pin">Delivery PIN code</label>
     <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" aria-describedby="trial-pin-result" required />
     <p id="trial-pin-result" class="pin-result" role="status"></p>
@@ -50,7 +51,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   </form>
   <div id="trial-order-fallback">
     <p class="fallback-prices">{packPrices}</p>
-    <p class="trial-delivery-timing"><strong>2–3 hour delivery may be available</strong><span>For in-stock orders on eligible routes.</span></p>
+    <p class="trial-delivery-timing"><strong>Ask about next-day delivery</strong><span>Order by midnight IST for a 411xxx PIN code, subject to confirmation.</span></p>
     <a class="button button-accent button-arrow" href={fallback} data-analytics-location="trial_order_fallback" data-analytics-label="Start fresh goat milk order on WhatsApp">
       Ask on WhatsApp <span aria-hidden="true">↗</span>
     </a>
@@ -63,7 +64,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   import { whatsappUrl } from "../config/site";
   import { possibleDeliveryCorridors } from "../data/deliveryPins";
   import {
-    formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks,
+    formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialDeliveryWindow, trialPacks,
     type TrialSelection
   } from "../data/trial";
 
@@ -78,10 +79,11 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const frequencySelect = document.querySelector<HTMLSelectElement>("#trial-subscription-frequency");
   const timingTitle = document.querySelector<HTMLElement>("#trial-timing-title");
   const timingDetail = document.querySelector<HTMLElement>("#trial-timing-detail");
+  const stock = document.querySelector<HTMLElement>("#trial-stock");
   const result = document.querySelector<HTMLElement>("#trial-pin-result");
   const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 
-  if (form && pinInput && fallback && price && priceLabel && planComparison && subscription && sizeSelect && frequencySelect && timingTitle && timingDetail && result && button) {
+  if (form && pinInput && fallback && price && priceLabel && planComparison && subscription && sizeSelect && frequencySelect && timingTitle && timingDetail && stock && result && button) {
     const pinPattern = /^[1-9][0-9]{5}$/;
     let checkedPin = "";
     let coverage: "possible_route" | "manual_check" = "manual_check";
@@ -119,6 +121,32 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     };
 
     const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
+    const updateDeliveryTiming = () => {
+      const now = new Date();
+      const isPlan = selectedPack()?.value === "subscription";
+      const expiry = stock.dataset.stockUntil ?? "";
+      const confirmed = /T.*(?:Z|[+-][0-9]{2}:[0-9]{2})$/.test(expiry) && Date.parse(expiry) > now.getTime();
+      stock.hidden = isPlan;
+      stock.toggleAttribute("data-available", confirmed);
+      stock.textContent = confirmed ? "In stock" : "Check batch availability";
+      if (isPlan) {
+        timingTitle.textContent = "Delivery schedule by arrangement";
+        timingDetail.textContent = "We’ll confirm the frequency for your route.";
+        return;
+      }
+
+      const pin = pinInput.value.trim();
+      if (pinPattern.test(pin) && !pin.startsWith("411")) {
+        timingTitle.textContent = "Check delivery timing on WhatsApp";
+        timingDetail.textContent = "We’ll confirm what’s available for your address.";
+        return;
+      }
+
+      const { date, countdown } = trialDeliveryWindow(now);
+      timingTitle.textContent = `Tomorrow, ${date} · estimated delivery`;
+      const cutoff = countdown ? `Order within ${countdown} (by midnight IST).` : "Order by midnight IST.";
+      timingDetail.textContent = `${cutoff} For 411xxx PIN codes, subject to stock and route confirmation.`;
+    };
     const selection = (): TrialSelection | null => {
       const selected = selectedPack()?.value;
       if (selected === "subscription") {
@@ -136,8 +164,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       subscription.hidden = !isPlan;
       subscription.disabled = !isPlan;
       planComparison.hidden = !isPlan;
-      timingTitle.textContent = isPlan ? "Delivery schedule by arrangement" : "2–3 hour delivery may be available";
-      timingDetail.textContent = isPlan ? "We’ll confirm the frequency for your route." : "For in-stock orders on eligible routes.";
+      updateDeliveryTiming();
       priceLabel.textContent = isPlan ? "Four-week plan" : "Pack subtotal";
       if (order.kind === "one_off") {
         price.value = formatTrialPrice(trialPacks.find(pack => pack.size === order.size)!.price * 100);
@@ -157,11 +184,16 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     window.addEventListener("pageshow", syncPrice);
     pinInput.addEventListener("input", () => {
       const pin = pinInput.value.trim();
+      updateDeliveryTiming();
       if (pin === checkedPin) return;
       if (pinPattern.test(pin)) showDeliveryCheck(pin);
       else resetCheck();
     });
     syncPrice();
+    window.setInterval(updateDeliveryTiming, 15_000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) updateDeliveryTiming();
+    });
 
     const orderPanel = form.closest("section");
     const packOptions = [...form.querySelectorAll<HTMLInputElement>('input[name="pack"]')];
@@ -185,6 +217,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       const order = selection();
       if (!order) return;
       const pin = pinInput.value.trim();
+      updateDeliveryTiming();
 
       if (!pinPattern.test(pin)) {
         resetCheck();
@@ -291,6 +324,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .plan-comparison { margin: .3rem 0 0; font-size: .79rem; line-height: 1.4; }
   .trial-delivery-timing { margin: .8rem 0; padding-block: .65rem; border-block: 1px solid rgba(255, 250, 240, .26); font-size: .86rem; line-height: 1.4; }
   .trial-delivery-timing span { display: block; }
+  .trial-stock { width: fit-content; margin: -.15rem 0 .65rem; padding: .22rem .6rem; border: 1px solid rgba(255, 250, 240, .45); border-radius: 999px; font-size: .74rem; font-weight: 750; }
+  .trial-stock[data-available] { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
   .area-input {
     width: 100%;
     min-height: 46px;

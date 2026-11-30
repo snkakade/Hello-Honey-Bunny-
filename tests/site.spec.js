@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { readFile } from "node:fs/promises";
-import { subscriptionQuote } from "../src/data/trial.ts";
+import { subscriptionQuote, trialDeliveryWindow } from "../src/data/trial.ts";
 import { prepareRazorpayOrder } from "../src/server/checkout.ts";
 
 const journalRoutes = ["/journal", "/journal/goat-milk-near-me-pune", "/journal/why-goat-milk-availability-varies-pune", "/journal/goat-milk-benefits-nutrition", "/journal/how-to-buy-fresh-goat-milk-pune", "/journal/goat-milk-vs-cow-milk", "/journal/how-to-store-fresh-goat-milk"];
@@ -73,7 +73,9 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://hellohoneybunny.com/fresh-goat-milk");
   await expect(page.locator("main")).toContainText("No subscription required");
   const hero = page.getByRole("region", { name: "Buy goat milk in Pune" });
-  await expect(hero.getByText("No published reviews yet")).toBeVisible();
+  const rating = hero.getByRole("link", { name: "5.0 Sample rating" });
+  await expect(rating).toHaveAttribute("href", "#trial-reviews");
+  await expect(page.getByRole("region", { name: "Customer reviews" })).toContainText("Fictional example");
   await expect(hero.getByText("Keep refrigerated and follow the guidance for your batch.", { exact: true })).toBeVisible();
   const payment = hero.getByRole("region", { name: "Payment methods" });
   for (const name of ["UPI", "Visa", "Mastercard", "RuPay"]) {
@@ -83,8 +85,8 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(logos).toHaveCount(4);
   await logos.last().scrollIntoViewIfNeeded();
   await expect.poll(() => logos.evaluateAll(images => images.every(image => image.naturalWidth > 0))).toBe(true);
-  await expect(page.locator("#trial-form").getByText("2–3 hour delivery may be available")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Review and quality-check mockup" })).toHaveCount(0);
+  await expect(page.locator("#trial-timing-title")).toHaveText(/^Tomorrow, .+ · estimated delivery$/);
+  await expect(page.locator("#trial-timing-detail")).toContainText("411xxx PIN codes");
   await expect(page.getByRole("radio", { name: "500 ml" })).toBeChecked();
   await expect(page.locator("#trial-pack-price")).toHaveText("₹265");
   await expect(page.getByRole("banner").getByRole("link", { name: "Check Current Batch" })).toHaveAttribute("href", "#trial-request");
@@ -102,6 +104,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
 
   for (const [label, detail] of [
     ["Pack offers", "₹165 less than two 500 ml packs"],
+    ["Quality and storage", "the seal is intact"],
     ["Why choose goat milk?", "Both goat and cow milk contain protein, calcium and lactose."]
   ]) {
     const summary = page.locator("summary").getByText(label, { exact: true });
@@ -137,6 +140,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 
   await pin.fill("400001");
+  await expect(page.locator("#trial-timing-title")).toHaveText("Check delivery timing on WhatsApp");
   await expect(result).toContainText("check this PIN code personally");
   await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
 
@@ -194,6 +198,24 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
     contact_method: "whatsapp",
     service_area_context: "possible_route"
   }]);
+});
+
+test("the four-hour cutoff follows IST and confirmed stock expires", async ({ page }) => {
+  expect(trialDeliveryWindow(new Date("2026-11-30T19:59:59+05:30"))).toEqual({ date: "1 December", countdown: null });
+  expect(trialDeliveryWindow(new Date("2026-11-30T20:00:00+05:30"))).toEqual({ date: "1 December", countdown: "4 hr" });
+  expect(trialDeliveryWindow(new Date("2026-12-01T00:00:00+05:30"))).toEqual({ date: "2 December", countdown: null });
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.clock.install({ time: new Date("2026-11-30T23:58:00+05:30") });
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  const stock = page.locator("#trial-stock");
+  await expect(stock).toHaveText("Check batch availability");
+  await stock.evaluate(el => { el.dataset.stockUntil = "2026-12-01T00:00:00+05:30"; });
+  await page.clock.fastForward(15_000);
+  await expect(stock).toHaveText("In stock");
+  await expect(page.locator("#trial-timing-detail")).toContainText("Order within 2 min");
+  await page.clock.fastForward(120_000);
+  await expect(stock).toHaveText("Check batch availability");
+  await expect(page.locator("#trial-timing-title")).toHaveText("Tomorrow, 2 December · estimated delivery");
 });
 
 test("subscription choices show a four-week comparison and hand off for a quote", async ({ page }) => {
