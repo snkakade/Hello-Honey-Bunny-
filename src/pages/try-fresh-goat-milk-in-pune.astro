@@ -111,15 +111,6 @@ const faqs = [
         </div>
 
         <section class="trial-guide" aria-labelledby="trial-guide-title">
-          <div class="trial-dairy">
-            <Picture src={farmIllustration} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 768]} sizes="(max-width: 559px) calc(100vw - 24px), 380px" alt="Illustration of a goat dairy in the countryside near Pune" loading="lazy" decoding="async" />
-            <div>
-              <p class="eyebrow">Kunjirwadi, near Pune</p>
-              <h2>From a small local dairy</h2>
-              <p>We prepare milk in small batches and serve Pune and nearby PCMC on planned routes. When you message us, we check what’s available for your address and confirm the total and handover window.</p>
-              <a class="text-link trial-context-link" href={withBase("/our-farm")}>Meet Hello Honey Bunny <span aria-hidden="true">→</span></a>
-            </div>
-          </div>
           <h2 id="trial-guide-title">Product details</h2>
           <details class="trial-disclosure" name="trial-product-guide">
             <summary><span><strong>Delivery and pickup</strong><small>All 411 PIN codes accepted for delivery enquiries</small></span></summary>
@@ -168,6 +159,15 @@ const faqs = [
           <div class="trial-guide-action">
             <p><strong>Want extra packs or paneer?</strong><span>Build a request for your preferred quantity.</span></p>
             <a class="text-link trial-context-link" href={withBase("/request-a-batch?product=fresh-goat-milk")} data-analytics-location="trial_product_guide" data-analytics-label="Request more items">Request more items <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="trial-dairy">
+            <Picture src={farmIllustration} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 768]} sizes="(max-width: 559px) calc(100vw - 24px), 380px" alt="Illustration of a goat dairy in the countryside near Pune" loading="lazy" decoding="async" />
+            <div>
+              <p class="eyebrow">Kunjirwadi, near Pune</p>
+              <h2>From a small local dairy</h2>
+              <p>We prepare milk in small batches and serve Pune and nearby PCMC on planned routes. When you message us, we check what’s available for your address and confirm the total and handover window.</p>
+              <a class="text-link trial-context-link" href={withBase("/our-farm")}>Meet Hello Honey Bunny <span aria-hidden="true">→</span></a>
+            </div>
           </div>
         </section>
       </div>
@@ -307,7 +307,7 @@ const faqs = [
     display: grid;
     align-items: center;
     gap: .75rem 1.2rem;
-    margin-bottom: 1.65rem;
+    margin-top: 1rem;
     padding: .75rem;
     background: var(--cream);
     border: 1px solid var(--line);
