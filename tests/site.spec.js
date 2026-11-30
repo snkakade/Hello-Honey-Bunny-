@@ -73,7 +73,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://hellohoneybunny.com/fresh-goat-milk");
   await expect(page.locator("main")).toContainText("No subscription required");
   const hero = page.getByRole("region", { name: "Buy goat milk in Pune" });
-  const rating = hero.getByRole("link", { name: "5.0 Sample rating" });
+  const rating = hero.getByRole("link", { name: "5.0 Preview" });
   await expect(rating).toHaveAttribute("href", "#trial-reviews");
   await expect(page.getByRole("region", { name: "Customer reviews" })).toContainText("Fictional example");
   await expect(hero.getByText("Keep refrigerated and follow the guidance for your batch.", { exact: true })).toBeVisible();
