@@ -192,24 +192,25 @@ const faqs = [
 </BaseLayout>
 
 <style>
-  .trial-hero { padding-block: 1rem 1.25rem; }
+  .trial-page .container { width: min(calc(100% - 2rem), 1120px); }
+  .trial-hero { padding-block: 1.25rem 1.5rem; }
   .trial-hero-grid {
     display: grid;
-    gap: .75rem;
+    gap: 1rem;
     grid-template-areas: "intro" "gallery" "order";
   }
 
   .trial-intro { grid-area: intro; }
   .trial-intro .eyebrow { margin-bottom: .35rem; }
-  .trial-intro h1 { margin-bottom: .35rem; font-size: clamp(1.85rem, 7.4vw, 3rem); line-height: 1.06; text-wrap: initial; }
+  .trial-intro h1 { margin-bottom: .35rem; font-size: clamp(1.75rem, 7vw, 2.35rem); line-height: 1.12; text-wrap: initial; }
   .trial-intro .lede { margin: 0; font-size: .94rem; line-height: 1.45; }
   .trial-order-slot { grid-area: order; }
   .trial-gallery-slot { grid-area: gallery; min-width: 0; }
   .trial-trust { margin-top: 0; }
   .trial-trust li { padding: .8rem 1rem; }
   .trial-trust span { font-size: .83rem; }
-  .trial-section { padding-block: clamp(2.8rem, 6vw, 5.5rem); }
-  .trial-section h2 { font-size: clamp(2.3rem, 5vw, 4.2rem); line-height: 1.02; }
+  .trial-section { padding-block: clamp(2rem, 4.2vw, 3.75rem); }
+  .trial-section h2 { font-size: clamp(1.8rem, 3vw, 2.65rem); line-height: 1.12; }
   .trial-final p { margin-bottom: 0; }
   .trial-delivery, .trial-questions, .trial-product-details { display: grid; gap: clamp(1.4rem, 4vw, 4.5rem); }
   .trial-specs { display: grid; gap: .65rem; margin: 0; }
@@ -217,7 +218,7 @@ const faqs = [
   .trial-specs dt, .trial-checks strong { color: var(--forest); font-weight: 750; }
   .trial-specs dd { margin: 0; }
   .trial-checks { padding: clamp(1.2rem, 3vw, 2rem); background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius-md); }
-  .trial-checks h2 { font-size: clamp(1.9rem, 3.7vw, 3.3rem); }
+  .trial-checks h2 { font-size: clamp(1.75rem, 2.75vw, 2.35rem); }
   .trial-checks ol { display: grid; gap: .45rem; margin: 0; padding-left: 1.2rem; }
   .trial-checks li::marker { color: var(--honey-dark); font-weight: 750; }
   .trial-checks li span { display: block; }
@@ -248,7 +249,7 @@ const faqs = [
     .trial-intro .eyebrow { font-size: .65rem; letter-spacing: .09em; }
     .trial-intro .eyebrow::before { width: 14px; }
     .trial-section { padding-block: 1.8rem; }
-    .trial-section h2 { margin-bottom: .7rem; font-size: clamp(1.8rem, 6vw, 2.6rem); }
+    .trial-section h2 { margin-bottom: .7rem; font-size: clamp(1.65rem, 5.5vw, 2rem); }
     .trial-section p, .trial-section li, .trial-specs { font-size: .93rem; line-height: 1.55; }
     .trial-trust { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .trial-trust li { padding: .55rem .4rem; }
@@ -263,7 +264,7 @@ const faqs = [
   }
 
   @media (min-width: 740px) {
-    .trial-hero { padding-block: clamp(1.35rem, 4vw, 3.5rem) clamp(1.8rem, 4vw, 3rem); }
+    .trial-hero { padding-block: clamp(1.5rem, 3vw, 2.5rem) 2rem; }
     .trial-hero-grid {
       align-items: start;
       gap: 1.15rem;
@@ -274,8 +275,8 @@ const faqs = [
     }
 
     .trial-intro .eyebrow { margin-bottom: .7rem; }
-    .trial-intro h1 { margin-bottom: .65rem; font-size: clamp(2.85rem, 5.3vw, 5.4rem); line-height: 1; text-wrap: balance; }
-    .trial-intro .lede { font-size: clamp(1.08rem, 1.8vw, 1.32rem); line-height: 1.5; }
+    .trial-intro h1 { margin-bottom: .65rem; font-size: clamp(2.15rem, 3.5vw, 3rem); line-height: 1.1; text-wrap: balance; }
+    .trial-intro .lede { font-size: clamp(1rem, 1.3vw, 1.12rem); line-height: 1.5; }
     .trial-trust li { padding: 1rem 1.25rem; }
     .trial-product-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .trial-delivery { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }

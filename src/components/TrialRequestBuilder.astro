@@ -135,18 +135,18 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .trial-order h2 {
     margin-bottom: .4rem;
     color: var(--milk);
-    font-size: clamp(1.75rem, 3vw, 2.5rem);
+    font-size: clamp(1.55rem, 2.2vw, 1.95rem);
   }
 
   .pack-total { display: flex; align-items: baseline; gap: .65rem; margin-bottom: .85rem; }
-  .pack-total output { font-family: var(--font-display); font-size: 2.55rem; font-weight: 600; line-height: 1; }
+  .pack-total output { font-family: var(--font-display); font-size: 2.1rem; font-weight: 600; line-height: 1; }
   .pack-total span, .fallback-prices { font-size: .9rem; }
-  .trial-order fieldset { min-width: 0; margin: 0 0 .85rem; padding: 0; border: 0; }
+  .trial-order fieldset { min-width: 0; margin: 0 0 .9rem; padding: 0 0 .9rem; border: 0; border-bottom: 1px solid rgba(255, 250, 240, .26); }
   .trial-order legend, .area-label { display: block; margin-bottom: .35rem; font-size: .84rem; font-weight: 750; }
   .pack-options { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pack-option {
     display: flex;
-    min-height: 62px;
+    min-height: 52px;
     align-items: center;
     justify-content: center;
     gap: .45rem;
@@ -187,12 +187,11 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .trial-reassurance { margin: .55rem 0 0; font-size: .79rem; line-height: 1.45; text-align: center; }
 
   @media (max-width: 739px) {
-    .trial-order { padding: .9rem; border-radius: var(--radius-sm); }
+    .trial-order { padding: 1rem; border-radius: var(--radius-sm); }
     .trial-order h2 { font-size: 1.55rem; }
     .pack-total { gap: .45rem; margin-bottom: .65rem; }
     .pack-total output { font-size: 2rem; }
-    .trial-order fieldset { margin-bottom: .65rem; }
-    .pack-option { min-height: 48px; padding-block: .25rem; }
+      .pack-option { min-height: 48px; padding-block: .25rem; }
     .pack-option span { font-size: .9rem; }
     .pack-option small { font-size: .78rem; }
     .trial-order .button { min-height: 46px; margin-top: .6rem; padding-block: .5rem; }
