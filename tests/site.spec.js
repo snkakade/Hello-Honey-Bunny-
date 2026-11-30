@@ -76,7 +76,9 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(hero.getByText("No published reviews yet")).toBeVisible();
   await expect(hero.getByText("Keep refrigerated and follow the guidance for your batch.", { exact: true })).toBeVisible();
   const payment = hero.getByRole("region", { name: "Payment methods" });
-  await expect(payment.getByText("Cards (Visa, Mastercard, RuPay)")).toBeVisible();
+  for (const name of ["UPI", "Visa", "Mastercard", "RuPay"]) {
+    await expect(payment.getByRole("img", { name, exact: true })).toBeVisible();
+  }
   const logos = payment.locator("img");
   await expect(logos).toHaveCount(4);
   await logos.last().scrollIntoViewIfNeeded();
