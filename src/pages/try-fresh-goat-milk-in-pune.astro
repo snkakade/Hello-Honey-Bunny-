@@ -93,13 +93,11 @@ const faqs = [
             </div>
           </details>
           <details class="trial-disclosure">
-            <summary><span><strong>Payment options</strong><small>Ask about UPI or cash at pickup</small></span></summary>
-            <div class="trial-disclosure-body">
-              <dl class="trial-option-list">
-                <div><dt>UPI</dt><dd>Ask for UPI payment details after we confirm your order and final total on WhatsApp.</dd></div>
-                <div><dt>Cash at pickup</dt><dd>If pickup is arranged, ask to pay in cash when you collect your pack.</dd></div>
-              </dl>
-            </div>
+            <summary><span><strong>Planned payment methods</strong></span></summary>
+            <ul class="trial-disclosure-body trial-payment-methods" role="list">
+              <li>UPI</li>
+              <li>Cards (Visa, Mastercard, RuPay)</li>
+            </ul>
           </details>
         </div>
 
@@ -268,6 +266,8 @@ const faqs = [
   .trial-offers + .trial-disclosure { border-top: 0; border-bottom: 1px solid var(--line); }
   .trial-disclosure-body { padding: .65rem .75rem .85rem; font-size: .9rem; line-height: 1.55; }
   .trial-disclosure-body p { max-width: 66ch; margin: 0 0 .65rem; }
+  .trial-payment-methods { display: grid; gap: .45rem; margin: 0; list-style: none; }
+  .trial-payment-methods li { padding: .4rem .6rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--forest); font-weight: 700; }
   .trial-option-list { display: grid; gap: .55rem; margin: 0; }
   .trial-option-list dt, .trial-confirmations strong { color: var(--forest); font-weight: 750; }
   .trial-option-list dd { margin: 0; color: var(--muted); }
@@ -349,5 +349,6 @@ const faqs = [
 
   @media (min-width: 1000px) and (min-height: 700px) {
     .trial-order-slot { position: sticky; top: calc(var(--header) + 1rem); }
+    .trial-order-slot:has(#trial-subscription:checked) { position: static; }
   }
 </style>
