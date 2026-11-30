@@ -5,12 +5,14 @@ import TrialProductGallery from "../components/TrialProductGallery.astro";
 import TrialRequestBuilder from "../components/TrialRequestBuilder.astro";
 import packPhoto from "../assets/images/trial-milk-packs.webp";
 import { withBase } from "../config/site";
-import { deliveryRoutes } from "../data/deliveryRoutes";
 import { getProduct } from "../data/products";
 import { trialConfirmations, trialDelivery, trialPacks } from "../data/trial";
 
 const milk = getProduct("fresh-goat-milk");
+const [smallPack, largePack] = trialPacks;
 const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`).join(" and ");
+const priceDifference = largePack.price - smallPack.price;
+const twoPackSavings = smallPack.price * 2 - largePack.price;
 const faqs = [
   {
     category: "Ordering",
@@ -70,88 +72,83 @@ const faqs = [
         <div class="trial-gallery-slot"><TrialProductGallery /></div>
         <div class="trial-order-slot"><TrialRequestBuilder /></div>
         <div class="trial-shopping-details">
-          <dl class="trial-at-a-glance">
-            <div><dt>Pack prices</dt><dd>{packPrices}</dd></div>
-            <div><dt>Fulfilment</dt><dd>Local delivery in Pune and nearby PCMC. Ask about pickup on WhatsApp.</dd></div>
-            <div><dt>Storage</dt><dd>Keep refrigerated and follow the guidance for your batch.</dd></div>
-          </dl>
-          <details class="trial-buying-detail">
-            <summary>Offers</summary>
-            <div>
-              <p>There are no offers listed for this batch. You can order one pack at the listed price without a subscription.</p>
+          <p class="trial-pack-prices">
+            <span>{smallPack.size} <strong>₹{smallPack.price}</strong></span>
+            <span aria-hidden="true">·</span>
+            <span>{largePack.size} <strong>₹{largePack.price}</strong></span>
+          </p>
+          <details class="trial-disclosure trial-offers">
+            <summary><span><strong>Pack offers</strong><small>Twice the milk for ₹{priceDifference} more</small></span></summary>
+            <div class="trial-disclosure-body">
+              <dl class="trial-option-list">
+                <div><dt>Try {smallPack.size} for ₹{smallPack.price}</dt><dd>Start with one pack. No subscription required.</dd></div>
+                <div><dt>Get {largePack.size} for ₹{largePack.price}</dt><dd>₹{twoPackSavings} less than two {smallPack.size} packs at the listed prices.</dd></div>
+              </dl>
+              <a class="text-link trial-context-link" href="#trial-request" data-trial-pack={largePack.size} data-analytics-location="trial_pack_offer" data-analytics-label="Select 1 litre from pack offers">Select 1 litre <span aria-hidden="true">→</span></a>
             </div>
           </details>
-          <details class="trial-buying-detail">
-            <summary>Payment options</summary>
-            <div>
-              <p>We confirm available payment methods on WhatsApp with your final total and delivery or pickup details.</p>
+          <details class="trial-disclosure">
+            <summary><span><strong>Payment options</strong><small>Ask about UPI or cash at pickup</small></span></summary>
+            <div class="trial-disclosure-body">
+              <dl class="trial-option-list">
+                <div><dt>UPI</dt><dd>Ask for UPI payment details after we confirm your order and final total on WhatsApp.</dd></div>
+                <div><dt>Cash at pickup</dt><dd>If pickup is arranged, ask to pay in cash when you collect your pack.</dd></div>
+              </dl>
             </div>
           </details>
         </div>
-      </div>
-    </section>
 
-    <section class="section trial-section">
-      <div class="container trial-product-details">
-        <div>
-          <h2>About your goat milk</h2>
-          <dl class="trial-specs">
-            <div><dt>Source</dt><dd>Small-batch goat milk (<em>bakri ka doodh</em>) from our Kunjirwadi dairy.</dd></div>
-            <div><dt>Your pack</dt><dd>{packPrices}. Order once or ask about a regular supply later.</dd></div>
-            <div><dt>Allergen</dt><dd>Contains milk and naturally occurring lactose.</dd></div>
-            <div><dt>Storage</dt><dd>{milk.storageSummary}</dd></div>
-          </dl>
-        </div>
-        <div class="trial-checks">
-          <h2>How ordering works</h2>
-          <ol>
-            <li><strong>Choose your pack</strong><span>Pick 500 ml or 1 litre.</span></li>
-            <li><strong>Check your delivery PIN code</strong><span>See possible routes or ask us to check your area personally.</span></li>
-            <li><strong>Continue on WhatsApp</strong><span>Review and send your request. We’ll confirm the details before you decide.</span></li>
-          </ol>
-          <details class="trial-confirmations">
-            <summary>What we confirm before you order</summary>
-            <ul>
-              {trialConfirmations.map(({ title, detail }) => <li><strong>{title}</strong><span>{detail}</span></li>)}
-            </ul>
+        <section class="trial-guide" aria-labelledby="trial-guide-title">
+          <h2 id="trial-guide-title">Product details</h2>
+          <details class="trial-disclosure" name="trial-product-guide">
+            <summary><span><strong>Delivery and pickup</strong><small>All 411 PIN codes accepted for delivery enquiries</small></span></summary>
+            <div class="trial-disclosure-body trial-delivery">
+              <div>
+                <h3>Where can I find fresh goat milk near me?</h3>
+                <p>{trialDelivery}</p>
+                <p>We accept requests for all six-digit PIN codes starting with 411 and for nearby areas on our delivery routes. Wakad and Shivajinagar require an address review.</p>
+                <div class="button-row">
+                  <a class="button button-primary" href="#trial-request" data-trial-pin data-analytics-location="trial_delivery" data-analytics-label="Check my delivery PIN code">Check my delivery PIN code</a>
+                  <a class="text-link trial-context-link" href={withBase("/delivery-areas")}>View route days and localities <span aria-hidden="true">→</span></a>
+                </div>
+              </div>
+              <img src={withBase("/assets/images/editorial/pune-delivery-landscape.webp")} width="1672" height="941" alt="Illustration of a small dairy delivery vehicle travelling through the Pune countryside" loading="lazy" decoding="async" />
+            </div>
           </details>
-        </div>
-      </div>
-    </section>
-
-    <section class="section section-cream trial-section">
-      <div class="container trial-product-details">
-        <div>
-          <h2>Why choose goat milk?</h2>
-          <p>Goat milk is a dairy option for people who prefer its flavour or want to try it in tea, cooking or desserts. Like cow milk, it contains protein and calcium.</p>
-          <a class="text-link trial-context-link" href={withBase("/journal/goat-milk-vs-cow-milk")}>Compare goat milk and cow milk <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="trial-diet">
-          <h3>Goat milk vs cow milk</h3>
-          <p>The types and proportions of fats and proteins can differ. Both milks contain lactose, and individual taste and tolerance vary.</p>
-          <h3>Choosing milk for a medical diet</h3>
-          <p>If you’re choosing milk for someone with a diagnosed dairy allergy or a medical diet, ask their clinician or dietitian what fits their needs. Goat milk proteins can trigger reactions in people with a cow’s milk allergy.</p>
-          <a class="text-link trial-context-link" href={withBase("/journal/goat-milk-benefits-nutrition")}>Read the nutrition and allergy guide <span aria-hidden="true">→</span></a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section section-cream trial-section">
-      <div class="container trial-delivery">
-        <figure>
-          <img src={withBase("/assets/images/editorial/pune-delivery-landscape.webp")} width="1672" height="941" alt="Illustration of a small dairy delivery vehicle travelling through the Pune countryside" loading="lazy" decoding="async" />
-        </figure>
-        <div>
-          <p class="eyebrow">Fast local delivery</p>
-          <h2>Where can I find fresh goat milk near me?</h2>
-          <p>{trialDelivery}</p>
-          <p>We accept delivery requests for all six-digit PIN codes starting with 411 and for the nearby areas listed on our delivery routes.</p>
-          <ul class="trial-corridors">
-            {deliveryRoutes.map(({ name }) => <li>{name}</li>)}
-          </ul>
-          <p>Wakad and Shivajinagar need an address review to assign a route.</p>
-          <a class="text-link trial-context-link" href={withBase("/delivery-areas")} data-analytics-location="trial_delivery" data-analytics-label="View published delivery routes">View localities and route days <span aria-hidden="true">→</span></a>
-        </div>
+          <details class="trial-disclosure" name="trial-product-guide">
+            <summary><span><strong>About your goat milk</strong><small>Source, allergens and storage</small></span></summary>
+            <div class="trial-disclosure-body">
+              <dl class="trial-option-list">
+                <div><dt>Source</dt><dd>Small-batch goat milk (<em>bakri ka doodh</em>) from our Kunjirwadi dairy.</dd></div>
+                <div><dt>Allergens</dt><dd>Contains milk and naturally occurring lactose.</dd></div>
+                <div><dt>Storage</dt><dd>{milk.storageSummary}</dd></div>
+              </dl>
+            </div>
+          </details>
+          <details class="trial-disclosure" name="trial-product-guide">
+            <summary><span><strong>Why choose goat milk?</strong><small>Flavour, everyday uses and how it compares to cow milk</small></span></summary>
+            <div class="trial-disclosure-body">
+              <p>Try goat milk in tea, cooking or desserts if you prefer its flavour. Both goat and cow milk contain protein, calcium and lactose. The types and proportions of fats and proteins can differ.</p>
+              <p>For a medical diet or diagnosed dairy allergy, ask a clinician or dietitian. Goat milk proteins can trigger reactions in people with a cow’s milk allergy.</p>
+              <div class="trial-guide-links">
+                <a class="text-link trial-context-link" href={withBase("/journal/goat-milk-vs-cow-milk")}>Compare goat milk and cow milk <span aria-hidden="true">→</span></a>
+                <a class="text-link trial-context-link" href={withBase("/journal/goat-milk-benefits-nutrition")}>Read the nutrition and allergy guide <span aria-hidden="true">→</span></a>
+              </div>
+            </div>
+          </details>
+          <details class="trial-disclosure" name="trial-product-guide">
+            <summary><span><strong>What we confirm before you order</strong><small>Five checks covering your pack, price and handover</small></span></summary>
+            <div class="trial-disclosure-body">
+              <ol class="trial-confirmations">
+                {trialConfirmations.map(({ title, detail }) => <li><strong>{title}</strong><span>{detail}</span></li>)}
+              </ol>
+            </div>
+          </details>
+          <div class="trial-guide-action">
+            <p><strong>Want extra packs or paneer?</strong><span>Build a request for your preferred quantity.</span></p>
+            <a class="text-link trial-context-link" href={withBase("/request-a-batch?product=fresh-goat-milk")} data-analytics-location="trial_product_guide" data-analytics-label="Request more items">Request more items <span aria-hidden="true">→</span></a>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -207,8 +204,8 @@ const faqs = [
   .trial-hero-grid {
     display: grid;
     align-items: start;
-    gap: .85rem;
-    grid-template-areas: "intro" "gallery" "order" "details";
+    gap: .65rem;
+    grid-template-areas: "intro" "gallery" "order" "details" "guide";
   }
 
   .trial-intro { grid-area: intro; min-width: 0; }
@@ -219,63 +216,65 @@ const faqs = [
   .trial-order-slot { grid-area: order; min-width: 0; }
   .trial-gallery-slot { grid-area: gallery; min-width: 0; }
   .trial-shopping-details { grid-area: details; min-width: 0; font-size: .9rem; line-height: 1.45; }
-  .trial-at-a-glance { margin: 0; }
-  .trial-at-a-glance div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: baseline; gap: .5rem; padding-block: .55rem; border-top: 1px solid var(--line); }
-  .trial-at-a-glance dt { color: var(--forest); font-weight: 750; }
-  .trial-at-a-glance dd { margin: 0; }
-  .trial-buying-detail { border-top: 1px solid var(--line); }
-  .trial-buying-detail:last-child { border-bottom: 1px solid var(--line); }
-  .trial-buying-detail summary { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .55rem; list-style: none; color: var(--forest); font-weight: 750; cursor: pointer; }
-  .trial-buying-detail summary::-webkit-details-marker { display: none; }
-  .trial-buying-detail summary::after { content: ""; width: .45rem; height: .45rem; margin-right: .3rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-  .trial-buying-detail[open] summary::after { transform: rotate(225deg); }
-  .trial-buying-detail p { margin: 0 0 .8rem; color: var(--muted); }
-  .trial-section { padding-block: clamp(2rem, 4.2vw, 3.75rem); }
-  .trial-section h2 { font-size: clamp(1.8rem, 3vw, 2.65rem); line-height: 1.12; }
-  .trial-final p { margin-bottom: 0; }
-  .trial-delivery, .trial-questions, .trial-product-details { display: grid; gap: clamp(1.4rem, 4vw, 4.5rem); }
-  .trial-specs { display: grid; gap: .65rem; margin: 0; }
-  .trial-specs div { display: grid; grid-template-columns: minmax(5rem, .3fr) 1fr; gap: .65rem; padding-block: .6rem; border-top: 1px solid var(--line); }
-  .trial-specs dt, .trial-checks strong { color: var(--forest); font-weight: 750; }
-  .trial-specs dd { margin: 0; }
-  .trial-checks { padding: clamp(1.2rem, 3vw, 2rem); background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius-md); }
-  .trial-checks h2 { font-size: clamp(1.75rem, 2.75vw, 2.35rem); }
-  .trial-checks ol { display: grid; gap: .45rem; margin: 0; padding-left: 1.2rem; }
-  .trial-checks li::marker { color: var(--honey-dark); font-weight: 750; }
-  .trial-checks li span { display: block; }
-  .trial-confirmations { margin-top: .95rem; border-top: 1px solid var(--line); }
-  .trial-confirmations summary { min-height: 44px; padding-block: .6rem; color: var(--forest); font-weight: 750; cursor: pointer; }
-  .trial-confirmations ul { margin: 0; padding-left: 1.2rem; }
-  .trial-diet h3 { margin-bottom: .45rem; }
-  .trial-review { padding: 1.5rem; background: var(--cream); border: 1px dashed var(--honey-dark); border-radius: var(--radius-md); }
-  .trial-delivery figure { align-self: center; margin: 0; }
-  .trial-delivery img { width: 100%; border-radius: var(--radius-md); }
-  .trial-corridors {
-    display: grid;
-    gap: .3rem 1.25rem;
-    margin-block: -.25rem 1rem;
-    padding-left: 1.2rem;
+  .trial-pack-prices { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 .55rem; color: var(--forest); }
+  .trial-pack-prices span { display: inline-flex; gap: .25rem; }
+  .trial-pack-prices span[aria-hidden] { color: var(--honey-dark); }
+  .trial-disclosure { border-top: 1px solid var(--line); }
+  .trial-disclosure summary {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: .85rem;
+    padding: .65rem .75rem;
+    list-style: none;
     color: var(--forest);
-    font-size: .94rem;
-    font-weight: 700;
+    line-height: 1.35;
+    cursor: pointer;
   }
 
-  .trial-corridors li::marker { color: var(--honey-dark); }
-  .trial-context-link { display: inline-flex; min-height: 44px; align-items: center; gap: .5rem; }
+  .trial-disclosure summary::-webkit-details-marker { display: none; }
+  .trial-disclosure summary::after { content: ""; flex: 0 0 .5rem; height: .5rem; margin-right: .15rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .trial-disclosure[open] summary::after { transform: rotate(225deg); }
+  .trial-disclosure summary:hover, .trial-disclosure[open] summary { background: var(--cream); }
+  .trial-disclosure summary strong, .trial-disclosure summary small { display: block; }
+  .trial-disclosure summary small { margin-top: .15rem; color: var(--muted); font-size: .81rem; }
+  .trial-offers { background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .trial-offers summary { border-radius: inherit; }
+  .trial-offers summary strong { color: var(--honey-dark); }
+  .trial-offers + .trial-disclosure { border-top: 0; border-bottom: 1px solid var(--line); }
+  .trial-disclosure-body { padding: .65rem .75rem .85rem; font-size: .9rem; line-height: 1.55; }
+  .trial-disclosure-body p { max-width: 66ch; margin: 0 0 .65rem; }
+  .trial-option-list { display: grid; gap: .55rem; margin: 0; }
+  .trial-option-list dt, .trial-confirmations strong { color: var(--forest); font-weight: 750; }
+  .trial-option-list dd { margin: 0; color: var(--muted); }
+  .trial-guide { grid-area: guide; min-width: 0; margin-top: .75rem; }
+  .trial-guide h2, .trial-section h2 { margin-bottom: .7rem; font-size: clamp(1.7rem, 2.55vw, 2.35rem); line-height: 1.12; }
+  .trial-guide h3 { margin-bottom: .45rem; font-size: 1.3rem; line-height: 1.15; text-wrap: initial; }
+  .trial-guide-links, .trial-delivery, .trial-questions, .trial-product-details { display: grid; gap: .75rem 1.5rem; }
+  .trial-guide-links { justify-items: start; row-gap: 0; }
+  .trial-delivery img { width: 100%; border-radius: var(--radius-sm); }
+  .trial-delivery .button-row { gap: 0 .65rem; margin-top: .65rem; }
+  .trial-confirmations { display: grid; gap: .45rem; margin: 0; padding-left: 1.2rem; }
+  .trial-confirmations li::marker { color: var(--honey-dark); font-weight: 750; }
+  .trial-confirmations li span { display: block; }
+  .trial-guide-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .75rem; margin-top: .65rem; padding: .75rem; background: var(--cream); border-radius: var(--radius-sm); font-size: .9rem; line-height: 1.45; }
+  .trial-guide-action p { margin: 0; }
+  .trial-guide-action p span { display: block; color: var(--muted); }
+  .trial-context-link { display: inline-flex; min-height: 44px; align-items: center; gap: .4rem; }
+  .trial-section { padding-block: clamp(1.5rem, 3vw, 2.5rem); }
+  .trial-review { padding: 1.5rem; background: var(--cream); border: 1px dashed var(--honey-dark); border-radius: var(--radius-md); }
+  .trial-questions :global(.faq-list) { gap: .35rem; }
   .trial-questions :global(.faq-list details:hover) { transform: none; }
-  .trial-final { padding: clamp(1.4rem, 5vw, 3.5rem); }
+  .trial-final { padding: clamp(1.3rem, 3vw, 2.4rem); border-radius: var(--radius-md); }
+  .trial-final h2 { margin-bottom: .35rem; }
+  .trial-final p { margin-bottom: 0; }
   .trial-final .button { flex: 0 0 auto; }
 
   @media (max-width: 739px) {
-    .trial-hero-grid { row-gap: .55rem; }
-    .trial-section { padding-block: 1.8rem; }
-    .trial-section h2 { margin-bottom: .7rem; font-size: clamp(1.65rem, 5.5vw, 2rem); }
-    .trial-section p, .trial-section li, .trial-specs { font-size: .93rem; line-height: 1.55; }
-    .trial-final { gap: .8rem; border-radius: var(--radius-md); }
-  }
-
-  @media (min-width: 510px) {
-    .trial-corridors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .trial-shopping-details { margin-top: .35rem; }
+    .trial-pack-prices { display: none; }
+    .trial-final { gap: .8rem; }
   }
 
   @media (min-width: 740px) {
@@ -283,13 +282,12 @@ const faqs = [
     .trial-hero-grid {
       gap: 1rem 1.35rem;
       grid-template-columns: minmax(0, 1.24fr) minmax(17rem, 1fr);
-      grid-template-areas: "intro intro" "gallery order" "details order";
-      grid-template-rows: auto 1fr;
+      grid-template-areas: "intro intro" "gallery order" "details order" "guide guide";
     }
 
     .trial-intro h1 { font-size: clamp(2.15rem, 3.4vw, 3rem); }
     .trial-product-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .trial-delivery { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+    .trial-delivery { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: start; }
     .trial-questions { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
   }
 
@@ -297,7 +295,13 @@ const faqs = [
     .trial-hero-grid {
       column-gap: clamp(1.25rem, 2.15vw, 2rem);
       grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(17rem, .85fr);
-      grid-template-areas: "gallery intro order" "gallery details order";
+      grid-template-areas: "gallery intro order" "gallery details order" "guide guide order";
+      grid-template-rows: auto 1fr auto;
     }
+    .trial-guide { border-top: 1px solid var(--line); margin-top: .3rem; padding-top: 1.2rem; }
+  }
+
+  @media (min-width: 1000px) and (min-height: 700px) {
+    .trial-order-slot { position: sticky; top: calc(var(--header) + 1rem); }
   }
 </style>

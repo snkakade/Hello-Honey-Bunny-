@@ -75,6 +75,22 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     pinInput.addEventListener("input", resetCheck);
     syncPrice();
 
+    const orderPanel = form.closest("section");
+    const packOptions = [...form.querySelectorAll<HTMLInputElement>('input[name="pack"]')];
+    document.querySelectorAll<HTMLAnchorElement>("[data-trial-pack], [data-trial-pin]").forEach((link) => {
+      link.addEventListener("click", (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const pack = packOptions.find((option) => option.value === link.dataset.trialPack);
+        event.preventDefault();
+        if (pack) {
+          pack.checked = true;
+          syncPrice();
+        }
+        (pack ?? pinInput).focus({ preventScroll: true });
+        orderPanel?.scrollIntoView({ block: "start" });
+      });
+    });
+
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const pack = selectedPack();

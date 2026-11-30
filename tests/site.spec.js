@@ -87,10 +87,11 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(gallery.getByRole("link", { name: "Goat vs cow", exact: true })).toHaveAttribute("aria-current", "true");
 
   for (const [label, detail] of [
-    ["Offers", "You can order one pack at the listed price without a subscription."],
-    ["Payment options", "We confirm available payment methods on WhatsApp"]
+    ["Pack offers", "₹165 less than two 500 ml packs"],
+    ["Payment options", "Ask for UPI payment details"],
+    ["Why choose goat milk?", "Both goat and cow milk contain protein, calcium and lactose."]
   ]) {
-    const summary = page.locator("summary").filter({ hasText: new RegExp(`^${label}$`) });
+    const summary = page.locator("summary").getByText(label, { exact: true });
     const content = page.getByText(detail, { exact: false });
     await expect(content).toBeHidden();
     await summary.click();
@@ -102,6 +103,18 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   const checkDelivery = page.getByRole("button", { name: "Check delivery PIN code" });
   const pin = page.getByLabel("Delivery PIN code");
   const result = page.locator("#trial-pin-result");
+
+  await page.locator("summary").getByText("Pack offers", { exact: true }).click();
+  await page.getByRole("link", { name: "Select 1 litre" }).click();
+  await expect(page.getByRole("radio", { name: "1 litre" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "1 litre" })).toBeFocused();
+  await expect(page.locator("#trial-pack-price")).toHaveText("₹365");
+
+  await page.locator("summary").getByText("Delivery and pickup", { exact: true }).click();
+  await page.getByRole("link", { name: "Check my delivery PIN code" }).click();
+  await expect(pin).toBeFocused();
+  await expect(page.getByRole("link", { name: "Request more items" })).toHaveAttribute("href", "/request-a-batch?product=fresh-goat-milk");
+
   await checkDelivery.click();
   await expect(pin).toBeFocused();
   await expect(result).toHaveText("Enter a valid 6-digit PIN code.");
