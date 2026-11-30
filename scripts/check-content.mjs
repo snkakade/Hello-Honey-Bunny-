@@ -10,10 +10,10 @@ const organicAnswer = "We offer fresh goat milk from our Kunjirwadi dairy. Organ
 
 function allowOrganicDisclosure(file, content) {
   // Permit the exact question only with its full disclosure on the paid landing page.
-  if (file.endsWith("/src/pages/try-goat-milk.astro")) {
+  if (file.endsWith("/src/pages/try-fresh-goat-milk-in-pune.astro")) {
     return content.replace(`question: "${organicQuestion}",\n    answer: "${organicAnswer}"`, "");
   }
-  if (file.endsWith("/dist/try-goat-milk.html")) {
+  if (file.endsWith("/dist/try-fresh-goat-milk-in-pune.html")) {
     return content.replace(`<summary>${organicQuestion}</summary><div><p>${organicAnswer}</p>`, "");
   }
   return content;

@@ -16,7 +16,7 @@ This directory contains import-ready Google Ads Editor drafts for the four-campa
 
 ## Landing pages
 
-- Fresh Goat Milk campaign: `https://hellohoneybunny.com/try-goat-milk`
+- Fresh Goat Milk campaign: `https://hellohoneybunny.com/try-fresh-goat-milk-in-pune`
 - Delivery campaign: `https://hellohoneybunny.com/delivery-areas`
 - Paneer campaign: `https://hellohoneybunny.com/goat-milk-paneer`
 - B2B campaign: `https://hellohoneybunny.com/for-chefs-and-retailers`

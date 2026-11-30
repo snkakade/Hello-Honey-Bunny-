@@ -12,7 +12,7 @@
 - Confirm presence-only location targeting.
 - Resolve localities only when Google identifies the intended Pune or PCMC place.
 - Reject location suggestions outside the six published delivery corridors.
-- Confirm Campaign 1 uses `/try-goat-milk`.
+- Confirm Campaign 1 uses `/try-fresh-goat-milk-in-pune`.
 - Confirm auto-tagging remains enabled and final URL suffixes contain no PII.
 - Confirm all ads avoid health, certification, guaranteed-delivery and unsupported product claims.
 

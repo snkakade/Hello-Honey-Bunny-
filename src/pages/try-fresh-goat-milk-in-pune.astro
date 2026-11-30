@@ -58,27 +58,38 @@ const faqs = [
   }
 ];
 ---
-<BaseLayout title="Buy Goat Milk in Pune | Hello Honey Bunny" description={`Choose ${packPrices} to buy goat milk from Hello Honey Bunny. Check your delivery PIN code for Pune or PCMC and continue on WhatsApp.`} canonicalPath={milk.slug} batchCtaHref="#trial-request" compactMobileHeader={true} image={packPhoto.src} imageAlt="Product mockup showing two glass milk bottles" noindex={true}>
+<BaseLayout title="Buy Goat Milk in Pune | Hello Honey Bunny" description={`Choose ${packPrices} to buy goat milk from Hello Honey Bunny. Check your delivery PIN code for Pune or PCMC and continue on WhatsApp.`} canonicalPath={milk.slug} batchCtaHref="#trial-request" compactMobileHeader={true} image={packPhoto.src} imageAlt="Packaging mockup of 500 ml and 1 litre goat milk bottles" noindex={true}>
   <main id="main" class="trial-page">
     <section class="trial-hero" aria-labelledby="trial-title">
       <div class="container trial-hero-grid">
         <div class="trial-intro">
-          <p class="eyebrow">From our Kunjirwadi dairy</p>
           <h1 id="trial-title">Buy goat milk in Pune</h1>
-          <p class="lede">Fresh goat milk for pickup or delivery across selected Pune and PCMC areas.</p>
+          <p class="trial-origin">Small-batch milk from Kunjirwadi</p>
+          <p class="trial-rating"><span aria-hidden="true">☆☆☆☆☆</span> No published reviews yet</p>
         </div>
         <div class="trial-gallery-slot"><TrialProductGallery /></div>
         <div class="trial-order-slot"><TrialRequestBuilder /></div>
+        <div class="trial-shopping-details">
+          <dl class="trial-at-a-glance">
+            <div><dt>Pack prices</dt><dd>{packPrices}</dd></div>
+            <div><dt>Fulfilment</dt><dd>Local delivery in Pune and nearby PCMC. Ask about pickup on WhatsApp.</dd></div>
+            <div><dt>Storage</dt><dd>Keep refrigerated and follow the guidance for your batch.</dd></div>
+          </dl>
+          <details class="trial-buying-detail">
+            <summary>Offers</summary>
+            <div>
+              <p>There are no offers listed for this batch. You can order one pack at the listed price without a subscription.</p>
+            </div>
+          </details>
+          <details class="trial-buying-detail">
+            <summary>Payment options</summary>
+            <div>
+              <p>We confirm available payment methods on WhatsApp with your final total and delivery or pickup details.</p>
+            </div>
+          </details>
+        </div>
       </div>
     </section>
-
-    <div class="container">
-      <ul class="conversion-trust trial-trust" aria-label="What to expect with your first batch">
-        <li><strong>No subscription required</strong><span>Start with one pack and decide if it suits you.</span></li>
-        <li><strong>Price confirmed first</strong><span>See the final price before you accept the order.</span></li>
-        <li><strong>Local delivery by route</strong><span>We confirm the delivery window for your address.</span></li>
-      </ul>
-    </div>
 
     <section class="section trial-section">
       <div class="container trial-product-details">
@@ -192,23 +203,33 @@ const faqs = [
 </BaseLayout>
 
 <style>
-  .trial-page .container { width: min(calc(100% - 2rem), 1120px); }
-  .trial-hero { padding-block: 1.25rem 1.5rem; }
+  .trial-hero { padding-block: 1rem 1.75rem; border-bottom: 1px solid var(--line); }
   .trial-hero-grid {
     display: grid;
-    gap: 1rem;
-    grid-template-areas: "intro" "gallery" "order";
+    align-items: start;
+    gap: .85rem;
+    grid-template-areas: "intro" "gallery" "order" "details";
   }
 
-  .trial-intro { grid-area: intro; }
-  .trial-intro .eyebrow { margin-bottom: .35rem; }
-  .trial-intro h1 { margin-bottom: .35rem; font-size: clamp(1.75rem, 7vw, 2.35rem); line-height: 1.12; text-wrap: initial; }
-  .trial-intro .lede { margin: 0; font-size: .94rem; line-height: 1.45; }
-  .trial-order-slot { grid-area: order; }
+  .trial-intro { grid-area: intro; min-width: 0; }
+  .trial-intro h1 { margin-bottom: .35rem; font-size: clamp(1.75rem, 7vw, 2.3rem); line-height: 1.08; text-wrap: initial; }
+  .trial-origin { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.4; }
+  .trial-rating { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .45rem; margin: .35rem 0 0; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+  .trial-rating span { color: var(--honey-dark); font-size: 1.05rem; letter-spacing: .07em; }
+  .trial-order-slot { grid-area: order; min-width: 0; }
   .trial-gallery-slot { grid-area: gallery; min-width: 0; }
-  .trial-trust { margin-top: 0; }
-  .trial-trust li { padding: .8rem 1rem; }
-  .trial-trust span { font-size: .83rem; }
+  .trial-shopping-details { grid-area: details; min-width: 0; font-size: .9rem; line-height: 1.45; }
+  .trial-at-a-glance { margin: 0; }
+  .trial-at-a-glance div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: baseline; gap: .5rem; padding-block: .55rem; border-top: 1px solid var(--line); }
+  .trial-at-a-glance dt { color: var(--forest); font-weight: 750; }
+  .trial-at-a-glance dd { margin: 0; }
+  .trial-buying-detail { border-top: 1px solid var(--line); }
+  .trial-buying-detail:last-child { border-bottom: 1px solid var(--line); }
+  .trial-buying-detail summary { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .55rem; list-style: none; color: var(--forest); font-weight: 750; cursor: pointer; }
+  .trial-buying-detail summary::-webkit-details-marker { display: none; }
+  .trial-buying-detail summary::after { content: ""; width: .45rem; height: .45rem; margin-right: .3rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .trial-buying-detail[open] summary::after { transform: rotate(225deg); }
+  .trial-buying-detail p { margin: 0 0 .8rem; color: var(--muted); }
   .trial-section { padding-block: clamp(2rem, 4.2vw, 3.75rem); }
   .trial-section h2 { font-size: clamp(1.8rem, 3vw, 2.65rem); line-height: 1.12; }
   .trial-final p { margin-bottom: 0; }
@@ -246,16 +267,10 @@ const faqs = [
   .trial-final .button { flex: 0 0 auto; }
 
   @media (max-width: 739px) {
-    .trial-intro .eyebrow { font-size: .65rem; letter-spacing: .09em; }
-    .trial-intro .eyebrow::before { width: 14px; }
+    .trial-hero-grid { row-gap: .55rem; }
     .trial-section { padding-block: 1.8rem; }
     .trial-section h2 { margin-bottom: .7rem; font-size: clamp(1.65rem, 5.5vw, 2rem); }
     .trial-section p, .trial-section li, .trial-specs { font-size: .93rem; line-height: 1.55; }
-    .trial-trust { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .trial-trust li { padding: .55rem .4rem; }
-    .trial-trust li + li { border-top: 0; border-left: 1px solid var(--line); }
-    .trial-trust strong { font-size: .77rem; line-height: 1.35; }
-    .trial-trust span { display: none; }
     .trial-final { gap: .8rem; border-radius: var(--radius-md); }
   }
 
@@ -264,22 +279,25 @@ const faqs = [
   }
 
   @media (min-width: 740px) {
-    .trial-hero { padding-block: clamp(1.5rem, 3vw, 2.5rem) 2rem; }
+    .trial-hero { padding-block: 1.65rem 2rem; }
     .trial-hero-grid {
-      align-items: start;
-      gap: 1.15rem;
-      column-gap: clamp(1.6rem, 4vw, 4.5rem);
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      grid-template-areas: "gallery intro" "gallery order";
+      gap: 1rem 1.35rem;
+      grid-template-columns: minmax(0, 1.24fr) minmax(17rem, 1fr);
+      grid-template-areas: "intro intro" "gallery order" "details order";
       grid-template-rows: auto 1fr;
     }
 
-    .trial-intro .eyebrow { margin-bottom: .7rem; }
-    .trial-intro h1 { margin-bottom: .65rem; font-size: clamp(2.15rem, 3.5vw, 3rem); line-height: 1.1; text-wrap: balance; }
-    .trial-intro .lede { font-size: clamp(1rem, 1.3vw, 1.12rem); line-height: 1.5; }
-    .trial-trust li { padding: 1rem 1.25rem; }
+    .trial-intro h1 { font-size: clamp(2.15rem, 3.4vw, 3rem); }
     .trial-product-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .trial-delivery { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
     .trial-questions { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+  }
+
+  @media (min-width: 1000px) {
+    .trial-hero-grid {
+      column-gap: clamp(1.25rem, 2.15vw, 2rem);
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(17rem, .85fr);
+      grid-template-areas: "gallery intro order" "gallery details order";
+    }
   }
 </style>

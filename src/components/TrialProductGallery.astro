@@ -5,14 +5,13 @@ import pourPhoto from "../assets/images/trial-milk-pour.webp";
 import handlingPhoto from "../assets/images/trial-milk-handling.webp";
 import comparisonPhoto from "../assets/images/trial-milk-comparison.webp";
 import milkArt from "../assets/images/illustrated-milk-v3.webp";
-import { trialConfirmations } from "../data/trial";
 
 const slides = [
-  { title: "Pack sizes", image: packPhoto, alt: "Mockup of a small and a large glass bottle filled with milk", caption: "Fresh goat milk in 500 ml and 1 litre packs.", note: "Packaging shown is a mockup." },
-  { title: "Milk & storage", image: pourPhoto, alt: "Milk being poured from a glass bottle into a tumbler", caption: "Keep refrigerated. Follow the storage and use-by guidance for your batch.", note: "Serving illustration." },
-  { title: "Five order checks", image: handlingPhoto, alt: "Illustrative photograph of a capped milk bottle on a clean worktop", caption: trialConfirmations.map(({ title }) => title).join(" · "), note: "Five details we confirm before accepting your order." },
-  { title: "Goat vs cow", image: comparisonPhoto, alt: "Two matching glasses of milk side by side", caption: "Both contain protein, calcium and lactose. Their fat and protein profiles can differ.", note: "A side-by-side comparison." },
-  { title: "Dietary guidance", image: milkArt, alt: "Illustration of a milk glass, a bottle and a goat in a farm landscape", caption: "If you’re choosing milk for someone with a medical diet or dairy allergy, ask their clinician first.", note: "Guidance for choosing dairy." }
+  { title: "Pack sizes", image: packPhoto, alt: "Packaging mockup of 500 ml and 1 litre bottles of fresh goat milk.", note: "Packaging mockup" },
+  { title: "Milk & storage", image: pourPhoto, alt: "Goat milk poured from a glass bottle. Keep your milk refrigerated and follow the batch guidance." },
+  { title: "Five order checks", image: handlingPhoto, alt: "Capped milk bottle illustrating order checks for stock, pack and quantity, total, fulfilment and timing." },
+  { title: "Goat vs cow", image: comparisonPhoto, alt: "Goat and cow milk side by side. Both contain protein, calcium and lactose." },
+  { title: "Dietary guidance", image: milkArt, alt: "Illustrated goat dairy. Ask a clinician about goat milk for medical diets or dairy allergies." }
 ];
 ---
 <section class="trial-gallery" aria-label="Goat milk product gallery" data-trial-gallery>
@@ -20,8 +19,8 @@ const slides = [
     <div class="gallery-track" data-gallery-track tabindex="0" role="group" aria-label="Swipe or use arrow keys to browse product images">
       {slides.map((slide, index) => (
         <figure class="gallery-slide" id={`trial-gallery-${index + 1}`}>
-          <Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 800, 1100]} sizes="(max-width: 739px) calc(100vw - 24px), (max-width: 1280px) 47vw, 590px" alt={slide.alt} fetchpriority={index === 0 ? "high" : undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />
-          <figcaption><strong>{slide.caption}</strong><span>{slide.note}</span></figcaption>
+          <Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 800, 1100]} sizes="(max-width: 739px) calc(100vw - 24px), (max-width: 999px) 52vw, (max-width: 1280px) 39vw, 496px" alt={slide.alt} fetchpriority={index === 0 ? "high" : undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />
+          {slide.note && <span class="gallery-note" aria-hidden="true">{slide.note}</span>}
         </figure>
       ))}
     </div>
@@ -93,15 +92,14 @@ const slides = [
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     scroll-snap-type: x mandatory;
-    scrollbar-width: thin;
+    scrollbar-width: none;
   }
 
-  .gallery-slide { flex: 0 0 100%; min-width: 0; margin: 0; scroll-snap-align: start; }
-  .gallery-slide img { width: 100%; aspect-ratio: 4 / 3; max-height: 350px; object-fit: cover; }
-  .gallery-slide:first-child img { object-fit: contain; }
-  .gallery-slide figcaption { display: grid; gap: .25rem; padding: .75rem 1rem 1rem; color: var(--forest); font-size: .9rem; line-height: 1.4; }
-  .gallery-slide figcaption span { color: var(--muted); font-size: .79rem; }
-  .gallery-arrows { position: absolute; inset: .65rem .65rem auto; display: flex; justify-content: space-between; pointer-events: none; }
+  .gallery-track::-webkit-scrollbar { display: none; }
+  .gallery-slide { position: relative; flex: 0 0 100%; min-width: 0; margin: 0; scroll-snap-align: start; }
+  .gallery-slide img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+  .gallery-note { position: absolute; right: .55rem; bottom: .55rem; padding: .2rem .5rem; color: var(--forest); background: var(--milk); border-radius: .35rem; font-size: .7rem; line-height: 1.35; }
+  .gallery-arrows { position: absolute; inset: 50% .55rem auto; display: flex; justify-content: space-between; pointer-events: none; transform: translateY(-50%); }
   .gallery-arrows[hidden] { display: none; }
   .gallery-arrows button {
     width: 44px;
@@ -146,13 +144,8 @@ const slides = [
   .gallery-thumbnails a:focus-visible { outline-offset: 1px; }
   .gallery-thumbnails img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--radius-sm) / 2); }
   @media (max-width: 739px) {
-    .gallery-track { border-radius: var(--radius-sm); scrollbar-width: none; }
-    .gallery-track::-webkit-scrollbar { display: none; }
-    .gallery-slide img { aspect-ratio: 2 / 1; max-height: 205px; object-position: center; }
-    .gallery-slide figcaption { gap: .15rem; padding: .45rem .7rem .5rem; font-size: .76rem; line-height: 1.3; }
-    .gallery-slide figcaption span { font-size: .7rem; }
-    .gallery-arrows { inset: .35rem .35rem auto; }
-    .gallery-thumbnails { grid-template-columns: repeat(5, 44px); justify-content: center; gap: 0; margin: 0; padding: 0; }
+    .gallery-track { border-radius: var(--radius-sm); }
+    .gallery-thumbnails { grid-template-columns: repeat(5, 44px); justify-content: center; gap: 0; margin: 0 0 -.35rem; padding: 0; }
     .gallery-thumbnails a { position: relative; min-height: 44px; place-items: center; padding: 0; border: 0; }
     .gallery-thumbnails a[aria-current="true"] { background: transparent; }
     .gallery-thumbnails a::before { width: 8px; height: 8px; border: 1px solid var(--forest); border-radius: 50%; content: ""; }

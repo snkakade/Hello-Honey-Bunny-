@@ -8,7 +8,7 @@ const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`
 const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices, pin: "____" }));
 ---
 <section class="trial-order" id="trial-request" aria-labelledby="trial-order-title">
-  <h2 id="trial-order-title">Choose your pack</h2>
+  <h2 id="trial-order-title">Order fresh goat milk</h2>
   <form id="trial-form" data-trial-product={milk.id} novalidate hidden>
     <p class="pack-total"><output id="trial-pack-price" aria-live="polite">₹{trialPacks[0].price}</output><span>for one pack</span></p>
     <fieldset>
@@ -22,19 +22,20 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         ))}
       </div>
     </fieldset>
+    <p class="trial-delivery-timing"><strong>2–3 hour delivery may be available</strong><span>For in-stock orders on eligible routes.</span></p>
     <label class="area-label" for="trial-pin">Delivery PIN code</label>
-    <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" aria-describedby="trial-pin-help trial-pin-result" required />
-    <p id="trial-pin-help" class="pin-help">Ask about 2–3 hour delivery on eligible in-stock orders.</p>
+    <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" aria-describedby="trial-pin-result" required />
     <p id="trial-pin-result" class="pin-result" role="status"></p>
     <button class="button button-accent" type="submit" data-analytics-location="trial_order" data-analytics-label="Check delivery PIN code">Check delivery PIN code</button>
   </form>
   <div id="trial-order-fallback">
     <p class="fallback-prices">{packPrices}</p>
+    <p class="trial-delivery-timing"><strong>2–3 hour delivery may be available</strong><span>For in-stock orders on eligible routes.</span></p>
     <a class="button button-accent button-arrow" href={fallback} data-analytics-location="trial_order_fallback" data-analytics-label="Start fresh goat milk order on WhatsApp">
       Ask on WhatsApp <span aria-hidden="true">↗</span>
     </a>
   </div>
-  <p class="trial-reassurance">We confirm stock, the final total and your delivery window on WhatsApp before you order.</p>
+  <p class="trial-reassurance"><strong>No subscription required</strong><span>Confirm stock, final total and timing on WhatsApp before paying.</span></p>
 </section>
 
 <script>
@@ -126,22 +127,24 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
 
 <style>
   .trial-order {
-    padding: clamp(1.1rem, 3vw, 1.75rem);
+    padding: clamp(.95rem, 1.4vw, 1.3rem);
     color: var(--milk);
     background: var(--forest);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
   }
 
   .trial-order h2 {
     margin-bottom: .4rem;
     color: var(--milk);
-    font-size: clamp(1.55rem, 2.2vw, 1.95rem);
+    font-size: 1.45rem;
+    line-height: 1.15;
+    text-wrap: initial;
   }
 
   .pack-total { display: flex; align-items: baseline; gap: .65rem; margin-bottom: .85rem; }
   .pack-total output { font-family: var(--font-display); font-size: 2.1rem; font-weight: 600; line-height: 1; }
   .pack-total span, .fallback-prices { font-size: .9rem; }
-  .trial-order fieldset { min-width: 0; margin: 0 0 .9rem; padding: 0 0 .9rem; border: 0; border-bottom: 1px solid rgba(255, 250, 240, .26); }
+  .trial-order fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   .trial-order legend, .area-label { display: block; margin-bottom: .35rem; font-size: .84rem; font-weight: 750; }
   .pack-options { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pack-option {
@@ -165,6 +168,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .pack-option:has(:checked) { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
   .pack-option:has(:focus-visible) { outline: 3px solid var(--honey); outline-offset: 3px; }
   .pack-option input:focus-visible { outline: none; }
+  .trial-delivery-timing { margin: .8rem 0; padding-block: .65rem; border-block: 1px solid rgba(255, 250, 240, .26); font-size: .86rem; line-height: 1.4; }
+  .trial-delivery-timing span, .trial-reassurance span { display: block; }
   .area-input {
     width: 100%;
     min-height: 46px;
@@ -176,25 +181,20 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   }
 
   .area-input::placeholder { color: var(--muted); }
-  .pin-help, .pin-result { font-size: .82rem; line-height: 1.45; }
-  .pin-help { margin: .4rem 0 0; }
-  .pin-result { margin: 0; }
+  .pin-result { margin: 0; font-size: .82rem; line-height: 1.45; }
   .pin-result:not(:empty) { margin-top: .4rem; padding: .65rem .8rem; background: var(--forest-deep); border-radius: var(--radius-sm); }
   .pin-result[data-state="invalid"] { color: var(--milk); outline: 1px solid var(--honey); }
-  .trial-order .button { width: 100%; margin-top: .8rem; }
+  .trial-order .button { width: 100%; min-height: 46px; margin-top: .65rem; padding: .5rem .7rem; }
   .trial-order .button[hidden] { display: none; }
   .trial-order .button:focus-visible { outline-color: var(--milk); }
-  .trial-reassurance { margin: .55rem 0 0; font-size: .79rem; line-height: 1.45; text-align: center; }
+  .trial-reassurance { margin: .65rem 0 0; font-size: .79rem; line-height: 1.45; }
 
   @media (max-width: 739px) {
-    .trial-order { padding: 1rem; border-radius: var(--radius-sm); }
-    .trial-order h2 { font-size: 1.55rem; }
+    .trial-order h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .pack-total { gap: .45rem; margin-bottom: .65rem; }
     .pack-total output { font-size: 2rem; }
-      .pack-option { min-height: 48px; padding-block: .25rem; }
+    .pack-option { min-height: 48px; padding-block: .25rem; }
     .pack-option span { font-size: .9rem; }
     .pack-option small { font-size: .78rem; }
-    .trial-order .button { min-height: 46px; margin-top: .6rem; padding-block: .5rem; }
-    .trial-reassurance { margin-top: .4rem; }
   }
 </style>

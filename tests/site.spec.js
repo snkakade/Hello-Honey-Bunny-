@@ -58,28 +58,46 @@ test("sitemap and robots expose canonical production URLs only", async ({ reques
   const sitemap = await (await request.get("/sitemap.xml")).text(); const robots = await (await request.get("/robots.txt")).text();
   expect(robots).toContain("https://hellohoneybunny.com/sitemap.xml");
   for (const route of indexableRoutes) expect(sitemap).toContain(`<loc>https://hellohoneybunny.com${route}</loc>`);
-  expect(sitemap).not.toContain(".html"); expect(sitemap).not.toContain("/404"); expect(sitemap).not.toContain("/try-goat-milk");
+  expect(sitemap).not.toContain(".html"); expect(sitemap).not.toContain("/404"); expect(sitemap).not.toContain("/try-fresh-goat-milk-in-pune");
+  expect(sitemap).not.toContain("/try-goat-milk");
 });
 
 test("paid trial page is noindex and prepares a qualified milk enquiry", async ({ page }) => {
   await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
   await page.route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp handoff" }));
-  const response = await page.goto("/try-goat-milk"); expect(response.status()).toBe(200);
+  const response = await page.goto("/try-fresh-goat-milk-in-pune"); expect(response.status()).toBe(200);
   await expect(page.locator("h1")).toHaveText("Buy goat milk in Pune");
   await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow");
   await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://hellohoneybunny.com/fresh-goat-milk");
   await expect(page.locator("main")).toContainText("No subscription required");
+  await expect(page.getByText("No published reviews yet")).toBeVisible();
+  await expect(page.locator("#trial-form").getByText("2–3 hour delivery may be available")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Review and quality-check mockup" })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: "500 ml" })).toBeChecked();
   await expect(page.locator("#trial-pack-price")).toHaveText("₹265");
   await expect(page.getByRole("banner").getByRole("link", { name: "Check Current Batch" })).toHaveAttribute("href", "#trial-request");
 
   const gallery = page.getByRole("region", { name: "Goat milk product gallery" });
+  await expect(gallery.locator("figcaption")).toHaveCount(0);
+  await expect(gallery.getByAltText("Packaging mockup of 500 ml and 1 litre bottles of fresh goat milk.")).toBeVisible();
   await expect(gallery.getByRole("link", { name: "Pack sizes", exact: true })).toHaveAttribute("aria-current", "true");
   await gallery.getByRole("button", { name: "Next product image" }).click();
   await expect(gallery.getByRole("link", { name: "Milk & storage", exact: true })).toHaveAttribute("aria-current", "true");
   await gallery.getByRole("link", { name: "Goat vs cow", exact: true }).click();
   await expect(gallery.getByRole("link", { name: "Goat vs cow", exact: true })).toHaveAttribute("aria-current", "true");
+
+  for (const [label, detail] of [
+    ["Offers", "You can order one pack at the listed price without a subscription."],
+    ["Payment options", "We confirm available payment methods on WhatsApp"]
+  ]) {
+    const summary = page.locator("summary").filter({ hasText: new RegExp(`^${label}$`) });
+    const content = page.getByText(detail, { exact: false });
+    await expect(content).toBeHidden();
+    await summary.click();
+    await expect(content).toBeVisible();
+    await summary.click();
+    await expect(content).toBeHidden();
+  }
 
   const checkDelivery = page.getByRole("button", { name: "Check delivery PIN code" });
   const pin = page.getByLabel("Delivery PIN code");
@@ -90,7 +108,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await pin.fill("4110387");
   await checkDelivery.click();
   await expect(result).toHaveText("Enter a valid 6-digit PIN code.");
-  await expect(page).toHaveURL(/\/try-goat-milk$/);
+  await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 
   await pin.fill("400001");
   await checkDelivery.click();
@@ -106,7 +124,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(result).toBeEmpty();
   await checkDelivery.click();
   await expect(result).toContainText("West & Central Pune");
-  await expect(page).toHaveURL(/\/try-goat-milk$/);
+  await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 
   await pin.fill("412201");
   await checkDelivery.click();
@@ -163,6 +181,7 @@ test("Cloudflare redirect map is permanent and single hop", async () => {
   const rules = await readFile("public/_redirects", "utf8");
   const expected = [["/index.html","/"],["/about.html","/our-farm"],["/about","/our-farm"],["/products.html","/products"],["/shop.html","/request-a-batch"],["/shop","/request-a-batch"],["/gallery.html","/our-farm#photos"],["/gallery","/our-farm#photos"],["/faq.html","/faqs"],["/faq","/faqs"],["/contact.html","/contact"]];
   for (const [from,to] of expected) expect(rules).toContain(`${from} ${to} 301`);
+  expect(rules).toContain("/try-goat-milk /try-fresh-goat-milk-in-pune 301");
 });
 
 test("planned products are not orderable or represented as current schema", async ({ page }) => {
@@ -235,7 +254,7 @@ test("pages have no serious or critical accessibility violations", async ({ page
 
 test("site remains readable without JavaScript and 404 is noindex", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false }); const page = await context.newPage(); await page.goto("/"); await expect(page.locator("h1")).toBeVisible(); await expect(page.locator("main")).toContainText("Fresh goat milk and paneer"); await page.goto("/404"); await expect(page.locator("h1")).toContainText("could not find"); await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow");
-  await page.goto("/try-goat-milk");
+  await page.goto("/try-fresh-goat-milk-in-pune");
   const fallback = page.getByRole("main").getByRole("link", { name: "Ask on WhatsApp" });
   await expect(fallback).toBeVisible();
   const message = new URL(await fallback.getAttribute("href")).searchParams.get("text");
