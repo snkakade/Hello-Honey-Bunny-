@@ -247,8 +247,35 @@ test("cookie controls expose four categories and persist denied or accepted choi
 });
 
 test("mobile menu supports keyboard, Escape and focus return", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/"); const toggle = page.locator(".nav-toggle"); await toggle.focus(); await page.keyboard.press("Enter"); await expect(toggle).toHaveAttribute("aria-expanded", "true"); await expect(toggle).toContainText("Close menu"); await expect(page.locator("#site-nav")).toBeVisible(); await expect(page.locator("#site-nav a").last()).toBeVisible(); await page.keyboard.press("Escape"); await expect(toggle).toHaveAttribute("aria-expanded", "false"); await expect(toggle).toBeFocused(); await expect(toggle).toContainText("Open menu");
-  await page.setViewportSize({ width: 950, height: 800 }); await toggle.click(); await expect(page.locator("body")).toHaveClass(/menu-open/); await page.setViewportSize({ width: 1000, height: 800 }); await expect(toggle).toHaveAttribute("aria-expanded", "false"); await expect(page.locator("body")).not.toHaveClass(/menu-open/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const toggle = page.locator(".nav-toggle");
+  const nav = page.locator("#site-nav");
+  await expect(toggle).toHaveAccessibleName("Open menu");
+  await expect(nav).toBeHidden();
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toHaveAccessibleName("Close menu");
+  await expect(nav.locator("a").first()).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(nav.locator("a").last()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toHaveAccessibleName("Open menu");
+  await expect(toggle).toBeFocused();
+  await expect(nav).toBeHidden();
+
+  await page.setViewportSize({ width: 950, height: 800 });
+  await toggle.click();
+  await expect(page.locator("body")).toHaveClass(/menu-open/);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expect(toggle).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(nav).toBeVisible();
+  await expect(page.locator("body")).not.toHaveClass(/menu-open/);
 });
 
 test("all required viewports avoid horizontal overflow and browser errors", async ({ page }) => {

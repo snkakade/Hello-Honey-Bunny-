@@ -1,37 +1,60 @@
 document.documentElement.classList.add("js");
 const toggle = document.querySelector(".nav-toggle");
 const nav = document.querySelector("#site-nav");
-let lastFocused = null;
+const mobile = matchMedia("(max-width: 980px)");
 
-function focusableItems() { return nav ? [...nav.querySelectorAll("a[href], button:not([disabled])")] : []; }
-function closeMenu({ returnFocus = false } = {}) {
-  if (!toggle || !nav) return;
-  nav.classList.remove("open");
-  toggle.setAttribute("aria-expanded", "false");
-  toggle.querySelector("span").textContent = "Open menu";
-  document.body.classList.remove("menu-open");
-  window.dispatchEvent(new CustomEvent("hhb:menu", { detail: { open: false } }));
-  if (returnFocus) (lastFocused || toggle).focus();
-}
-function openMenu() {
-  if (!toggle || !nav) return;
-  lastFocused = toggle;
-  nav.classList.add("open");
-  toggle.setAttribute("aria-expanded", "true");
-  toggle.querySelector("span").textContent = "Close menu";
-  document.body.classList.add("menu-open");
-  window.dispatchEvent(new CustomEvent("hhb:menu", { detail: { open: true } }));
-  focusableItems()[0]?.focus();
-}
+if (toggle && nav) {
+  const links = [...nav.querySelectorAll("a[href]")];
+  const lastLink = links.at(-1);
+  const isOpen = () => toggle.getAttribute("aria-expanded") === "true";
 
-toggle?.addEventListener("click", () => toggle.getAttribute("aria-expanded") === "true" ? closeMenu({ returnFocus: true }) : openMenu());
-nav?.addEventListener("click", (event) => { if (event.target.closest("a")) closeMenu(); });
-document.addEventListener("keydown", (event) => {
-  if (!nav?.classList.contains("open")) return;
-  if (event.key === "Escape") { event.preventDefault(); closeMenu({ returnFocus: true }); return; }
-  if (event.key !== "Tab") return;
-  const items = focusableItems(); const first = items[0]; const last = items.at(-1);
-  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-});
-matchMedia("(min-width: 981px)").addEventListener("change", (event) => { if (event.matches) closeMenu(); });
+  function setOpen(open) {
+    const changed = open !== isOpen();
+    nav.classList.toggle("open", open);
+    nav.inert = mobile.matches && !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    document.body.classList.toggle("menu-open", open);
+    if (changed) window.dispatchEvent(new CustomEvent("hhb:menu", { detail: { open } }));
+  }
+
+  setOpen(false);
+
+  toggle.addEventListener("click", () => {
+    const open = !isOpen();
+    setOpen(open);
+    if (open) {
+      nav.scrollTop = 0;
+      links[0]?.focus({ preventScroll: true });
+    } else {
+      toggle.focus({ preventScroll: true });
+    }
+  });
+
+  nav.addEventListener("click", (event) => {
+    if (isOpen() && event.target.closest("a[href]")) setOpen(false);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const focused = document.activeElement;
+    if (!isOpen() || (focused !== toggle && !nav.contains(focused))) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      toggle.focus({ preventScroll: true });
+    } else if (event.key === "Tab" && event.shiftKey && focused === toggle) {
+      event.preventDefault();
+      lastLink?.focus();
+    } else if (event.key === "Tab" && !event.shiftKey && focused === lastLink) {
+      event.preventDefault();
+      toggle.focus({ preventScroll: true });
+    }
+  });
+
+  mobile.addEventListener("change", (event) => {
+    const focused = document.activeElement;
+    setOpen(false);
+    if (event.matches && nav.contains(focused)) toggle.focus({ preventScroll: true });
+    if (!event.matches && focused === toggle) links[0]?.focus({ preventScroll: true });
+  });
+}

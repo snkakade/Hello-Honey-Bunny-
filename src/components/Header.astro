@@ -9,8 +9,11 @@ const { activePage = "", batchCtaHref = withBase("/request-a-batch"), compactMob
       <img src={withBase("/assets/brand/header-logo.webp")} width="224" height="224" alt="" fetchpriority="high" />
       {compactMobile && <span class="wordmark-name">Hello Honey Bunny</span>}
     </a>
-    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span>Open menu</span></button>
-    <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+    <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-copy" aria-hidden="true"><span><span>Menu</span><span>Close</span></span></span>
+      <span class="nav-toggle-icon" aria-hidden="true"></span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Main navigation" data-lenis-prevent>
       {navItems.map((item) => <a href={withBase(item.href)} aria-current={activePage === item.page ? "page" : undefined}>{item.label}</a>)}
       <a class="button button-primary nav-cta" href={batchCtaHref} aria-current={activePage === "request" ? "page" : undefined} data-analytics-location="header" data-analytics-label="Check Current Batch">Check Current Batch</a>
     </nav>
