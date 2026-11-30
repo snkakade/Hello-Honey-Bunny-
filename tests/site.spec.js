@@ -89,7 +89,9 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
 
   const gallery = page.getByRole("region", { name: "Goat milk product gallery" });
   await expect(gallery.locator("figcaption")).toHaveCount(0);
-  await expect(gallery.getByAltText("Packaging mockup of 500 ml and 1 litre bottles of fresh goat milk.")).toBeVisible();
+  await expect(gallery.getByAltText("Two bottles of fresh goat milk with Hello Honey Bunny labels")).toBeVisible();
+  await expect(gallery).not.toContainText("Packaging mockup");
+  await expect(gallery.getByRole("link", { name: "Pack sizes", exact: true })).toHaveText("");
   await expect(gallery.getByRole("link", { name: "Pack sizes", exact: true })).toHaveAttribute("aria-current", "true");
   await gallery.getByRole("button", { name: "Next product image" }).click();
   await expect(gallery.getByRole("link", { name: "Milk & storage", exact: true })).toHaveAttribute("aria-current", "true");

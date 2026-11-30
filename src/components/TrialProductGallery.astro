@@ -7,7 +7,7 @@ import comparisonPhoto from "../assets/images/trial-milk-comparison.webp";
 import milkArt from "../assets/images/illustrated-milk-v3.webp";
 
 const slides = [
-  { title: "Pack sizes", image: packPhoto, alt: "Packaging mockup of 500 ml and 1 litre bottles of fresh goat milk.", note: "Packaging mockup" },
+  { title: "Pack sizes", image: packPhoto, alt: "Two bottles of fresh goat milk with Hello Honey Bunny labels" },
   { title: "Milk & storage", image: pourPhoto, alt: "Goat milk poured from a glass bottle. Keep your milk refrigerated and follow the batch guidance." },
   { title: "Five order checks", image: handlingPhoto, alt: "Capped milk bottle illustrating order checks for stock, pack and quantity, total, fulfilment and timing." },
   { title: "Goat vs cow", image: comparisonPhoto, alt: "Goat and cow milk side by side. Both contain protein, calcium and lactose." },
@@ -20,7 +20,6 @@ const slides = [
       {slides.map((slide, index) => (
         <figure class="gallery-slide" id={`trial-gallery-${index + 1}`}>
           <Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 800, 1100]} sizes="(max-width: 739px) calc(100vw - 24px), (max-width: 999px) 52vw, (max-width: 1280px) 43vw, 532px" alt={slide.alt} fetchpriority={index === 0 ? "high" : undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />
-          {slide.note && <span class="gallery-note" aria-hidden="true">{slide.note}</span>}
         </figure>
       ))}
     </div>
@@ -33,9 +32,8 @@ const slides = [
   <ul class="gallery-thumbnails" aria-label="Choose a product image">
     {slides.map((slide, index) => (
       <li>
-        <a href={`#trial-gallery-${index + 1}`} aria-current={index === 0 ? "true" : undefined}>
+        <a href={`#trial-gallery-${index + 1}`} aria-label={slide.title} aria-current={index === 0 ? "true" : undefined}>
           <Image src={slide.image} width={96} height={72} format="webp" alt="" loading="lazy" />
-          <span>{slide.title}</span>
         </a>
       </li>
     ))}
@@ -98,7 +96,6 @@ const slides = [
   .gallery-track::-webkit-scrollbar { display: none; }
   .gallery-slide { position: relative; flex: 0 0 100%; min-width: 0; margin: 0; scroll-snap-align: start; }
   .gallery-slide img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
-  .gallery-note { position: absolute; right: .55rem; bottom: .55rem; padding: .2rem .5rem; color: var(--forest); background: var(--milk); border-radius: .35rem; font-size: .7rem; line-height: 1.35; }
   .gallery-arrows { position: absolute; inset: 50% .55rem auto; display: flex; justify-content: space-between; pointer-events: none; transform: translateY(-50%); }
   .gallery-arrows[hidden] { display: none; }
   .gallery-arrows button {
@@ -138,17 +135,10 @@ const slides = [
   .gallery-thumbnails a {
     display: grid;
     height: 100%;
-    gap: .25rem;
     padding: .25rem;
     color: var(--forest);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    font-size: .7rem;
-    font-weight: 650;
-    line-height: 1.25;
-    text-align: center;
-    text-decoration: none;
-    overflow-wrap: anywhere;
   }
 
   .gallery-thumbnails a[aria-current="true"] { background: var(--cream); border-color: var(--forest); }
@@ -162,6 +152,5 @@ const slides = [
     .gallery-thumbnails a::before { width: 8px; height: 8px; border: 1px solid var(--forest); border-radius: 50%; content: ""; }
     .gallery-thumbnails a[aria-current="true"]::before { background: var(--forest); }
     .gallery-thumbnails img { display: none; }
-    .gallery-thumbnails span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
 </style>
