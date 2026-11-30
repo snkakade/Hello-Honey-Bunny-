@@ -201,11 +201,9 @@ const faqs = [
       </section>
     )}
 
-    <section class="section trial-section">
-      <div class="container trial-questions">
-        <div>
-          <h2>Questions before you order?</h2>
-        </div>
+    <section class="section trial-section" aria-labelledby="trial-faq-title">
+      <div class="narrow trial-questions">
+        <h2 id="trial-faq-title">Questions before you order?</h2>
         <FaqAccordion items={faqs} />
       </div>
     </section>
@@ -289,15 +287,16 @@ const faqs = [
     padding: 0;
     list-style: none;
   }
-  .trial-payment-methods li { display: grid; min-width: 0; height: 3.4rem; place-items: center; padding: .25rem; background: var(--white); border: 1px solid var(--line); border-radius: .35rem; }
+  .trial-payment-methods li { display: grid; min-width: 0; height: 3.1rem; place-items: center; padding: .25rem; }
   .trial-payment-methods img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+  .trial-payment-methods img[alt="RuPay"] { mix-blend-mode: multiply; }
   .trial-option-list { display: grid; gap: .55rem; margin: 0; }
   .trial-option-list dt, .trial-confirmations strong { color: var(--forest); font-weight: 750; }
   .trial-option-list dd { margin: 0; color: var(--muted); }
   .trial-guide { grid-area: guide; min-width: 0; margin-top: .9rem; }
   .trial-guide h2, .trial-section h2 { margin-bottom: .7rem; font-size: clamp(1.7rem, 2.55vw, 2.35rem); line-height: 1.12; }
   .trial-guide h3 { margin-bottom: .45rem; font-size: 1.3rem; line-height: 1.15; text-wrap: initial; }
-  .trial-guide-links, .trial-delivery, .trial-questions, .trial-product-details { display: grid; gap: .75rem 1.5rem; }
+  .trial-guide-links, .trial-delivery, .trial-product-details { display: grid; gap: .75rem 1.5rem; }
   .trial-guide-links { justify-items: start; row-gap: 0; }
   .trial-delivery img { width: 100%; border-radius: var(--radius-sm); }
   .trial-delivery .button-row { gap: 0 .65rem; margin-top: .65rem; }
@@ -327,8 +326,13 @@ const faqs = [
   .trial-dairy a { font-size: .85rem; }
   .trial-section { padding-block: clamp(1.5rem, 3vw, 2.5rem); }
   .trial-review { padding: 1.5rem; background: var(--cream); border: 1px dashed var(--honey-dark); border-radius: var(--radius-md); }
-  .trial-questions :global(.faq-list) { gap: .35rem; }
+  .trial-questions :global(.faq-list) { gap: 0; border-top: 1px solid var(--line); }
+  .trial-questions :global(.faq-list details) { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
   .trial-questions :global(.faq-list details:hover) { transform: none; }
+  .trial-questions :global(.faq-list summary) { min-height: 48px; padding: .75rem 2.6rem .75rem .35rem; line-height: 1.4; }
+  .trial-questions :global(.faq-list summary:focus-visible) { outline-offset: -3px; }
+  .trial-questions :global(.faq-list summary::after) { right: .65rem; }
+  .trial-questions :global(.faq-list details > div) { padding: 0 .35rem .9rem; }
   .trial-final { padding: clamp(1.3rem, 3vw, 2.4rem); border-radius: var(--radius-md); }
   .trial-final h2 { margin-bottom: .35rem; }
   .trial-final p { margin-bottom: 0; }
@@ -357,7 +361,6 @@ const faqs = [
     .trial-intro-action { display: none; }
     .trial-product-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .trial-delivery { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: start; }
-    .trial-questions { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
   }
 
   @media (min-width: 1000px) {
