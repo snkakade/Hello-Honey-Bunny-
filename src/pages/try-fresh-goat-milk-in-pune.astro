@@ -275,15 +275,16 @@ const faqs = [
   .trial-payment h2 { margin: 0 0 .4rem; text-align: center; font-size: 1rem; line-height: 1.2; }
   .trial-payment-methods {
     display: grid;
-    grid-template-columns: minmax(0, 74fr) minmax(0, 60fr) minmax(0, 46fr) minmax(0, 65fr);
+    grid-template-columns: minmax(0, 64fr) minmax(0, 61fr) minmax(0, 38fr) minmax(0, 84fr);
     gap: .3rem;
     width: min(100%, 16.3rem);
     margin: 0 auto;
     padding: 0;
     list-style: none;
   }
-  .trial-payment-methods li { display: grid; min-width: 0; height: 3.1rem; place-items: center; padding: .25rem; }
-  .trial-payment-methods img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+  .trial-payment-methods li { display: grid; min-width: 0; height: 3.1rem; grid-template-rows: minmax(0, 1fr); place-items: center; overflow: hidden; }
+  .trial-payment-methods img { width: 100%; height: auto; min-width: 0; }
+  .trial-payment-methods img[alt="UPI"] { transform: translateY(2px); }
   .trial-payment-methods img[alt="RuPay"] { mix-blend-mode: multiply; }
   .trial-option-list { display: grid; gap: .55rem; margin: 0; }
   .trial-option-list dt, .trial-confirmations strong { color: var(--forest); font-weight: 750; }
