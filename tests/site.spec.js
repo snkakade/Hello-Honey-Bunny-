@@ -85,8 +85,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(logos).toHaveCount(4);
   await logos.last().scrollIntoViewIfNeeded();
   await expect.poll(() => logos.evaluateAll(images => images.every(image => image.naturalWidth > 0))).toBe(true);
-  await expect(page.locator("#trial-timing-title")).toHaveText(/^Tomorrow, .+ · estimated delivery$/);
-  await expect(page.locator("#trial-timing-detail")).toContainText("411xxx PIN codes");
+  await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
   await expect(page.getByRole("radio", { name: "500 ml" })).toBeChecked();
   await expect(page.locator("#trial-pack-price")).toHaveText("₹265");
   await expect(page.getByRole("banner").getByRole("link", { name: "Check Current Batch" })).toHaveAttribute("href", "#trial-request");
@@ -160,6 +159,9 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
 
   await pin.fill("411008");
+  await expect(page.locator("#trial-timing-title")).toBeVisible();
+  await expect(page.locator("#trial-timing-title")).toHaveText(/^Tomorrow, .+ · estimated delivery$/);
+  await expect(page.locator("#trial-timing-detail")).toContainText("411xxx PIN codes");
   await expect(result.getByText("Delivery Available", { exact: false })).toBeVisible();
   await expect(result).toContainText("confirm your address and delivery timing on WhatsApp");
   await expect(result).toHaveAttribute("data-state", "possible_route");
@@ -207,6 +209,12 @@ test("the four-hour cutoff follows IST and confirmed stock expires", async ({ pa
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.clock.install({ time: new Date("2026-11-30T23:58:00+05:30") });
   await page.goto("/try-fresh-goat-milk-in-pune");
+  const pin = page.getByLabel("Delivery PIN code");
+  await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
+  await pin.fill("41100");
+  await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
+  await pin.fill("411008");
+  await expect(page.locator("#trial-delivery-estimate")).toBeVisible();
   const stock = page.locator("#trial-stock");
   await expect(stock).toHaveText("Check batch availability");
   await stock.evaluate(el => { el.dataset.stockUntil = "2026-12-01T00:00:00+05:30"; });
@@ -216,6 +224,8 @@ test("the four-hour cutoff follows IST and confirmed stock expires", async ({ pa
   await page.clock.fastForward(120_000);
   await expect(stock).toHaveText("Check batch availability");
   await expect(page.locator("#trial-timing-title")).toHaveText("Tomorrow, 2 December · estimated delivery");
+  await pin.clear();
+  await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
 });
 
 test("subscription choices show a four-week comparison and hand off for a quote", async ({ page }) => {

@@ -40,18 +40,17 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         </select>
       </div>
     </fieldset>
-    <p class="trial-delivery-timing"><strong id="trial-timing-title">Ask about next-day delivery</strong><span id="trial-timing-detail">Order by midnight IST for a 411xxx PIN code, subject to confirmation.</span></p>
     <p class="trial-stock" id="trial-stock" data-stock-until={import.meta.env.PUBLIC_TRIAL_STOCK_UNTIL ?? ""}>Check batch availability</p>
     <label class="area-label" for="trial-pin">Delivery PIN code</label>
     <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" aria-describedby="trial-pin-result" required />
     <p id="trial-pin-result" class="pin-result" role="status"></p>
+    <p class="trial-delivery-timing" id="trial-delivery-estimate" hidden><strong id="trial-timing-title"></strong><span id="trial-timing-detail"></span></p>
     <p class="pack-total"><span id="trial-pack-total-label">Pack subtotal</span><output id="trial-pack-price" aria-live="polite" aria-labelledby="trial-pack-total-label">₹{trialPacks[0].price}</output></p>
     <p id="trial-plan-comparison" class="plan-comparison" aria-live="polite" hidden></p>
     <button class="button button-accent" type="submit" data-analytics-location="trial_order" data-analytics-label="Check delivery PIN code">Check delivery PIN code</button>
   </form>
   <div id="trial-order-fallback">
     <p class="fallback-prices">{packPrices}</p>
-    <p class="trial-delivery-timing"><strong>Ask about next-day delivery</strong><span>Order by midnight IST for a 411xxx PIN code, subject to confirmation.</span></p>
     <a class="button button-accent button-arrow" href={fallback} data-analytics-location="trial_order_fallback" data-analytics-label="Start fresh goat milk order on WhatsApp">
       Ask on WhatsApp <span aria-hidden="true">↗</span>
     </a>
@@ -77,13 +76,14 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const subscription = document.querySelector<HTMLFieldSetElement>("#trial-subscription-options");
   const sizeSelect = document.querySelector<HTMLSelectElement>("#trial-subscription-size");
   const frequencySelect = document.querySelector<HTMLSelectElement>("#trial-subscription-frequency");
+  const timing = document.querySelector<HTMLElement>("#trial-delivery-estimate");
   const timingTitle = document.querySelector<HTMLElement>("#trial-timing-title");
   const timingDetail = document.querySelector<HTMLElement>("#trial-timing-detail");
   const stock = document.querySelector<HTMLElement>("#trial-stock");
   const result = document.querySelector<HTMLElement>("#trial-pin-result");
   const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 
-  if (form && pinInput && fallback && price && priceLabel && planComparison && subscription && sizeSelect && frequencySelect && timingTitle && timingDetail && stock && result && button) {
+  if (form && pinInput && fallback && price && priceLabel && planComparison && subscription && sizeSelect && frequencySelect && timing && timingTitle && timingDetail && stock && result && button) {
     const pinPattern = /^[1-9][0-9]{5}$/;
     let checkedPin = "";
     let coverage: "possible_route" | "manual_check" = "manual_check";
@@ -129,14 +129,18 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       stock.hidden = isPlan;
       stock.toggleAttribute("data-available", confirmed);
       stock.textContent = confirmed ? "In stock" : "Check batch availability";
+
+      const pin = pinInput.value.trim();
+      timing.hidden = !pinPattern.test(pin);
+      if (timing.hidden) return;
+
       if (isPlan) {
         timingTitle.textContent = "Delivery schedule by arrangement";
         timingDetail.textContent = "We’ll confirm the frequency for your route.";
         return;
       }
 
-      const pin = pinInput.value.trim();
-      if (pinPattern.test(pin) && !pin.startsWith("411")) {
+      if (!pin.startsWith("411")) {
         timingTitle.textContent = "Check delivery timing on WhatsApp";
         timingDetail.textContent = "We’ll confirm what’s available for your address.";
         return;
@@ -324,7 +328,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .plan-comparison { margin: .3rem 0 0; font-size: .79rem; line-height: 1.4; }
   .trial-delivery-timing { margin: .8rem 0; padding-block: .65rem; border-block: 1px solid rgba(255, 250, 240, .26); font-size: .86rem; line-height: 1.4; }
   .trial-delivery-timing span { display: block; }
-  .trial-stock { width: fit-content; margin: -.15rem 0 .65rem; padding: .22rem .6rem; border: 1px solid rgba(255, 250, 240, .45); border-radius: 999px; font-size: .74rem; font-weight: 750; }
+  .trial-stock { width: fit-content; margin: .65rem 0; padding: .22rem .6rem; border: 1px solid rgba(255, 250, 240, .45); border-radius: 999px; font-size: .74rem; font-weight: 750; }
   .trial-stock[data-available] { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
   .area-input {
     width: 100%;
