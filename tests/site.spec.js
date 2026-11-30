@@ -72,7 +72,15 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow");
   await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://hellohoneybunny.com/fresh-goat-milk");
   await expect(page.locator("main")).toContainText("No subscription required");
-  await expect(page.getByText("No published reviews yet")).toBeHidden();
+  const hero = page.getByRole("region", { name: "Buy goat milk in Pune" });
+  await expect(hero.getByText("No published reviews yet")).toBeVisible();
+  await expect(hero.getByText("Keep refrigerated and follow the guidance for your batch.", { exact: true })).toBeVisible();
+  const payment = hero.getByRole("region", { name: "Payment methods" });
+  await expect(payment.getByText("Cards (Visa, Mastercard, RuPay)")).toBeVisible();
+  const logos = payment.locator("img");
+  await expect(logos).toHaveCount(4);
+  await logos.last().scrollIntoViewIfNeeded();
+  await expect.poll(() => logos.evaluateAll(images => images.every(image => image.naturalWidth > 0))).toBe(true);
   await expect(page.locator("#trial-form").getByText("2–3 hour delivery may be available")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Review and quality-check mockup" })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: "500 ml" })).toBeChecked();
@@ -90,21 +98,13 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
 
   for (const [label, detail] of [
     ["Pack offers", "₹165 less than two 500 ml packs"],
-    ["Payment methods", "Cards (Visa, Mastercard, RuPay)"],
-    ["Why choose goat milk?", "Both goat and cow milk contain protein, calcium and lactose."],
-    ["Customer reviews", "No published reviews yet"]
+    ["Why choose goat milk?", "Both goat and cow milk contain protein, calcium and lactose."]
   ]) {
     const summary = page.locator("summary").getByText(label, { exact: true });
     const content = page.getByText(detail, { exact: false });
     await expect(content).toBeHidden();
     await summary.click();
     await expect(content).toBeVisible();
-    if (label === "Payment methods") {
-      const logos = page.locator(".trial-payment-methods img");
-      await expect(logos).toHaveCount(4);
-      await logos.last().scrollIntoViewIfNeeded();
-      await expect.poll(() => logos.evaluateAll(images => images.every(image => image.naturalWidth > 0))).toBe(true);
-    }
     await summary.click();
     await expect(content).toBeHidden();
   }
