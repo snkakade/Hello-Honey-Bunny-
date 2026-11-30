@@ -17,6 +17,8 @@ Record approved four-week prices in paise in `src/data/trial.ts` by pack size an
 
 ## Payment marks
 
-The page labels UPI and cards as planned. Publish the official acceptance marks after merchant acceptance for each method and brand-use requirements are confirmed. Download the original color assets, preserve their proportions and clear space, and use the non-transactional UPI acceptance mark for an informational panel.
+The buying page displays the methods the dairy confirmed it accepts through Razorpay. The original color artwork is served locally with its proportions and clear space preserved. The UPI mark identifies an accepted method on the buying page. Transaction processing takes place through the dairy's existing Razorpay workflow.
+
+[Visa Blue artwork](https://cdn.visa.com/v2/assets/images/logos/visa/blue/logo.png) · [Razorpay UPI artwork](https://cdn.razorpay.com/upi/upi-logo.svg) · [Razorpay Mastercard and RuPay checkout artwork](https://checkout-static-next.razorpay.com/build/chunks/common-icon-1f79afd3.js)
 
 [NPCI UPI guidelines](https://www.npci.org.in/uploads/BHIM_UPI_Brand_guideline_November_2026_075e44f4af.pdf) · [Visa Brand Center](https://corporate.visa.com/en/about-visa/brand.html) · [Mastercard acceptance and artwork rules](https://www.mastercard.com/brandcenter/us/en/faq.html) · [NPCI RuPay guidelines](https://www.npci.org.in/PDF/npci/digital-press-kit/RuPay-Brand-Guidelines.pdf)

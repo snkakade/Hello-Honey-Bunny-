@@ -90,7 +90,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
 
   for (const [label, detail] of [
     ["Pack offers", "₹165 less than two 500 ml packs"],
-    ["Planned payment methods", "Cards (Visa, Mastercard, RuPay)"],
+    ["Payment methods", "Cards (Visa, Mastercard, RuPay)"],
     ["Why choose goat milk?", "Both goat and cow milk contain protein, calcium and lactose."],
     ["Customer reviews", "No published reviews yet"]
   ]) {
@@ -99,6 +99,12 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
     await expect(content).toBeHidden();
     await summary.click();
     await expect(content).toBeVisible();
+    if (label === "Payment methods") {
+      const logos = page.locator(".trial-payment-methods img");
+      await expect(logos).toHaveCount(4);
+      await logos.last().scrollIntoViewIfNeeded();
+      await expect.poll(() => logos.evaluateAll(images => images.every(image => image.naturalWidth > 0))).toBe(true);
+    }
     await summary.click();
     await expect(content).toBeHidden();
   }
