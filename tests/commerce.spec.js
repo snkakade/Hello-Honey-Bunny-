@@ -45,6 +45,7 @@ test("signature verification distinguishes Razorpay flows and live credentials",
   await expect(verifySignature(secret, subscription, sign(subscription))).resolves.toBe(true);
   await expect(verifySignature(secret, subscription, sign(order))).resolves.toBe(false);
   expect(() => razorpayConfig({ RAZORPAY_MODE: "live", RAZORPAY_LIVE_KEY_ID: "rzp_test_fixture", RAZORPAY_LIVE_KEY_SECRET: secret })).toThrow();
+  expect(razorpayConfig({ RAZORPAY_MODE: "test", RAZORPAY_KEY_ID: "rzp_test_fixture", RAZORPAY_KEY_SECRET: secret }).keyId).toBe("rzp_test_fixture");
   expect(capturedPayment({ status: "authorized", captured: false, order_id: "order_fixture", amount: 26500, currency: "INR" }, "order_fixture", 26500)).toBe(false);
 });
 
@@ -65,6 +66,10 @@ test("pricing outage and disabled or missing commerce bindings fail closed", asy
   expect((await onRequest({ request: request("catalog"), env: {} })).status).toBe(503);
   expect((await onRequest({ request: request("delivery/check", { pinCode: "123" }), env: {} })).status).toBe(400);
   expect((await onRequest({ request: request("checkout/create-order", { quoteId: "x" }), env: {} })).status).toBe(503);
+  const snapshot = { CHECKOUT_TEST_PRICING_SNAPSHOT: JSON.stringify(fixture) };
+  const testCatalog = await onRequest({ request: request("catalog"), env: { ...snapshot, RAZORPAY_MODE: "test" } });
+  expect(testCatalog.status).toBe(200);
+  expect((await onRequest({ request: request("catalog"), env: { ...snapshot, RAZORPAY_MODE: "live" } })).status).toBe(503);
 });
 
 test("reconciliation stores one captured payment and survives a late failed event", async () => {
@@ -153,7 +158,7 @@ test("listed PIN goes to checkout, updates fulfilment totals and pays in Razorpa
       on() {}
       open() {
         window.__paymentOpened = { order: this.options.order_id, amount: this.options.amount };
-        void this.options.handler({ razorpay_payment_id: "pay_fixture", razorpay_signature: "fixture" });
+        void this.options.handler({ razorpay_payment_id: "pay_fixture", razorpay_order_id: this.options.order_id, razorpay_signature: "fixture" });
       }
     };
   });
@@ -183,7 +188,10 @@ test("listed PIN goes to checkout, updates fulfilment totals and pays in Razorpa
     expect(route.request().postDataJSON()).toEqual({ quoteId: "preview_request" });
     return route.fulfill({ json: { orderId: "fixture", providerOrderId: "order_fixture", keyId: "rzp_test_fixture", amount: 26500, currency: "INR" } });
   });
-  await page.route("**/api/checkout/verify", route => route.fulfill({ json: { status: "CAPTURED" } }));
+  await page.route("**/api/checkout/verify", route => {
+    expect(route.request().postDataJSON()).toMatchObject({ razorpay_order_id: "order_fixture", razorpay_payment_id: "pay_fixture" });
+    return route.fulfill({ json: { status: "CAPTURED" } });
+  });
 
   await page.goto("/try-fresh-goat-milk-in-pune");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
@@ -349,7 +357,12 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(providerCalls).toHaveLength(1);
     expect(providerCalls[0]).toMatchObject({ amount: 26500, notes: { fulfilment: "pickup" } });
     const signature = createHmac("sha256", env.RAZORPAY_TEST_KEY_SECRET).update("order_abc|pay_abc").digest("hex");
-    const confirmed = await send("checkout/verify", guest, { orderId: order.orderId, razorpay_payment_id: "pay_abc", razorpay_signature: signature });
+    const verification = { orderId: order.orderId, razorpay_order_id: "order_abc", razorpay_payment_id: "pay_abc", razorpay_signature: signature };
+    expect((await send("checkout/verify", guest, { ...verification, razorpay_order_id: "order_wrong" })).status).toBe(400);
+    expect((await send("checkout/verify", guest, { ...verification, razorpay_signature: "0".repeat(64) })).status).toBe(400);
+    expect((await send("checkout/verify", guest, { ...verification, razorpay_order_id: undefined })).status).toBe(400);
+    expect((await (await send("checkout/guest-status", guest, {})).json()).state).toBe("approved");
+    const confirmed = await send("checkout/verify", guest, verification);
     expect(await confirmed.json()).toEqual({ status: "CAPTURED" });
     expect((await (await send("checkout/guest-status", guest, {})).json()).state).toBe("recorded");
     expect((await create()).status).toBe(409);

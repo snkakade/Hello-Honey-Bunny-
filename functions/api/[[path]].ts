@@ -2,7 +2,7 @@ import { deliveryRoutes } from "../../src/data/deliveryRoutes";
 import { calculateQuote, pinPattern, productIds } from "../../src/server/commerce/pricing";
 import { guestByHash, guestById, guestPrice, guestStatus, guestTotals, submitGuest } from "../../src/server/commerce/guest-checkout";
 import { readPricing, type PricingEnv } from "../../src/server/commerce/sheets";
-import { accessHash, razorpay, razorpayConfig, verifySignature, type ProviderPayment } from "../../src/server/commerce/razorpay";
+import { accessHash, razorpay, razorpayConfig, RazorpayApiError, verifySignature, type ProviderPayment } from "../../src/server/commerce/razorpay";
 import { reconcileEvent, reconcileOrder, subscriptionBy, verifySubscriptionProvider } from "../../src/server/commerce/reconcile";
 import { syncOperations, type OperationsEnv } from "../../src/server/commerce/sync";
 import { audit, nowSeconds, statement, syncJob, type CommerceDb, type Order, type Quote } from "../../src/server/commerce/store";
@@ -26,7 +26,7 @@ const internalId = /^[a-zA-Z0-9_-]{1,80}$/;
 
 function paymentConfig(env: Env) {
   const config = razorpayConfig(env);
-  if (!config.webhookSecret) throw new Error("Payment webhook unavailable");
+  if (config.mode === "live" && !config.webhookSecret) throw new Error("Payment webhook unavailable");
   return config;
 }
 
@@ -141,13 +141,13 @@ async function handle(request: Request, env: Env) {
 
   if ((request.method === "GET" && route === "checkout/readiness") || (post && route === "checkout/guest-options")) {
     if (env.CHECKOUT_ENABLED !== "true" || !env.COMMERCE_DB || !env.COMMERCE_ADMIN_TOKEN_HASH) return json({ enabled: false });
-    paymentConfig(env);
+    const config = paymentConfig(env);
     const pricing = await readPricing(env, true);
     if (post) {
       const { body: { pinCode, productId } } = await getBody(request);
       if (typeof pinCode !== "string" || !pinPattern.test(pinCode) || !productIds.some(id => id === productId)) return bad();
       const quote = calculateQuote(pricing, pinCode, [{ productId, quantity: 1 }]);
-      return json(quote ? { enabled: true, subtotalPaise: quote.subtotalPaise, deliveryFeePaise: quote.deliveryFeePaise } : { enabled: false });
+      return json(quote ? { enabled: true, mode: config.mode, subtotalPaise: quote.subtotalPaise, deliveryFeePaise: quote.deliveryFeePaise } : { enabled: false });
     }
     return json({ enabled: pricing.fees.size > 0 });
   }
@@ -250,11 +250,11 @@ async function handle(request: Request, env: Env) {
     if (!hash) return unauthorized();
     paymentConfig(env);
     const submitted = await submitGuest(db, env, (await getBody(request)).body, hash);
-    return json(submitted.data, submitted.status);
+    return json({ ...submitted.data, mode: env.RAZORPAY_MODE ?? "test" }, submitted.status);
   }
   if (post && route === "checkout/guest-status") {
     if (!guest) return unauthorized();
-    return json(await guestStatus(db, guest));
+    return json({ ...await guestStatus(db, guest), mode: env.RAZORPAY_MODE ?? "test" });
   }
   const customer = guest
     ? guest.quote_id && await statement(db, "SELECT id FROM customers WHERE id=(SELECT customer_id FROM quotes WHERE id=?)", guest.quote_id)
@@ -335,6 +335,7 @@ async function handle(request: Request, env: Env) {
     const items = JSON.parse(quote.items) as { productId: string; quantity: number; unitPricePaise: number }[];
     const method = guest?.method ?? "delivery";
     const amount = guestTotals(quote.subtotal_paise, quote.delivery_paise, method).totalPaise;
+    if (!Number.isSafeInteger(amount) || amount < 100) return bad();
     const current = calculateQuote(await readPricing(env), quote.pin, items);
     if (!current || guestTotals(current.subtotalPaise, current.deliveryFeePaise, method).totalPaise !== amount ||
         current.items.some((item,index) => item.unitPricePaise !== items[index].unitPricePaise)) {
@@ -371,11 +372,18 @@ async function handle(request: Request, env: Env) {
 
   if (route === "checkout/verify") {
     const { body } = await getBody(request);
-    if (typeof body.orderId !== "string" || typeof body.razorpay_payment_id !== "string" || !/^pay_[A-Za-z0-9]+$/.test(body.razorpay_payment_id)) return bad();
+    if (typeof body.orderId !== "string" || !internalId.test(body.orderId) ||
+        typeof body.razorpay_payment_id !== "string" || !/^pay_[A-Za-z0-9]+$/.test(body.razorpay_payment_id) ||
+        typeof body.razorpay_order_id !== "string" || !/^order_[A-Za-z0-9]+$/.test(body.razorpay_order_id) ||
+        typeof body.razorpay_signature !== "string" || !/^[a-f0-9]{64}$/i.test(body.razorpay_signature)) return bad();
     const config = razorpayConfig(env);
     const order = await statement(db, "SELECT * FROM orders WHERE id=? AND customer_id=? AND (? IS NULL OR quote_id=?)",
       body.orderId, customer.id, guest?.quote_id ?? null, guest?.quote_id ?? null).first<Order>();
-    if (!order?.provider_order_id || !await verifySignature(config.secret, `${order.provider_order_id}|${body.razorpay_payment_id}`, body.razorpay_signature)) return unauthorized();
+    if (!order?.provider_order_id) return unauthorized();
+    if (body.razorpay_order_id !== order.provider_order_id ||
+        !await verifySignature(config.secret, `${order.provider_order_id}|${body.razorpay_payment_id}`, body.razorpay_signature)) {
+      return json({ error: "Payment signature could not be verified." }, 400);
+    }
     const payment = await razorpay<ProviderPayment>(config, `payments/${body.razorpay_payment_id}`);
     if (payment.id !== body.razorpay_payment_id) return unauthorized();
     const status = await reconcileOrder(db, order, payment);
@@ -463,6 +471,9 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
     return await handle(request, env);
   } catch (error) {
     if (error instanceof InvalidBody) return bad();
+    if (error instanceof RazorpayApiError) {
+      return json({ error: error.status === 401 ? "Payment provider authentication unavailable." : "Razorpay is temporarily unavailable." }, error.status);
+    }
     return manual();
   }
 }

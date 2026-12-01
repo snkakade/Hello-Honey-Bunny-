@@ -12,8 +12,9 @@ type Quote = {
   state: "pending" | "approved" | "expired" | "declined" | "recorded";
   paymentStatus: string;
   handoverAt: number | null;
+  mode?: "test" | "live";
 };
-type Options = { enabled: boolean; subtotalPaise: number; deliveryFeePaise: number };
+type Options = { enabled: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live" };
 
 const panel = document.querySelector<HTMLElement>("#trial-online-payment");
 const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
@@ -27,6 +28,7 @@ const submit = document.querySelector<HTMLButtonElement>("#trial-payment-request
 const refresh = document.querySelector<HTMLButtonElement>("#trial-payment-refresh");
 const pay = document.querySelector<HTMLButtonElement>("#trial-payment-pay");
 const status = document.querySelector<HTMLElement>("#trial-payment-status");
+const testMode = document.querySelector<HTMLElement>("#trial-payment-test-mode");
 const lead = document.querySelector<HTMLElement>(".trial-reassurance");
 
 if (panel && orderForm && form && phone && address && addressField && breakdown && back && submit && refresh && pay && status) {
@@ -97,6 +99,7 @@ if (panel && orderForm && form && phone && address && addressField && breakdown 
   };
 
   const renderQuote = (next: Quote) => {
+    if (testMode && next.mode) testMode.hidden = next.mode !== "test";
     const latest = quote?.state !== next.state || quote?.paymentStatus !== next.paymentStatus;
     quote = next;
     form.hidden = true;
@@ -134,6 +137,7 @@ if (panel && orderForm && form && phone && address && addressField && breakdown 
     form.reset();
     setOpen(true);
     back.hidden = true;
+    if (testMode) testMode.hidden = true;
     status.textContent = "Checking prices…";
     try {
       options = await post<Options>("guest-options", selection, "");
@@ -141,6 +145,7 @@ if (panel && orderForm && form && phone && address && addressField && breakdown 
         status.textContent = "Online checkout is temporarily unavailable for this PIN. Please try again later.";
         return;
       }
+      if (testMode) testMode.hidden = options.mode !== "test";
       panel.querySelector("[data-option-delivery-fee]")!.textContent = formatTrialPrice(options.deliveryFeePaise);
       panel.querySelector("#trial-checkout-delivery-date")!.textContent =
         `Estimated tomorrow, ${trialDeliveryWindow(new Date()).date}. We’ll confirm your slot before payment.`;

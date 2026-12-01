@@ -10,7 +10,7 @@ An exact PIN match in Checkout Export sends one-off customers to **Continue to c
 
 The browser keeps a random checkout capability in the current tab and automatically checks for approval. Once stock and handover are confirmed, the customer can open hosted Razorpay directly. The server validates the approved amount, verifies payment with Razorpay and updates the order only after verification. Customers receive the confirmed timing on-site. Staff give private collection details by phone. The browser does not receive the collected phone or address back from the API, and neither is sent to analytics or Razorpay.
 
-The checkout options endpoint requires the checkout flag, database and admin bindings, Razorpay credentials and webhook secret, and an approved delivery row. Confirm a real Test payment and verified webhook before enabling Live.
+The checkout requires the feature flag, database and admin bindings, matching Razorpay credentials, and an approved delivery row. Live also requires a webhook secret. Test mode can use a server-only snapshot of the approved pricing tab and Checkout Export in `CHECKOUT_TEST_PRICING_SNAPSHOT`. Live reads the private Google Sheet directly.
 
 ## Live data readback
 
@@ -26,7 +26,7 @@ The checkout options endpoint requires the checkout flag, database and admin bin
 3. Enable Sheets API in the appropriate Google Cloud project. Share the pricing workbook with a dedicated viewer service account and share a restricted operations copy with a separate editor service account for preview testing. Use the production operations workbook only after migration approval.
 4. Enter service-account and Razorpay credentials as Cloudflare secrets using the names in `.env.example`. Keep the workbooks private. The browser uses the Razorpay Key ID only when opening hosted checkout.
 5. Set an admin token hash for the protected API. Generate random bearer codes of at least 32 bytes and store SHA-256 hashes. Provision one code for each customer after staff independently verify contact. Deliver account codes privately, rotate on exposure, and clear the customer hash to revoke access. Guest checkout generates its own capability limited to one request. Staff authentication and provisioning are manual in this review branch.
-6. Leave `CHECKOUT_ENABLED`, `SUBSCRIPTIONS_ENABLED` and `SHEETS_SYNC_ENABLED` false by default. Approve a separate preview configuration before enabling Test flows.
+6. Leave `CHECKOUT_ENABLED`, `SUBSCRIPTIONS_ENABLED` and `SHEETS_SYNC_ENABLED` false by default. The preview checkout can run with `RAZORPAY_MODE=test` and its own credentials, database and pricing snapshot.
 
 [Cloudflare D1 binding](https://developers.cloudflare.com/d1/worker-api/d1-database/) · [Google service accounts](https://developers.google.com/identity/protocols/oauth2/service-account)
 
@@ -44,6 +44,10 @@ The checkout options endpoint requires the checkout flag, database and admin bin
 The preview does not change the live Sheets, onboard a production identity provider, or schedule background synchronization. Existing operational projections remain separate until the migration is reviewed.
 
 ## Razorpay setup and reconciliation
+
+Standard Checkout uses `POST /api/checkout/create-order` to create a Razorpay order from the approved quote. Treat amounts as integer paise with a minimum of 100. The browser then loads `checkout.js` and sends the three signed Razorpay fields plus the local order reference to `POST /api/checkout/verify`. The server compares the signed Razorpay order ID with the stored ID and confirms the provider's captured status and amount before recording payment. Signature mismatch and incomplete callbacks return 400.
+
+To test on the isolated preview, choose an approved PIN such as 411008, submit a request with test contact details, and approve the request against test inventory and a test run. Click **Pay with Razorpay** after the checkout updates. Use Razorpay's [documented Test payment methods](https://razorpay.com/docs/payments/payments/test-card-details/) and verify the checkout receipt and admin reconciliation. Use the Test Dashboard to register the preview webhook separately for asynchronous payment testing.
 
 - Inspect Test and Live KYC, settlements, capture, notifications, eligible methods, security and policies in the dashboard with the account owner. Record actual fees, taxes and mandate limits. The previous dashboard visit verified Live UPI, cards, recurring cards and UPI AutoPay.
 - Run `node scripts/razorpay-test-plans.mjs` to preview plan amounts. Execute `--create-test` only with approved Test credentials and approval for this execution. Run once at a time. Recheck the dashboard after an ambiguous timeout.

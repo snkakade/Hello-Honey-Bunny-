@@ -1,6 +1,8 @@
 import { parsePricing } from "./pricing";
 
 export type PricingEnv = {
+  RAZORPAY_MODE?: string;
+  CHECKOUT_TEST_PRICING_SNAPSHOT?: string;
   GOOGLE_SHEETS_DELIVERY_RATES_ID?: string;
   GOOGLE_PRICING_CLIENT_EMAIL?: string;
   GOOGLE_PRICING_PRIVATE_KEY?: string;
@@ -38,6 +40,10 @@ export async function googleToken(email: string, privateKey: string, write = fal
 }
 
 async function fetchPricing(env: PricingEnv) {
+  if (env.RAZORPAY_MODE === "test" && env.CHECKOUT_TEST_PRICING_SNAPSHOT) {
+    const { pricing, approvedDelivery } = JSON.parse(env.CHECKOUT_TEST_PRICING_SNAPSHOT);
+    return parsePricing(pricing, approvedDelivery);
+  }
   const { GOOGLE_SHEETS_DELIVERY_RATES_ID: id, GOOGLE_PRICING_CLIENT_EMAIL: email, GOOGLE_PRICING_PRIVATE_KEY: key } = env;
   if (!id || !email || !key) throw new Error("Pricing source unavailable");
   const access = await googleToken(email, key);

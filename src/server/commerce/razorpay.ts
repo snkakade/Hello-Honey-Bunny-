@@ -1,15 +1,23 @@
 type RazorpayEnv = Partial<Record<`RAZORPAY_${"TEST" | "LIVE"}_${"KEY_ID" | "KEY_SECRET" | "WEBHOOK_SECRET"}`, string>> & {
   RAZORPAY_MODE?: string;
+  RAZORPAY_KEY_ID?: string;
+  RAZORPAY_KEY_SECRET?: string;
 };
 
 export function razorpayConfig(env: RazorpayEnv) {
   const mode = env.RAZORPAY_MODE ?? "test";
   if (mode !== "test" && mode !== "live") throw new Error("Invalid payment mode");
   const tag = mode === "test" ? "TEST" : "LIVE";
-  const keyId = env[`RAZORPAY_${tag}_KEY_ID`];
-  const secret = env[`RAZORPAY_${tag}_KEY_SECRET`];
+  const keyId = env[`RAZORPAY_${tag}_KEY_ID`] ?? env.RAZORPAY_KEY_ID;
+  const secret = env[`RAZORPAY_${tag}_KEY_SECRET`] ?? env.RAZORPAY_KEY_SECRET;
   if (!keyId?.startsWith(`rzp_${mode}_`) || !secret) throw new Error("Payment credentials unavailable");
   return { keyId, secret, webhookSecret: env[`RAZORPAY_${tag}_WEBHOOK_SECRET`], mode };
+}
+
+export class RazorpayApiError extends Error {
+  constructor(readonly status: 401 | 500) {
+    super("Payment provider request failed");
+  }
 }
 
 export async function razorpay<T>(config: ReturnType<typeof razorpayConfig>, path: string, payload?: object) {
@@ -18,9 +26,9 @@ export async function razorpay<T>(config: ReturnType<typeof razorpayConfig>, pat
     headers: { Authorization: `Basic ${btoa(`${config.keyId}:${config.secret}`)}`, "Content-Type": "application/json" },
     body: payload ? JSON.stringify(payload) : undefined,
     signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) throw new Error("Payment provider request failed");
-  return await response.json() as T;
+  }).catch(() => { throw new RazorpayApiError(500); });
+  if (!response.ok) throw new RazorpayApiError(response.status === 401 || response.status === 403 ? 401 : 500);
+  return await response.json().catch(() => { throw new RazorpayApiError(500); }) as T;
 }
 
 export async function verifySignature(secret: string, body: string, signature: unknown) {
