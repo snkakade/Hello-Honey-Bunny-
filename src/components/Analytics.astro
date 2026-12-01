@@ -21,9 +21,8 @@ const enabled = /^G-[A-Z0-9]+$/i.test(measurementId);
       window.hhbAnalytics = { measurementId, preferenceKey };
     </script>
     <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`} data-google-tag></script>
-    <script is:inline define:vars={{ measurementId }}>
+    <script is:inline>
       window.gtag("js", new Date());
-      window.gtag("config", measurementId, { send_page_view: false, allow_google_signals: true, allow_ad_personalization_signals: false });
     </script>
     <script>import "../scripts/analytics.js";</script>
     <section class="cookie-banner" data-cookie-banner hidden role="region" aria-label="Cookie choices">

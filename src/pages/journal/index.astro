@@ -8,19 +8,20 @@ import { breadcrumbSchema } from "../../utils/schema";
 <BaseLayout title="Goat Milk Journal and Practical Guides | Hello Honey Bunny" description="Evidence-aware goat milk guides covering nutrition, lactose, buying near Pune, everyday differences and safe storage." canonicalPath="/journal" activePage="journal" image="/assets/images/editorial/goat-milk-journal.webp" imageAlt="Illustrated goat milk journal with a goat, milk and paneer" schema={breadcrumbSchema([{ name: "Home", path: "/" }, { name: "Journal", path: "/journal" }])}>
   <main id="main">
     <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "Journal" }]} />
-    <section class="page-intro journal-intro">
-      <div class="container journal-intro-grid">
-        <div>
+    <section class="journal-intro">
+      <div class="container journal-hero">
+        <div class="journal-hero-copy">
           <p class="eyebrow">Plain answers from a small dairy</p>
           <h1>Goat milk, explained with care.</h1>
           <p class="lede">Practical guides about buying, using and storing goat milk, plus responsible answers to nutrition and dietary questions. Food information is kept separate from medical advice.</p>
+          <a class="button button-primary journal-hero-action" href="#journal-guides" data-analytics-location="journal_index_intro" data-analytics-label="Browse Journal guides">Browse guides <span aria-hidden="true">↓</span></a>
         </div>
-        <figure class="journal-intro-art" aria-label="An illustrated study of the journal topics">
+        <figure class="journal-hero-art journal-intro-art" aria-label="An illustrated study of the journal topics">
           <img src="/assets/images/editorial/goat-milk-journal.webp" width="1672" height="941" alt="Illustrated open journal beside goat milk, paneer and a goat in a Deccan landscape" fetchpriority="high" decoding="async" />
         </figure>
       </div>
     </section>
-    <section class="section section-cream">
+    <section class="section section-cream journal-guides" id="journal-guides" aria-label="Journal guides">
       <div class="container journal-grid">
         {articles.map((article) => <ArticleCard article={article} />)}
       </div>

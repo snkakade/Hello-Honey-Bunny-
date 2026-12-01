@@ -1,4 +1,5 @@
 ---
+import ArticleCta from "../../components/ArticleCta.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import { getArticle } from "../../data/articles";
@@ -8,6 +9,8 @@ const article = getArticle("/journal/why-goat-milk-availability-varies-pune");
 const availabilityWhatsapp = whatsappUrl("Hello, I would like to check the current fresh goat milk batch. My area is: ____. I need approximately: ____. My preferred date is: ____. Please confirm availability, final pricing and the available pickup or delivery arrangement.");
 ---
 <ArticleLayout article={article} h1="Why fresh goat milk isn't always available in Pune">
+  <ArticleCta slot="hero-actions" placement="hero" label="Check the current batch" />
+
   <p class="article-opening">Finding goat milk should not be complicated. But finding a supplier online and finding milk that is actually available are two different things.</p>
 
   <p>The reason is often simpler than you might think. Smaller dairies work with limited batches, and the quantity available for individual customers can change.</p>
@@ -30,6 +33,7 @@ const availabilityWhatsapp = whatsappUrl("Hello, I would like to check the curre
     <p>We currently consider delivery requests across Pune city, Katraj, Hadapsar, Loni Kalbhor, Kunjirwadi, Uruli Kanchan and selected Pimpri-Chinchwad areas.</p>
     <p>Delivery is arranged according to available batches and practical routes. Being located within a listed area does not automatically guarantee delivery on a particular day.</p>
     <p>You can see the current areas and route information on our <a href={withBase("/delivery-areas")}>Pune goat milk delivery page</a>.</p>
+    <ArticleCta placement="inline" label="Browse current pack options" />
   </section>
 
   <section class="checklist-block">
@@ -79,9 +83,11 @@ const availabilityWhatsapp = whatsappUrl("Hello, I would like to check the curre
   <DirectAnswer question="Looking for the current batch?">
     <p>Tell us your area, preferred quantity and date. We will confirm what is available and the practical ordering arrangement.</p>
     <div class="button-row">
-      <a class="button button-primary" href={withBase("/request-a-batch")} data-analytics-event="article_cta_click" data-analytics-label="Check fresh goat milk availability" data-article-slug="why-goat-milk-availability-varies-pune">Check fresh goat milk availability</a>
-      <a class="button button-secondary" href={availabilityWhatsapp} target="_blank" rel="noopener" data-analytics-label="Contact Hello Honey Bunny on WhatsApp">Contact us on WhatsApp</a>
+      <a class="text-link" href={withBase("/request-a-batch")} data-analytics-event="article_cta_click" data-analytics-label="Check fresh goat milk availability" data-article-slug="why-goat-milk-availability-varies-pune">Check fresh goat milk availability</a>
+      <a class="text-link" href={availabilityWhatsapp} target="_blank" rel="noopener" data-analytics-label="Contact Hello Honey Bunny on WhatsApp">Contact us on WhatsApp</a>
     </div>
     <p><small>Hello Honey Bunny is based in Kunjirwadi near Pune. All product and delivery arrangements remain subject to confirmation.</small></p>
   </DirectAnswer>
+
+  <ArticleCta placement="end" label="Buy Now" />
 </ArticleLayout>

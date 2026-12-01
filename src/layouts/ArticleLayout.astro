@@ -12,20 +12,23 @@ const crumbs = [{ name: "Home", path: "/" }, { name: "Journal", path: "/journal"
   <main id="main">
     <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "Journal", path: "/journal" }, { name: article.title }]} />
     <article class="article-page">
-      <header class="article-header container">
-        <div>
+      <header class="article-header journal-hero container">
+        <div class="journal-hero-copy">
           <p class="eyebrow">{article.topic}</p>
           <h1>{h1}</h1>
           <p class="lede">{article.description}</p>
+          <slot name="hero-actions">
+            <a class="button button-secondary journal-hero-action" href="#article-reading" data-analytics-location="journal_article_intro" data-analytics-label="Read the guide">Read the guide <span aria-hidden="true">↓</span></a>
+          </slot>
           <div class="article-byline">
             <span>Written by Hello Honey Bunny</span>
             <time datetime={article.datePublished}>Published {article.displayDate}</time>
             <span>{article.readingTime}</span>
           </div>
         </div>
-        <img src={article.image} width={article.imageWidth} height={article.imageHeight} alt={article.imageAlt} fetchpriority="high" decoding="async" />
+        <img class="journal-hero-art" src={article.image} width={article.imageWidth} height={article.imageHeight} alt={article.imageAlt} fetchpriority="high" decoding="async" />
       </header>
-      <div class="article-body narrow"><slot /></div>
+      <div class="article-body narrow" id="article-reading" tabindex="-1"><slot /></div>
     </article>
   </main>
 </BaseLayout>

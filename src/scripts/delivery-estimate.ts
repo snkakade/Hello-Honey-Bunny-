@@ -8,6 +8,9 @@ export function canEstimateDelivery(pin: string) {
 
 export function bindDeliveryEstimate(output: HTMLElement, onFee: (feePaise: number | null) => void) {
   let request: AbortController | undefined;
+  const report = (result: string) => Reflect.get(window, "hhbTrack")?.("delivery_quote_result", {
+    placement: output.id === "trial-delivery-fee" ? "trial_order" : "batch_request", quote_result: result
+  });
   return async (pin: string) => {
     request?.abort();
     onFee(null);
@@ -26,12 +29,16 @@ export function bindDeliveryEstimate(output: HTMLElement, onFee: (feePaise: numb
         if (Number.isSafeInteger(feePaise) && feePaise >= oneOffBasePaise) {
           output.textContent = `Estimated delivery to ${pin}: ${formatTrialPrice(feePaise)}. Final fee confirmed on WhatsApp.`;
           onFee(feePaise);
+          report("estimated");
           return;
         }
       }
     } catch {
       // The enquiry remains available if a route estimate cannot be fetched.
     }
-    if (!controller.signal.aborted) output.textContent = "Delivery fee confirmed on WhatsApp.";
+    if (!controller.signal.aborted) {
+      output.textContent = "Delivery fee confirmed on WhatsApp.";
+      report("manual_confirmation");
+    }
   };
 }

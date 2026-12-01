@@ -5,16 +5,18 @@ import { getArticle } from "../../data/articles";
 import { withBase } from "../../config/site";
 
 const article = getArticle("/journal/goat-milk-near-me-pune");
+const buyUrl = withBase("/try-fresh-goat-milk-in-pune#trial-request");
 ---
 <ArticleLayout article={article} h1="How to plan goat milk pickup or delivery in Pune">
-  <p class="article-opening">The closest dairy on a map may still be a difficult trip if you cannot collect the milk and get it into the fridge promptly. Start with where you will be on the day and when someone can receive the order.</p>
+  <a slot="hero-actions" class="button button-primary journal-hero-action" href={buyUrl} data-analytics-location="journal_pickup_delivery_hero" data-analytics-label="Try one pack from the Pune guide">Try one pack <span aria-hidden="true">→</span></a>
 
-  <p>Still looking for a batch? See <a href={withBase("/fresh-goat-milk")} data-analytics-location="journal_pickup_delivery_intro" data-analytics-label="Check fresh goat milk availability in Pune">fresh goat milk availability in Pune</a> for pack sizes and how to check the current price for your area.</p>
+  <p class="article-opening">The closest dairy on a map may still be a difficult trip if you cannot collect the milk and get it into the fridge promptly. Start with where you will be on the day and when someone can receive the order.</p>
 
   <section>
     <h2>When is delivery the practical option?</h2>
     <p>Delivery may suit you if someone can receive the milk during the confirmed window and refrigerate it promptly. If the delivery address is different from where you usually order, share the locality or PIN code for that address when you enquire.</p>
     <p>Look up your locality on our <a href={withBase("/delivery-areas")}>Pune and PCMC delivery routes</a> page. Scheduled service days give you a starting point. We confirm the current batch, route day and delivery window before accepting an order. For boundary areas such as Wakad and Shivajinagar, we review the address before assigning a route.</p>
+    <a class="text-link guide-inline-action" href={buyUrl} data-analytics-location="journal_pickup_delivery_mid" data-analytics-label="Browse pack options after delivery guidance">Browse pack options <span aria-hidden="true">→</span></a>
   </section>
 
   <section>
@@ -26,4 +28,49 @@ const article = getArticle("/journal/goat-milk-near-me-pune");
   <DirectAnswer question="What if the proposed time does not work?">
     <p>Tell us when someone can receive the milk or when you can collect it. We can check which options are practical for your quantity and area before you decide.</p>
   </DirectAnswer>
+
+  <p>For pack sizes and current ordering information, see our <a href={withBase("/fresh-goat-milk")} data-analytics-location="journal_pickup_delivery_related" data-analytics-label="View fresh goat milk availability">fresh goat milk page</a>.</p>
+
+  <section class="guide-order" aria-labelledby="journal-buy-title">
+    <div>
+      <h2 id="journal-buy-title">Fresh goat milk for your first order</h2>
+      <p>Start with a single pack. No subscription required.</p>
+    </div>
+    <a class="button button-primary" href={buyUrl} data-analytics-location="journal_pickup_delivery_buy" data-analytics-label="Buy Now from the pickup and delivery guide">Buy Now <span aria-hidden="true">→</span></a>
+  </section>
 </ArticleLayout>
+
+<style>
+  .guide-inline-action {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    min-height: 44px;
+  }
+
+  .guide-order {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 1.5rem;
+    padding: clamp(1.15rem, 3vw, 1.75rem);
+    background: var(--cream);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .guide-order h2 {
+    font-size: clamp(1.55rem, 3.4vw, 2.15rem);
+    margin: 0;
+    line-height: 1.12;
+  }
+
+  .guide-order p {
+    margin: .45rem 0 0;
+  }
+
+  .guide-order .button {
+    flex-shrink: 0;
+  }
+</style>

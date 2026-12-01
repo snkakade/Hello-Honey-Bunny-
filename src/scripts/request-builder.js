@@ -109,7 +109,14 @@ if (root) {
     const message = ["Hello, I would like to check availability for the following:", "", ...lines, "", `Name: ${String(data.get("name")).trim()}`, `Area or postcode: ${String(data.get("area")).trim()}`, `Preferred arrangement: ${data.get("arrangement")}`, `Preferred date: ${data.get("date") || "Flexible"}`, `Notes: ${String(data.get("notes") || "").trim() || "None"}`, "", "Please confirm current batch availability, final pricing and the available pickup or delivery option."].join("\n");
     requestText.textContent = message;
     fallback.hidden = false;
-    window.hhbTrack?.("form_submit", { placement: "batch_request", element_type: "form", contact_method: "whatsapp", product_count: products.length });
+    const intent = {
+      placement: "batch_request", element_type: "form", contact_method: "whatsapp",
+      product_count: products.length, quantity: products.reduce((total, product) => total + product.quantity, 0),
+      preferred_arrangement: ["unknown", "pickup", "delivery", "either"][arrangement.selectedIndex] ?? "unknown",
+      quote_result: arrangement.selectedIndex === 1 ? "not_applicable" : deliveryPaise !== null ? "estimated" : "manual_confirmation"
+    };
+    window.hhbTrack?.("form_submit", intent);
+    window.hhbTrack?.("order_enquiry_handoff", intent);
     const opened = window.open(`https://wa.me/${root.dataset.whatsapp}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
     status.textContent = opened ? "WhatsApp has been opened. Please review and send the message there." : "WhatsApp could not be opened automatically. Copy the formatted request below and send it to the displayed number.";
     status.className = opened ? "form-status" : "form-status error";

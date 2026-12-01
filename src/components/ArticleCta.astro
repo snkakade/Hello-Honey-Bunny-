@@ -1,0 +1,58 @@
+---
+import { withBase } from "../config/site";
+
+interface Props {
+  placement: "hero" | "inline" | "end";
+  href?: string;
+  label: string;
+}
+
+const { placement, href = "/try-fresh-goat-milk-in-pune#trial-request", label } = Astro.props;
+const linkClass = {
+  hero: "button button-primary journal-hero-action",
+  inline: "text-link article-cta-link",
+  end: "button button-primary"
+}[placement];
+const location = `journal_article_${placement}`;
+---
+{placement === "end" ? (
+  <div class="article-cta-close">
+    <div>
+      <p class="article-cta-title">Start with a single pack</p>
+      <p>No subscription required.</p>
+    </div>
+    <a class={linkClass} href={withBase(href)} data-analytics-location={location} data-analytics-label={label}>{label} <span aria-hidden="true">→</span></a>
+  </div>
+) : (
+  <a class={linkClass} href={withBase(href)} data-analytics-location={location} data-analytics-label={label}>{label} <span aria-hidden="true">→</span></a>
+)}
+
+<style>
+  .article-cta-link {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    min-height: 44px;
+  }
+
+  .article-cta-close {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 1.5rem;
+    margin-top: clamp(1.75rem, 4vw, 3rem);
+    padding: clamp(1.15rem, 3vw, 1.75rem);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--cream);
+  }
+
+  .article-cta-close p { margin: 0; }
+  .article-cta-title {
+    color: var(--forest);
+    font-family: var(--font-display);
+    font-size: clamp(1.55rem, 3vw, 2.1rem);
+    line-height: 1.15;
+  }
+</style>

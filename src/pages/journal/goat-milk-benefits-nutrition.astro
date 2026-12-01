@@ -1,4 +1,5 @@
 ---
+import ArticleCta from "../../components/ArticleCta.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import Sources from "../../components/Sources.astro";
@@ -14,6 +15,8 @@ const sources = [
 ];
 ---
 <ArticleLayout article={article} h1="Goat milk benefits and nutrition: what is actually useful to know?">
+  <ArticleCta slot="hero-actions" placement="hero" label="See fresh goat milk" href="/fresh-goat-milk" />
+
   <p class="article-opening">Goat milk is a dairy food that provides protein, fat, carbohydrate, vitamins and minerals. Its composition differs from cow milk in some respects, but those differences should not be confused with claims that goat milk treats illness or suits every dietary condition.</p>
   <p>This guide separates practical food information from medical claims. It is not individual dietary advice, and it does not replace guidance from a doctor or qualified dietitian.</p>
 
@@ -32,6 +35,7 @@ const sources = [
     <p>The amount and character of fat can vary. Whether that is suitable for an individual depends on their overall diet and, where relevant, professional dietary advice.</p>
     <h3>It works in everyday cooking</h3>
     <p>Goat milk can be used as a drink or in tea, coffee, sauces, desserts and dairy preparations. It can also be made into products such as <a href={withBase("/goat-milk-paneer")}>goat milk paneer</a>.</p>
+    <ArticleCta placement="inline" label="Explore milk pack options" href="/fresh-goat-milk" />
   </section>
 
   <DirectAnswer question="Is goat milk easier to digest?">
@@ -65,9 +69,11 @@ const sources = [
   <section>
     <h2>Where can I buy fresh goat milk near Pune?</h2>
     <p>Hello Honey Bunny offers <a href={withBase("/fresh-goat-milk")}>fresh goat milk near Pune</a> in limited batches from Kunjirwadi. Current quantity, pricing and the available pickup or <a href={withBase("/delivery-areas")}>delivery arrangement</a> are confirmed before an order is accepted.</p>
-    <a class="button button-primary" href={withBase("/request-a-batch")} data-analytics-event="article_cta_click" data-analytics-label="Check the current goat milk batch" data-article-slug="goat-milk-benefits-nutrition">Check the current goat milk batch</a>
+    <a class="text-link" href={withBase("/request-a-batch")} data-analytics-event="article_cta_click" data-analytics-label="Check the current goat milk batch" data-article-slug="goat-milk-benefits-nutrition">Check the current goat milk batch</a>
   </section>
 
   <aside class="medical-note"><strong>A note on health questions</strong><p>This page provides general food information. It cannot assess symptoms, diagnose an intolerance or allergy, or recommend a food during illness.</p></aside>
   <Sources items={sources} />
+
+  <ArticleCta placement="end" label="Buy Now" />
 </ArticleLayout>
