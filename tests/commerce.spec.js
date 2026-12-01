@@ -319,6 +319,9 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     if (url === "https://api.razorpay.com/v1/payments/pay_abc") {
       return Response.json({ id: "pay_abc", order_id: "order_abc", amount: 26500, currency: "INR", status: "captured", captured: true, created_at: now });
     }
+    if (url === "https://api.razorpay.com/v1/orders/order_abc/payments") {
+      return Response.json({ items: [{ id: "pay_failed", order_id: "order_abc", amount: 26500, currency: "INR", status: "failed", captured: false, created_at: now }] });
+    }
     throw new Error("Unexpected network request");
   };
   const send = (path, access, payload) => onRequest({
@@ -356,6 +359,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect((await (await create()).json()).providerOrderId).toBe(order.providerOrderId);
     expect(providerCalls).toHaveLength(1);
     expect(providerCalls[0]).toMatchObject({ amount: 26500, notes: { fulfilment: "pickup" } });
+    expect(await (await send("checkout/guest-status", guest, { refreshPayment: true })).json()).toMatchObject({ paymentStatus: "FAILED" });
     const signature = createHmac("sha256", env.RAZORPAY_TEST_KEY_SECRET).update("order_abc|pay_abc").digest("hex");
     const verification = { orderId: order.orderId, razorpay_order_id: "order_abc", razorpay_payment_id: "pay_abc", razorpay_signature: signature };
     expect((await send("checkout/verify", guest, { ...verification, razorpay_order_id: "order_wrong" })).status).toBe(400);

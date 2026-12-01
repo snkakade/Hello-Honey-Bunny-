@@ -254,6 +254,19 @@ async function handle(request: Request, env: Env) {
   }
   if (post && route === "checkout/guest-status") {
     if (!guest) return unauthorized();
+    const { body: { refreshPayment } } = await getBody(request);
+    if (refreshPayment === true && guest.quote_id) {
+      const order = await statement(db, "SELECT * FROM orders WHERE quote_id=?", guest.quote_id).first<Order>();
+      if (order?.provider_order_id && !["CAPTURED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(order.payment_status)) {
+        const config = razorpayConfig(env);
+        const payments = await razorpay<{ items: ProviderPayment[] }>(config, `orders/${order.provider_order_id}/payments`);
+        const matches = payments.items.filter(payment => payment.order_id === order.provider_order_id &&
+          payment.currency === "INR" && payment.amount === order.total_paise && /^pay_[A-Za-z0-9]+$/.test(payment.id));
+        if (matches.length && matches.every(payment => payment.status === "failed")) {
+          await reconcileOrder(db, order, matches[0]);
+        }
+      }
+    }
     return json({ ...await guestStatus(db, guest), mode: env.RAZORPAY_MODE ?? "test" });
   }
   const customer = guest

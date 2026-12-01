@@ -88,7 +88,7 @@ if (panel && orderForm && form && phone && address && addressField && breakdown 
     checking = true;
     refresh.disabled = true;
     try {
-      const next = await post<Quote>("guest-status", {});
+      const next = await post<Quote>("guest-status", { refreshPayment: !silent });
       renderQuote(next);
     } catch (error) {
       if (!silent) status.textContent = error instanceof Error ? error.message : "Could not check the order. Please try again.";
@@ -120,6 +120,7 @@ if (panel && orderForm && form && phone && address && addressField && breakdown 
     } else if (next.state === "approved") {
       const label = next.method === "delivery" ? "Delivery booked for" : "Collection booked for";
       status.textContent = pendingPayment ? "Payment is awaiting verification." + reference
+        : next.paymentStatus === "FAILED" ? "Payment failed. You can try again with Razorpay."
         : `${label} ${when}. Pay with Razorpay to complete your order.`;
     } else if (next.state === "recorded") {
       const handover = next.method === "delivery" ? "Delivery" : "Collection";
@@ -238,7 +239,12 @@ if (panel && orderForm && form && phone && address && addressField && breakdown 
           }
         }
       });
-      checkout.on("payment.failed", () => { status.textContent = "Payment failed. You can try another method in Razorpay."; });
+      checkout.on("payment.failed", () => {
+        status.textContent = "Payment failed. You can try another method in Razorpay.";
+        void post<Quote>("guest-status", { refreshPayment: true }, credential).then(next => {
+          if (quote?.state !== "recorded") renderQuote(next);
+        }).catch(() => { refresh.hidden = false; });
+      });
       checkout.open();
     } catch {
       release();
