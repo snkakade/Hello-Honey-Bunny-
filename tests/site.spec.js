@@ -231,36 +231,37 @@ test("the four-hour cutoff follows IST and confirmed stock expires", async ({ pa
   await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
 });
 
-test("subscription choices show a four-week comparison and hand off for a quote", async ({ page }) => {
+test("subscription choices show a four-week total and bottle-return credit and hand off for a quote", async ({ page }) => {
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp handoff" }));
   await page.goto("/try-fresh-goat-milk-in-pune");
   const size = page.getByLabel("Size per delivery");
   const frequency = page.getByLabel("Frequency", { exact: true });
   const subtotal = page.locator("#trial-pack-price");
-  const comparison = page.locator("#trial-plan-comparison");
+  const summary = page.locator("#trial-plan-summary");
   await expect(size).toBeHidden();
   await page.getByRole("radio", { name: "Subscription" }).check();
   await expect(size).toBeVisible();
 
-  for (const [pack, cadence, count, baseline, total] of [
-    ["500", "daily", 28, "₹7,420", "₹6,860"],
-    ["500", "alternate_days", 14, "₹3,710", "₹3,430"],
-    ["1000", "daily", 28, "₹10,220", "₹9,380"],
-    ["1000", "alternate_days", 14, "₹5,110", "₹4,690"]
+  for (const [pack, cadence, count, total] of [
+    ["500", "daily", 28, "₹6,860"],
+    ["500", "alternate_days", 14, "₹3,430"],
+    ["1000", "daily", 28, "₹9,380"],
+    ["1000", "alternate_days", 14, "₹4,690"]
   ]) {
     await size.selectOption(pack);
     await frequency.selectOption(cadence);
     await expect(subtotal).toHaveText(total);
-    await expect(comparison).toContainText(`${count} planned deliveries`);
-    await expect(comparison).toContainText(baseline);
+    await expect(summary.locator("p").first()).toHaveText(`${count} deliveries · ₹15 per delivery, included`);
   }
+  await expect(summary).toContainText("Return your glass bottles to receive a credit note for the delivery fee.");
 
   await page.getByLabel("Delivery PIN code").fill("411008");
   await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
   await page.getByRole("radio", { name: "500 ml", exact: true }).check();
   await expect(page.locator("#trial-delivery-estimate")).toBeVisible();
   await expect(size).toBeHidden();
+  await expect(summary).toBeHidden();
   await expect(subtotal).toHaveText("₹265");
   await page.getByRole("radio", { name: "Subscription" }).check();
   await expect(size).toHaveValue("1000");

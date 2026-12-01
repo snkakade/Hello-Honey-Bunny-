@@ -1,7 +1,8 @@
 ---
 import { getProduct } from "../data/products";
 import { whatsappUrl, withBase } from "../config/site";
-import { subscriptionFrequencies, subscriptionSizes, trialOrderMessage, trialPacks } from "../data/trial";
+import { subscriptionDeliveryPaise } from "../data/deliveryPricing";
+import { formatTrialPrice, subscriptionFrequencies, subscriptionSizes, trialOrderMessage, trialPacks } from "../data/trial";
 
 const milk = getProduct("fresh-goat-milk");
 const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`).join(" or ");
@@ -47,7 +48,10 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     <p class="trial-delivery-timing" id="trial-delivery-estimate" hidden><strong id="trial-timing-title"></strong><span id="trial-timing-detail"></span></p>
     <p id="trial-delivery-fee" class="plan-comparison" role="status" hidden></p>
     <p class="pack-total" id="trial-pack-total"><span id="trial-pack-total-label">Pack subtotal</span><output id="trial-pack-price" aria-live="polite" aria-labelledby="trial-pack-total-label">₹{trialPacks[0].price}</output></p>
-    <p id="trial-plan-comparison" class="plan-comparison" aria-live="polite" hidden></p>
+    <div id="trial-plan-summary" class="subscription-summary" hidden>
+      <p aria-live="polite" aria-atomic="true"><strong id="trial-plan-deliveries"></strong> · {formatTrialPrice(subscriptionDeliveryPaise)} per delivery, included</p>
+      <p class="bottle-return-credit">Return your glass bottles to receive a credit note for the delivery fee.</p>
+    </div>
     <button class="button button-accent" type="submit" data-analytics-location="trial_order" data-analytics-label="Check delivery PIN code">Check delivery PIN code</button>
   </form>
   <div id="trial-order-fallback">
@@ -63,7 +67,6 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
 <script>
   import { whatsappUrl } from "../config/site";
   import { bindDeliveryEstimate } from "../scripts/delivery-estimate";
-  import { subscriptionDeliveryPaise } from "../data/deliveryPricing";
   import { possibleDeliveryCorridors } from "../data/deliveryPins";
   import {
     formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialDeliveryWindow, trialPacks,
@@ -77,7 +80,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const deliveryFee = document.querySelector<HTMLElement>("#trial-delivery-fee");
   const packTotal = document.querySelector<HTMLElement>("#trial-pack-total");
   const priceLabel = document.querySelector<HTMLElement>("#trial-pack-total-label");
-  const planComparison = document.querySelector<HTMLElement>("#trial-plan-comparison");
+  const planSummary = document.querySelector<HTMLElement>("#trial-plan-summary");
+  const planDeliveries = document.querySelector<HTMLElement>("#trial-plan-deliveries");
   const subscription = document.querySelector<HTMLFieldSetElement>("#trial-subscription-options");
   const sizeSelect = document.querySelector<HTMLSelectElement>("#trial-subscription-size");
   const frequencySelect = document.querySelector<HTMLSelectElement>("#trial-subscription-frequency");
@@ -88,7 +92,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const result = document.querySelector<HTMLElement>("#trial-pin-result");
   const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 
-  if (form && pinInput && fallback && price && deliveryFee && packTotal && priceLabel && planComparison && subscription && sizeSelect && frequencySelect && timing && timingTitle && timingDetail && stock && result && button) {
+  if (form && pinInput && fallback && price && deliveryFee && packTotal && priceLabel && planSummary && planDeliveries && subscription && sizeSelect && frequencySelect && timing && timingTitle && timingDetail && stock && result && button) {
     const pinPattern = /^[1-9][0-9]{5}$/;
     let checkedPin = "";
     const track = (name: string, data: Record<string, string | undefined>) => Reflect.get(window, "hhbTrack")?.(name, { placement: "trial_order", ...data });
@@ -180,24 +184,20 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       const isPlan = order.kind === "subscription";
       subscription.hidden = !isPlan;
       subscription.disabled = !isPlan;
-      planComparison.hidden = !isPlan;
       void updateDeliveryFee();
       updateDeliveryTiming();
-      priceLabel.textContent = isPlan ? "Four-week plan" : "Pack subtotal";
+      priceLabel.textContent = isPlan ? "Four-week total" : "Pack subtotal";
       if (order.kind === "one_off") {
         packTotal.hidden = false;
-        planComparison.textContent = "";
+        planSummary.hidden = true;
         return;
       }
 
       const quote = subscriptionQuote(order.sizeMl, order.frequency);
       packTotal.hidden = quote.totalPaise === null;
       price.value = quote.totalPaise === null ? "" : formatTrialPrice(quote.totalPaise);
-      const comparison = quote.comparisonPaise === null
-        ? "Ask about one-off pack pricing on WhatsApp."
-        : `Same number of one-off packs: ${formatTrialPrice(quote.comparisonPaise)} before delivery.`;
-      const savings = quote.savingsPaise === null ? "" : ` Save ${formatTrialPrice(quote.savingsPaise)} on milk.`;
-      planComparison.textContent = `${quote.deliveries} planned deliveries. Includes ${formatTrialPrice(quote.deliveryPaise)} delivery (${formatTrialPrice(subscriptionDeliveryPaise)} per drop). ${comparison}${savings}`;
+      planSummary.hidden = false;
+      planDeliveries.textContent = `${quote.deliveries} deliveries`;
     };
     form.addEventListener("change", event => {
       if (event.target === pinInput) return;
@@ -351,6 +351,9 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .subscription-options select { padding-inline: .4rem; font-size: .89rem; line-height: 1.3; }
   .trial-order:has(#trial-subscription:checked) .pack-total output { font-size: .95rem; line-height: 1.3; text-align: right; }
   .plan-comparison { margin: .65rem 0 0; font-size: .79rem; line-height: 1.4; }
+  .subscription-summary { margin: .55rem 0 0; font-size: .8rem; line-height: 1.45; }
+  .subscription-summary p { margin: 0; }
+  .subscription-summary .bottle-return-credit { margin-top: .45rem; padding-left: .55rem; border-left: 2px solid var(--honey); }
   .trial-delivery-timing { margin: .8rem 0; padding-block: .65rem; border-block: 1px solid rgba(255, 250, 240, .26); font-size: .86rem; line-height: 1.4; }
   .trial-delivery-timing span { display: block; }
   .trial-stock { width: fit-content; margin: .65rem 0; padding: .22rem .6rem; border: 1px solid var(--milk); border-radius: 999px; color: var(--forest-deep); background: var(--milk); font-size: .74rem; font-weight: 600; }
