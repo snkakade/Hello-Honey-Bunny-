@@ -2,12 +2,20 @@
 
 The implementation branch starts at `12da20d59fbeb7b89b90a813413f31d8d0150b5d`, the last successful Cloudflare Pages commit verified before this work. GitHub's default branch is `hhb-revamped-june2026`. The Cloudflare site changes under review are based on `codex/local-seo-marketing-rebuild`. Keep this branch in review. Do not promote the preview.
 
-The baseline build passed with 21 pages. Existing organic routes, canonical tags, robots directives, sitemap and structured data remain in place. The new checkout is noindex and absent from the sitemap. WhatsApp ordering remains available. The existing paid landing page stays noindex.
+The baseline build passed with 21 pages. Existing organic routes, canonical tags, robots directives, sitemap and structured data remain in place. The new checkout is noindex and absent from the sitemap. The paid buying page also hosts one-off Razorpay checkout in the same order card. WhatsApp ordering remains available. The existing paid landing page stays noindex.
+
+## Noindex buying page
+
+The order card continues to show the pack subtotal and adds the fee when Checkout Export returns an approved PIN rate. The optional Razorpay panel appears for a one-off pack only when the backend reports readiness and the selected PIN has a delivery quote.
+
+The customer enters their privately issued access code to request an authoritative pack, delivery and total breakdown. They share the quote reference on WhatsApp, then use Check confirmation. They can return later with the same pack, PIN, access code and reference while the quote is valid. After the staff approval reserves stock and a run, the Pay with Razorpay button opens hosted checkout for the approved total. The page verifies payment server-side before showing confirmation. WhatsApp remains available for unquoted PINs and subscription enquiries.
+
+The readiness check requires checkout to be enabled, the D1 and admin bindings to be present, matching Razorpay credentials and a webhook secret to be set, and an approved delivery-rate row to exist. It does not itself prove a real provider transaction or webhook has succeeded. Keep the flags off in Live until the isolated Test walkthrough and the launch checks below pass.
 
 ## Live data readback
 
 - The private pricing workbook returned ₹265 and ₹365 one-off pack prices. Four-week totals were ₹6,860, ₹3,430, ₹9,380 and ₹4,690.
-- Checkout Export returned its header and no approved rates. One-off payment stays unavailable without an approved fee even when an address is otherwise in scope.
+- Checkout Export returned 59 approved rates. All 118 PIN and pack combinations passed the server pricing calculation. For PIN 411008 the ₹48 fee gives totals of ₹313 for 500 ml and ₹413 for 1 litre. PINs without an approved fee stay on WhatsApp.
 - The operations workbook's six routes assign two delivery days per week. Daily and alternate-day eligibility require dedicated fulfilment approval. The four legacy SUB codes are drafts and are excluded from the backend plan allowlist.
 - The four Live Razorpay plan IDs previously created in the dashboard are listed in [checkout readiness](checkout-readiness.md). Do not create duplicates. Test IDs are separate.
 

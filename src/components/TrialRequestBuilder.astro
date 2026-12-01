@@ -1,4 +1,5 @@
 ---
+import TrialPayment from "./TrialPayment.astro";
 import { getProduct } from "../data/products";
 import { whatsappUrl, withBase } from "../config/site";
 import { subscriptionFrequencies, subscriptionSizes, trialOrderMessage, trialPacks } from "../data/trial";
@@ -57,7 +58,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     </a>
     <a class="trial-subscription-fallback" href={withBase("/goat-milk-subscription")}>Explore subscription options</a>
   </div>
-  <p class="trial-reassurance"><strong>No payment now.</strong> We confirm stock, the final total and timing on WhatsApp.</p>
+  <p class="trial-reassurance">We confirm stock, the final total and timing before you pay.</p>
+  <TrialPayment />
 </section>
 
 <script>
@@ -130,6 +132,9 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
     const estimateDelivery = bindDeliveryEstimate(deliveryFee, feePaise => {
       const pack = trialPacks.find(option => option.size === selectedPack()?.value);
+      document.dispatchEvent(new CustomEvent("hhb-trial-payment-selection", {
+        detail: pack && feePaise !== null ? { pinCode: pinInput.value.trim(), productId: pack.ml === 500 ? "MILK-500" : "MILK-1L" } : null
+      }));
       if (!pack) return;
       priceLabel.textContent = feePaise === null ? "Pack subtotal" : "Subtotal with delivery";
       price.value = formatTrialPrice(pack.price * 100 + (feePaise ?? 0));

@@ -23,6 +23,12 @@ const unauthorized = () => json({ error: "Authentication required." }, 401);
 const conflict = () => json({ error: "The request needs staff confirmation before it can continue." }, 409);
 const internalId = /^[a-zA-Z0-9_-]{1,80}$/;
 
+function paymentConfig(env: Env) {
+  const config = razorpayConfig(env);
+  if (!config.webhookSecret) throw new Error("Payment webhook unavailable");
+  return config;
+}
+
 class InvalidBody extends Error {}
 async function getBody(request: Request) {
   if (!request.headers.get("content-type")?.includes("application/json")) throw new InvalidBody();
@@ -107,6 +113,13 @@ async function handle(request: Request, env: Env) {
     }
   }
 
+  if (request.method === "GET" && route === "checkout/readiness") {
+    if (env.CHECKOUT_ENABLED !== "true" || !env.COMMERCE_DB || !env.COMMERCE_ADMIN_TOKEN_HASH) return json({ enabled: false });
+    paymentConfig(env);
+    const pricing = await readPricing(env, true);
+    return json({ enabled: pricing.fees.size > 0 });
+  }
+
   if (request.method === "GET" && route === "catalog") {
     const { products, plans } = await readPricing(env, true);
     return json({ products, plans, currency: "INR", checkoutEnabled: env.CHECKOUT_ENABLED === "true", subscriptionsRequireConfirmation: true });
@@ -184,8 +197,26 @@ async function handle(request: Request, env: Env) {
   }
   if (!post) return json({ error: "Not found." }, 404);
 
-  if (route === "checkout/quote") {
+  if (route === "checkout/quote-status") {
     if (env.CHECKOUT_ENABLED !== "true") return manual();
+    const { body } = await getBody(request);
+    if (typeof body.quoteId !== "string" || !internalId.test(body.quoteId)) return bad();
+    const quote = await statement(db, "SELECT * FROM quotes WHERE id=? AND customer_id=?", body.quoteId, customer.id).first<Quote>();
+    if (!quote) return json({ error: "Quote not found." }, 404);
+    const order = await statement(db, "SELECT * FROM orders WHERE quote_id=?", quote.id).first<Order>();
+    const paymentRecorded = ["CAPTURED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(order?.payment_status ?? "");
+    const expired = quote.expires_at <= nowSeconds();
+    return json({
+      quoteId: quote.id, pinCode: quote.pin, items: JSON.parse(quote.items),
+      subtotalPaise: quote.subtotal_paise, deliveryFeePaise: quote.delivery_paise, totalPaise: quote.total_paise,
+      state: paymentRecorded ? "recorded" : expired ? "expired" : quote.approved_at ? "approved" : "pending",
+      paymentStatus: order?.payment_status ?? "UNPAID"
+    });
+  }
+
+  if (route === "checkout/quote") {
+    if (env.CHECKOUT_ENABLED !== "true" || !env.COMMERCE_ADMIN_TOKEN_HASH) return manual();
+    paymentConfig(env);
     const { body } = await getBody(request);
     if (typeof body.pinCode !== "string" || !pinPattern.test(body.pinCode)) return bad();
     const pricing = await readPricing(env);
@@ -211,7 +242,7 @@ async function handle(request: Request, env: Env) {
     if (env.CHECKOUT_ENABLED !== "true") return manual();
     const { body } = await getBody(request);
     if (typeof body.quoteId !== "string") return bad();
-    const config = razorpayConfig(env);
+    const config = paymentConfig(env);
     const quote = await statement(db, "SELECT * FROM quotes WHERE id=? AND customer_id=?", body.quoteId, customer.id).first<Quote>();
     if (!quote?.approved_at || quote.expires_at <= nowSeconds()) return conflict();
     const items = JSON.parse(quote.items) as { productId: string; quantity: number; unitPricePaise: number }[];
@@ -220,6 +251,7 @@ async function handle(request: Request, env: Env) {
       return json({ error: "Pricing changed. Please request and approve a new quote." }, 409);
     }
     const order = await statement(db, "SELECT * FROM orders WHERE quote_id=?", quote.id).first<Order>();
+    if (["CAPTURED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(order?.payment_status ?? "")) return conflict();
     if (order?.provider_order_id) return json({ orderId: order.id, providerOrderId: order.provider_order_id, keyId: config.keyId, amount: order.total_paise, currency: "INR" });
     const orderId = crypto.randomUUID();
     try {

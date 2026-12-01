@@ -1,38 +1,10 @@
 import { formatTrialPrice } from "../data/trial";
+import { analyticsConsent, loadCheckout, track } from "./razorpay-checkout";
 
 type Quote = {
   quoteId: string; items: { productId: string; quantity: number; lineTotalPaise: number }[];
   deliveryFeePaise: number; totalPaise: number;
 };
-type PaymentReply = { razorpay_payment_id: string; razorpay_signature: string };
-type CheckoutProvider = new (options: {
-  key: string; order_id: string; amount: number; currency: string; name: string;
-  handler: (payment: PaymentReply) => Promise<void>; modal: { ondismiss: () => void };
-}) => { open(): void; on(event: string, handler: () => void): void };
-
-async function loadCheckout() {
-  const host = window as Window & { Razorpay?: CheckoutProvider };
-  if (!host.Razorpay) {
-    await new Promise<void>((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error("Payment unavailable"));
-      document.head.append(script);
-    });
-  }
-  if (!host.Razorpay) throw new Error("Payment unavailable");
-  return host.Razorpay;
-}
-
-function analyticsConsent() {
-  try { return JSON.parse(localStorage.getItem("hhb_consent_v2") ?? "null")?.analytics === true; }
-  catch { return false; }
-}
-const track = (event: string, data: object) => {
-  if (analyticsConsent()) Reflect.get(window, "hhbTrack")?.(event, data);
-};
-
 const form = document.querySelector<HTMLFormElement>("[data-commerce-form]");
 const code = document.querySelector<HTMLInputElement>("#checkout-code");
 const pin = document.querySelector<HTMLInputElement>("#checkout-pin");

@@ -1,0 +1,43 @@
+<details class="trial-payment" id="trial-online-payment" hidden>
+  <summary>Pay online with Razorpay</summary>
+  <form id="trial-payment-form">
+    <div class="trial-payment-fields">
+      <label for="trial-access-code">Access code from our team</label>
+      <input id="trial-access-code" type="password" autocomplete="off" minlength="32" maxlength="160" required />
+      <label for="trial-quote-reference">Quote reference <span>(if you already have one)</span></label>
+      <input id="trial-quote-reference" type="text" autocomplete="off" pattern="[A-Za-z0-9_-]+" maxlength="80" />
+    </div>
+    <button class="button button-light" type="submit">Review online order</button>
+  </form>
+  <div id="trial-payment-quote" hidden>
+    <dl class="trial-payment-breakdown">
+      <div><dt>Pack subtotal</dt><dd data-payment-subtotal></dd></div>
+      <div><dt>Delivery fee</dt><dd data-payment-delivery></dd></div>
+      <div><dt>Total</dt><dd data-payment-total></dd></div>
+    </dl>
+    <a class="trial-payment-contact" id="trial-payment-contact" target="_blank" rel="noopener" data-analytics-location="trial_razorpay_quote" data-analytics-label="Confirm quote on WhatsApp" hidden>Confirm quote on WhatsApp</a>
+    <button class="button button-light" id="trial-payment-refresh" type="button" hidden>Check confirmation</button>
+    <button class="button button-accent" id="trial-payment-pay" type="button" data-analytics-location="trial_razorpay_pay" hidden>Pay with Razorpay</button>
+  </div>
+  <p class="trial-payment-status" id="trial-payment-status" role="status"></p>
+</details>
+
+<script>import "../scripts/trial-payment";</script>
+
+<style>
+  .trial-payment { margin-top: .8rem; padding-top: .65rem; border-top: 1px solid rgba(255, 250, 240, .3); }
+  summary { display: list-item; min-height: 44px; padding-block: .6rem; color: var(--milk); font-weight: 650; cursor: pointer; }
+  .trial-payment-fields { display: grid; gap: .45rem; margin-bottom: .65rem; }
+  label { font-size: .83rem; font-weight: 650; }
+  label span { font-weight: 400; }
+  input { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; }
+  .button:not([hidden]) { width: 100%; min-height: 44px; margin-top: .5rem; }
+  .button[hidden] { display: none; }
+  .trial-payment-breakdown { display: grid; gap: .4rem; margin-block: .75rem .4rem; font-size: .9rem; }
+  .trial-payment-breakdown div { display: flex; justify-content: space-between; gap: .6rem; }
+  .trial-payment-breakdown div:last-child { padding-top: .45rem; border-top: 1px solid rgba(255, 250, 240, .3); font-weight: 700; }
+  .trial-payment-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .trial-payment-contact:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; color: var(--milk); text-decoration: underline; }
+  .trial-payment-status { margin: .6rem 0 0; font-size: .82rem; overflow-wrap: anywhere; }
+  .trial-payment-status:empty { margin: 0; }
+</style>
