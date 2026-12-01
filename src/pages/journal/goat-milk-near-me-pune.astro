@@ -1,6 +1,7 @@
 ---
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
+import { oneOffMilkPrices } from "../../data/trial";
 import { getArticle } from "../../data/articles";
 import { withBase } from "../../config/site";
 
@@ -9,7 +10,14 @@ const article = getArticle("/journal/goat-milk-near-me-pune");
 <ArticleLayout article={article} h1="How to plan goat milk pickup or delivery in Pune">
   <p class="article-opening">The closest dairy on a map may still be a difficult trip if you cannot collect the milk and get it into the fridge promptly. Start with where you will be on the day and when someone can receive the order.</p>
 
-  <p>Still looking for a batch? See <a href={withBase("/fresh-goat-milk")} data-analytics-location="journal_pickup_delivery_intro" data-analytics-label="Check fresh goat milk availability in Pune">fresh goat milk availability in Pune</a> for pack sizes and how to check the current price for your area.</p>
+  <section id="journal-buy-goat-milk" class="cta-band journal-buy" aria-labelledby="journal-buy-title">
+    <div>
+      <h2 id="journal-buy-title">Order fresh goat milk</h2>
+      <p class="journal-buy-prices">{oneOffMilkPrices}</p>
+      <p>Choose a pack and check your delivery PIN code. We confirm availability and timing on WhatsApp.</p>
+    </div>
+    <a class="button button-accent" href={withBase("/try-fresh-goat-milk-in-pune#trial-request")} data-analytics-location="journal_pickup_delivery_buy" data-analytics-label="Buy Now from the pickup and delivery guide">Buy Now</a>
+  </section>
 
   <section>
     <h2>When is delivery the practical option?</h2>
@@ -26,4 +34,24 @@ const article = getArticle("/journal/goat-milk-near-me-pune");
   <DirectAnswer question="What if the proposed time does not work?">
     <p>Tell us when someone can receive the milk or when you can collect it. We can check which options are practical for your quantity and area before you decide.</p>
   </DirectAnswer>
+
+  <p>For pack sizes and current ordering information, see our <a href={withBase("/fresh-goat-milk")} data-analytics-location="journal_pickup_delivery_related" data-analytics-label="View fresh goat milk availability">fresh goat milk page</a>.</p>
 </ArticleLayout>
+
+<style>
+  .journal-buy {
+    margin-top: 1.5rem;
+    gap: 1rem 1.5rem;
+    padding: clamp(1.2rem, 4vw, 2rem);
+    border-radius: var(--radius-md);
+  }
+
+  .journal-buy h2 {
+    font-size: clamp(1.65rem, 3.5vw, 2.3rem);
+    margin: 0;
+  }
+
+  .journal-buy p { margin: .5rem 0 0; }
+  .journal-buy-prices { color: var(--milk); font-weight: 700; }
+  .journal-buy .button { flex-shrink: 0; }
+</style>

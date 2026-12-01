@@ -352,7 +352,40 @@ test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed 
   expect(eventCommands).toEqual(expect.arrayContaining([
     expect.arrayContaining(["event", "whatsapp_click", expect.objectContaining({ destination_hostname: "wa.me", placement: "content" })])
   ]));
-  expect(eventCommands.some((entry) => entry[1] === "generate_lead")).toBeFalsy();
+  expect(eventCommands).toEqual(expect.arrayContaining([
+    expect.arrayContaining(["event", "contact_intent", expect.objectContaining({ contact_method: "whatsapp", content_group: "home" })])
+  ]));
+  expect(eventCommands.some((entry) => entry[1] === "generate_lead" || entry[1] === "order_enquiry_handoff")).toBeFalsy();
+});
+
+test("the pickup and delivery guide links directly to checkout and reports buying intent", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hhb_consent_v2", JSON.stringify({
+    analytics: true, advertising: false, personalization: false
+  })));
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  const guide = "/journal/goat-milk-near-me-pune";
+  for (const source of ["/fresh-goat-milk", "/delivery-areas", "/journal/how-to-buy-fresh-goat-milk-pune"]) {
+    await page.goto(source);
+    await expect(page.locator(`main a[href="${guide}"]`).first()).toBeVisible();
+  }
+
+  await page.goto(guide + "?utm_source=fixture&utm_medium=organic&private=discarded");
+  const buyNow = page.getByRole("link", { name: "Buy Now", exact: true });
+  await expect(buyNow).toHaveAttribute("href", "/try-fresh-goat-milk-in-pune#trial-request");
+  await buyNow.evaluate(el => el.addEventListener("click", event => event.preventDefault(), { once: true }));
+  await buyNow.click();
+  const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
+  for (const name of ["internal_link_click", "order_flow_enter"]) {
+    expect(events.find(entry => entry[1] === name)[2]).toMatchObject({
+      placement: "journal_pickup_delivery_buy", content_group: "journal",
+      destination_path: "/try-fresh-goat-milk-in-pune",
+      page_location: expect.stringContaining("utm_source=fixture&utm_medium=organic")
+    });
+  }
+  expect(JSON.stringify(events)).not.toContain("private=discarded");
+  await buyNow.click();
+  await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune#trial-request$/);
+  await expect(page.getByRole("heading", { name: "Order fresh goat milk" })).toBeAttached();
 });
 
 test("landing analytics reports funnel steps without leaking entered PINs or URL fields", async ({ page }) => {
@@ -413,6 +446,8 @@ test("subscription and business enquiries emit distinct key events without conta
   expect(await page.evaluate(() => window.dataLayer.find(entry => entry[1] === "subscription_enquiry_handoff")[2])).toMatchObject({
     pack_size: "500 ml", subscription_frequency: "daily", placement: "subscription_plan"
   });
+
+  expect(await page.evaluate(() => window.dataLayer.some(entry => entry[1] === "contact_intent"))).toBe(false);
 
   await page.goto("/for-chefs-and-retailers");
   await page.locator("#business-contact").fill("Private Customer");

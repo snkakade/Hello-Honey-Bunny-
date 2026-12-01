@@ -99,19 +99,38 @@ if (analytics) {
     if (target.matches(".button,[data-analytics-label]")) track("cta_click", { ...base, cta_name: base.link_text });
     if (!target.matches("a[href]")) return;
     const href = target.getAttribute("href") || "";
-    if (href.startsWith("mailto:")) track("email_click", base);
-    else if (href.startsWith("tel:")) track("phone_click", base);
-    else if (destination(href) === "wa.me") {
+    if (href.startsWith("mailto:") || href.startsWith("tel:")) {
+      const method = href.startsWith("mailto:") ? "email" : "phone";
+      track(`${method}_click`, base);
+      track("contact_intent", { ...base, contact_method: method });
+      return;
+    }
+    let link;
+    try { link = new URL(href, location.href); } catch { return; }
+    if (link.hostname === "wa.me") {
       track("whatsapp_click", { ...base, destination_hostname: "wa.me" });
       if (target.hasAttribute("data-subscription-plan")) {
         const plan = { placement, pack_size: target.dataset.packSize, subscription_frequency: target.dataset.subscriptionPlan };
         track("subscription_plan_selected", plan);
         track("subscription_enquiry_handoff", { ...plan, contact_method: "whatsapp" });
+      } else {
+        track("contact_intent", { ...base, contact_method: "whatsapp" });
       }
+      return;
     }
-    else if (/linkedin\.com|instagram\.com|facebook\.com|youtube\.com/i.test(href)) track("social_click", { ...base, destination_hostname: destination(href) });
-    else if (/\.(pdf|docx?|xlsx?|csv|zip)(?:$|[?#])/i.test(href)) track("file_download", { ...base, destination_path: destination(href) });
-    else if (/^https?:/i.test(href) && new URL(href).origin !== location.origin) track("outbound_click", { ...base, destination_hostname: destination(href) });
+    if (/\.(pdf|docx?|xlsx?|csv|zip)$/i.test(link.pathname)) {
+      track("file_download", { ...base, destination_path: destination(href) });
+    } else if (link.origin === location.origin && link.pathname !== location.pathname) {
+      const navigation = { ...base, destination_path: link.pathname.replace(/\/$/, "") || "/" };
+      track("internal_link_click", navigation);
+      if (/\/(request-a-batch|try-fresh-goat-milk-in-pune|goat-milk-subscription)$/.test(navigation.destination_path)) {
+        track("order_flow_enter", navigation);
+      }
+    } else if (/^(www\.)?(linkedin\.com|instagram\.com|facebook\.com|youtube\.com)$/i.test(link.hostname)) {
+      track("social_click", { ...base, destination_hostname: link.hostname });
+    } else if (/^https?:$/.test(link.protocol) && link.origin !== location.origin) {
+      track("outbound_click", { ...base, destination_hostname: link.hostname });
+    }
   });
   let scrollFrame;
   addEventListener("scroll", () => {
