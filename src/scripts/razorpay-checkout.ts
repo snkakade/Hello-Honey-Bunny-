@@ -1,0 +1,40 @@
+export type PaymentReply = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
+type CheckoutProvider = new (options: {
+  key: string; order_id: string; amount: number; currency: string; name: string;
+  handler: (payment: PaymentReply) => Promise<void>; modal: { ondismiss: () => void };
+}) => { open(): void; on(event: string, handler: () => void): void };
+
+let pendingLoad: Promise<void> | undefined;
+
+export async function loadCheckout() {
+  const host = window as Window & { Razorpay?: CheckoutProvider };
+  if (!host.Razorpay) {
+    pendingLoad ??= new Promise<void>((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      const timer = setTimeout(() => fail(), 10000);
+      const fail = () => {
+        clearTimeout(timer);
+        script.remove();
+        reject(new Error("Payment unavailable. Please try again or contact us on WhatsApp."));
+      };
+      script.onload = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      script.onerror = fail;
+      document.head.append(script);
+    }).finally(() => { pendingLoad = undefined; });
+    await pendingLoad;
+  }
+  if (!host.Razorpay) throw new Error("Payment unavailable");
+  return host.Razorpay;
+}
+
+export function analyticsConsent() {
+  try { return JSON.parse(localStorage.getItem("hhb_consent_v2") ?? "null")?.analytics === true; }
+  catch { return false; }
+}
+export const track = (event: string, data: object) => {
+  if (analyticsConsent()) Reflect.get(window, "hhbTrack")?.(event, data);
+};

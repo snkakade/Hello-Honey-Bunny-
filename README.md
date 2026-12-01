@@ -83,3 +83,7 @@ The generated editorial illustrations live in `src/assets/images/illustrated-lan
 `npm run test:e2e` checks canonical pages, metadata, internal links, sitemap, redirect configuration, schema parsing, request safeguards, mobile navigation, viewport overflow, images, JavaScript-free readability and axe accessibility results.
 
 Structured data can also be checked by parsing every `application/ld+json` block in `dist`, then using Google's Rich Results Test against a deployed preview. Follow `docs/deployment-checklist.md` for Cloudflare, Search Console and rollback steps.
+
+## Commerce review branch
+
+See [commerce integration review](docs/commerce-review.md) for Cloudflare D1, Google Sheets, Razorpay Test setup, fulfilment, verification and rollback. The current branch ships with payment and sync flags disabled by default.

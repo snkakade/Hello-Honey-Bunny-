@@ -183,6 +183,8 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
 
   await page.getByRole("radio", { name: "1 litre" }).check();
   await expect(page.locator("#trial-pack-price")).toHaveText("₹435.50");
+  await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
+  await pin.fill("411038");
   await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
   const message = new URL(page.url()).searchParams.get("text");
@@ -191,7 +193,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
     "",
     "Pack: 1 litre × 1",
     "Listed price: ₹365",
-    "Delivery PIN: 411008",
+    "Delivery PIN: 411038",
     "",
     "Please confirm availability, the final total, and delivery or pickup timing."
   ].join("\n"));
@@ -431,6 +433,7 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
     content_group: "buying_landing", page_location: expect.stringContaining("utm_source=example&utm_campaign=launch")
   });
   expect(JSON.stringify(events)).not.toMatch(/411008|hidden@example.com/);
+  await page.getByLabel("Delivery PIN code").fill("411038");
   await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
   await expect.poll(() => handoffs).toEqual([expect.objectContaining({
