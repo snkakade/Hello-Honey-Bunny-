@@ -1,7 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Breadcrumbs from "../components/Breadcrumbs.astro";
-import { oneOffDeliveryRule } from "../data/deliveryPricing";
 import { trialPacks } from "../data/trial";
 import { requestableProducts, statusLabels } from "../data/products";
 import { site, withBase } from "../config/site";
@@ -57,7 +56,6 @@ import { breadcrumbSchema } from "../utils/schema";
               <div class="field trial-field-full"><label for="request-notes">Anything we should know?</label><textarea id="request-notes" name="notes" placeholder="Timing or practical details"></textarea></div>
             </div>
             <p id="request-milk-subtotal" class="field-help" role="status" hidden></p>
-            <p class="field-help">{oneOffDeliveryRule}</p>
             <p id="request-delivery-fee" class="field-help" role="status" hidden></p>
             <button class="button button-accent trial-submit" type="submit"><span class="trial-submit-full">Check price &amp; availability on WhatsApp</span><span class="trial-submit-short">Check on WhatsApp</span> <span aria-hidden="true">↗</span></button>
             <p class="submit-reassurance">No payment on this page. Review the prepared message before sending.</p>

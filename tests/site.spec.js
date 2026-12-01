@@ -182,7 +182,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   });
 
   await page.getByRole("radio", { name: "1 litre" }).check();
-  await expect(page.locator("#trial-pack-price")).toHaveText("₹365");
+  await expect(page.locator("#trial-pack-price")).toHaveText("₹435.50");
   await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
   const message = new URL(page.url()).searchParams.get("text");
@@ -323,10 +323,11 @@ test("batch request validates fields and creates the approved WhatsApp message w
   await page.goto("/request-a-batch"); await page.locator("#batch-form button[type='submit']").click(); await expect(page.locator("#request-status")).toContainText("Choose at least one");
   await page.locator("[data-action='increase']").first().click(); await page.locator("#batch-form button[type='submit']").click(); await expect(page.locator("#request-name")).toHaveAttribute("aria-invalid", "true");
   await page.locator("#request-name").fill("Test Customer"); await page.locator("#request-area").fill("412201"); await page.locator("#request-arrangement").selectOption({ label: "Either option" });
-  await expect(page.locator("#request-milk-subtotal")).toHaveText("Milk subtotal: ₹265 before delivery");
   await expect(page.locator("#request-delivery-fee")).toContainText("Estimated delivery to 412201: ₹70.50");
+  await expect(page.locator("#request-milk-subtotal")).toHaveText("Subtotal with delivery: ₹335.50");
   await page.locator("#request-arrangement").selectOption({ label: "Pickup, if available" });
   await expect(page.locator("#request-delivery-fee")).toBeHidden();
+  await expect(page.locator("#request-milk-subtotal")).toHaveText("Milk subtotal: ₹265 before delivery");
   await page.locator("#request-arrangement").selectOption({ label: "Either option" });
   await page.locator("#request-date").evaluate((input) => { input.removeAttribute("min"); input.value = "2000-01-01"; }); await page.locator("#batch-form button[type='submit']").click(); await expect(page.locator("#request-date-error")).toContainText("today or a future date");
   await page.locator("#request-date").fill(""); await page.locator("#batch-form button[type='submit']").click(); await expect(page.locator("[data-fallback]")).toBeVisible(); const message = await page.locator("[data-request-text]").innerText(); expect(message).toContain("Fresh Goat Milk (500 ml) x 1"); expect(message).toContain("Please confirm current batch availability, final pricing"); expect(message).not.toContain("Hello Hello Honey Bunny"); await page.locator("[data-copy-request]").click(); expect(await page.evaluate(() => window.__copied)).toContain("Fresh Goat Milk (500 ml) x 1");

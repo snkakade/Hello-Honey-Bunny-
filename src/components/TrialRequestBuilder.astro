@@ -1,5 +1,4 @@
 ---
-import { oneOffDeliveryRule } from "../data/deliveryPricing";
 import { getProduct } from "../data/products";
 import { whatsappUrl, withBase } from "../config/site";
 import { subscriptionFrequencies, subscriptionSizes, trialOrderMessage, trialPacks } from "../data/trial";
@@ -49,7 +48,6 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     <p id="trial-delivery-fee" class="plan-comparison" role="status" hidden></p>
     <p class="pack-total" id="trial-pack-total"><span id="trial-pack-total-label">Pack subtotal</span><output id="trial-pack-price" aria-live="polite" aria-labelledby="trial-pack-total-label">₹{trialPacks[0].price}</output></p>
     <p id="trial-plan-comparison" class="plan-comparison" aria-live="polite" hidden></p>
-    <p id="trial-delivery-rule" class="plan-comparison">{oneOffDeliveryRule}</p>
     <button class="button button-accent" type="submit" data-analytics-location="trial_order" data-analytics-label="Check delivery PIN code">Check delivery PIN code</button>
   </form>
   <div id="trial-order-fallback">
@@ -76,7 +74,6 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const pinInput = document.querySelector<HTMLInputElement>("#trial-pin");
   const fallback = document.querySelector<HTMLElement>("#trial-order-fallback");
   const price = document.querySelector<HTMLOutputElement>("#trial-pack-price");
-  const deliveryRule = document.querySelector<HTMLElement>("#trial-delivery-rule");
   const deliveryFee = document.querySelector<HTMLElement>("#trial-delivery-fee");
   const packTotal = document.querySelector<HTMLElement>("#trial-pack-total");
   const priceLabel = document.querySelector<HTMLElement>("#trial-pack-total-label");
@@ -91,7 +88,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const result = document.querySelector<HTMLElement>("#trial-pin-result");
   const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 
-  if (form && pinInput && fallback && price && deliveryRule && deliveryFee && packTotal && priceLabel && planComparison && subscription && sizeSelect && frequencySelect && timing && timingTitle && timingDetail && stock && result && button) {
+  if (form && pinInput && fallback && price && deliveryFee && packTotal && priceLabel && planComparison && subscription && sizeSelect && frequencySelect && timing && timingTitle && timingDetail && stock && result && button) {
     const pinPattern = /^[1-9][0-9]{5}$/;
     let checkedPin = "";
     let coverage: "possible_route" | "manual_check" = "manual_check";
@@ -129,7 +126,12 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     };
 
     const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
-    const estimateDelivery = bindDeliveryEstimate(deliveryFee);
+    const estimateDelivery = bindDeliveryEstimate(deliveryFee, feePaise => {
+      const pack = trialPacks.find(option => option.size === selectedPack()?.value);
+      if (!pack) return;
+      priceLabel.textContent = feePaise === null ? "Pack subtotal" : "Subtotal with delivery";
+      price.value = formatTrialPrice(pack.price * 100 + (feePaise ?? 0));
+    });
     const updateDeliveryFee = () => estimateDelivery(selectedPack()?.value === "subscription" ? "" : pinInput.value.trim());
     const updateDeliveryTiming = () => {
       const now = new Date();
@@ -170,13 +172,11 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       subscription.hidden = !isPlan;
       subscription.disabled = !isPlan;
       planComparison.hidden = !isPlan;
-      deliveryRule.hidden = isPlan;
       void updateDeliveryFee();
       updateDeliveryTiming();
       priceLabel.textContent = isPlan ? "Four-week plan" : "Pack subtotal";
       if (order.kind === "one_off") {
         packTotal.hidden = false;
-        price.value = formatTrialPrice(trialPacks.find(pack => pack.size === order.size)!.price * 100);
         planComparison.textContent = "";
         return;
       }

@@ -8,7 +8,11 @@ if (root) {
   const areaInput = root.querySelector("#request-area");
   const arrangement = root.querySelector("#request-arrangement");
   const milkSubtotal = root.querySelector("#request-milk-subtotal");
-  const estimateDelivery = bindDeliveryEstimate(root.querySelector("#request-delivery-fee"));
+  let deliveryPaise = null;
+  const estimateDelivery = bindDeliveryEstimate(root.querySelector("#request-delivery-fee"), fee => {
+    deliveryPaise = fee;
+    syncSubtotal();
+  });
   const updateFee = () => estimateDelivery(arrangement.value && arrangement.selectedIndex !== 1 ? areaInput.value.trim() : "");
   areaInput.addEventListener("input", updateFee);
   arrangement.addEventListener("change", updateFee);
@@ -35,6 +39,18 @@ if (root) {
     return { name: product.dataset.productName, size: control.dataset.size, price: Number(control.dataset.price) || 0, quantity: quantities.get(keyFor(control)) || 0 };
   }).filter((item) => item.quantity > 0);
 
+  function syncSubtotal() {
+    const items = chosen();
+    const milkPaise = items.reduce((sum, item) => sum + item.quantity * item.price * 100, 0);
+    milkSubtotal.hidden = milkPaise === 0;
+    if (deliveryPaise === null) {
+      milkSubtotal.textContent = `Milk subtotal: ${formatTrialPrice(milkPaise)} before delivery`;
+      return;
+    }
+    const label = items.some(item => item.price === 0) ? "Milk and delivery subtotal" : "Subtotal with delivery";
+    milkSubtotal.textContent = `${label}: ${formatTrialPrice(milkPaise + deliveryPaise)}`;
+  }
+
   root.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", () => {
     const control = button.closest("[data-size]");
     const product = control.closest("[data-product-id]");
@@ -43,9 +59,7 @@ if (root) {
     const value = Math.max(0, Math.min(maxQuantity, (quantities.get(key) || 0) + change));
     quantities.set(key, value);
     control.querySelector("output").textContent = String(value);
-    const subtotal = chosen().reduce((sum, item) => sum + item.quantity * item.price * 100, 0);
-    milkSubtotal.hidden = subtotal === 0;
-    milkSubtotal.textContent = subtotal > 0 ? `Milk subtotal: ${formatTrialPrice(subtotal)} before delivery` : "";
+    syncSubtotal();
     window.hhbTrack?.("request_item_change", { form_name: "batch_request", product_id: product.dataset.productId, pack_size: control.dataset.size, change_type: button.dataset.action, quantity: value });
   }));
 

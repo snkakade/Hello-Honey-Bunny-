@@ -6,10 +6,11 @@ export function canEstimateDelivery(pin: string) {
   return /^[1-9][0-9]{5}$/.test(pin) && (pin.startsWith("411") || possibleDeliveryCorridors(pin).length > 0);
 }
 
-export function bindDeliveryEstimate(output: HTMLElement) {
+export function bindDeliveryEstimate(output: HTMLElement, onFee: (feePaise: number | null) => void) {
   let request: AbortController | undefined;
   return async (pin: string) => {
     request?.abort();
+    onFee(null);
     output.hidden = !canEstimateDelivery(pin);
     output.textContent = "";
     if (output.hidden) return;
@@ -24,6 +25,7 @@ export function bindDeliveryEstimate(output: HTMLElement) {
         if (controller.signal.aborted) return;
         if (Number.isSafeInteger(feePaise) && feePaise >= oneOffBasePaise) {
           output.textContent = `Estimated delivery to ${pin}: ${formatTrialPrice(feePaise)}. Final fee confirmed on WhatsApp.`;
+          onFee(feePaise);
           return;
         }
       }
