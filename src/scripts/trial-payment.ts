@@ -9,12 +9,13 @@ type Quote = {
   deliveryFeePaise: number;
   subtotalPaise: number;
   method: FulfilmentMethod;
-  state: "pending" | "approved" | "expired" | "declined" | "recorded";
+  state: "pending" | "approved" | "expired" | "declined" | "recorded" | "sold_out";
   paymentStatus: string;
   handoverAt: number | null;
   mode?: "test" | "live";
+  instant?: boolean;
 };
-type Options = { enabled: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live" };
+type Options = { enabled: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean };
 
 const panel = document.querySelector<HTMLElement>("#trial-online-payment");
 const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
@@ -122,14 +123,18 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
       const label = next.method === "delivery" ? "Delivery booked for" : "Collection booked for";
       status.textContent = pendingPayment ? "Payment is awaiting verification." + reference
         : next.paymentStatus === "FAILED" ? "Payment failed. You can try again with Razorpay."
+        : next.instant ? "Pay securely with Razorpay to place your order."
         : `${label} ${when}. Pay with Razorpay to complete your order.`;
     } else if (next.state === "recorded") {
       const handover = next.method === "delivery" ? "Delivery" : "Collection";
       status.textContent = next.paymentStatus === "CAPTURED"
-        ? `Payment verified. ${handover} confirmed for ${when}.` + reference
+        ? (next.instant
+          ? next.method === "delivery" ? "Payment verified. Your delivery order is confirmed." : "Payment verified. Your order is confirmed. We’ll share pickup details."
+          : `Payment verified. ${handover} confirmed for ${when}.`) + reference
         : "A payment or refund is already recorded for this order." + reference;
     } else {
-      status.textContent = next.state === "expired" ? "This checkout expired. Go back to start a new request." : "We couldn’t confirm that arrangement. Go back to choose another option.";
+      status.textContent = next.state === "sold_out" ? "This pack is sold out. Go back to choose another pack."
+        : next.state === "expired" ? "This checkout expired. Go back to start a new order." : "We couldn’t confirm that arrangement. Go back to choose another option.";
     }
   };
 
@@ -150,12 +155,14 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
       if (testMode) testMode.hidden = options.mode !== "test";
       panel.querySelector("[data-option-delivery-fee]")!.textContent = formatTrialPrice(options.deliveryFeePaise);
       panel.querySelector("#trial-checkout-delivery-date")!.textContent =
-        `Estimated tomorrow, ${trialDeliveryWindow(new Date()).date}. We’ll confirm your slot before payment.`;
+        `Estimated tomorrow, ${trialDeliveryWindow(new Date()).date}.`;
       form.hidden = false;
       contactFields.hidden = !options.enabled;
       submit.hidden = !options.enabled;
+      submit.textContent = options.instant ? "Pay with Razorpay" : "Check availability";
+      submit.dataset.analyticsLabel = submit.textContent;
       updateOptions();
-      status.textContent = options.enabled ? "We’ll confirm availability and timing before you pay." :
+      status.textContent = options.enabled ? (options.instant ? "Safe payment through Razorpay." : "We’ll confirm availability and timing before you pay.") :
         "Online payment is temporarily unavailable. Please check back to place your order.";
       track("begin_checkout", { currency: "INR", value: options.subtotalPaise / 100, items: [{ item_id: selection.productId, quantity: 1 }] });
     } catch {
@@ -189,7 +196,7 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     saveAccess(access);
     submit.disabled = true;
     back.disabled = true;
-    status.textContent = "Sending your request…";
+    status.textContent = options.instant ? "Preparing your payment…" : "Sending your request…";
     try {
       const next = await post<Quote>("guest-request", {
         ...selection, phone: phone.value, address: choice === "delivery" ? address.value : undefined, method: choice,
@@ -197,6 +204,7 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
       });
       form.reset();
       renderQuote(next);
+      if (options.instant && next.state === "approved" && next.paymentStatus !== "AUTHORIZED") await openPayment();
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : "Your request could not be sent. Try again.";
     } finally {
@@ -205,7 +213,7 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     }
   });
 
-  pay.addEventListener("click", async () => {
+  const openPayment = async () => {
     if (quote?.state !== "approved" || paymentInProgress) return;
     const approved = quote;
     const credential = access;
@@ -254,7 +262,8 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
       status.textContent = "Razorpay could not open. Check the status before trying again.";
       refresh.hidden = false;
     }
-  });
+  };
+  pay.addEventListener("click", openPayment);
 
   try { access = sessionStorage.getItem(storageKey) ?? ""; } catch {}
   if (access) {

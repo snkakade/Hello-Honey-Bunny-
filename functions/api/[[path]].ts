@@ -1,6 +1,7 @@
 import { deliveryRoutes } from "../../src/data/deliveryRoutes";
 import { calculateQuote, pinPattern, productIds } from "../../src/server/commerce/pricing";
 import { guestByHash, guestById, guestPrice, guestStatus, guestTotals, submitGuest } from "../../src/server/commerce/guest-checkout";
+import { releaseUnusedCheckoutStock, reserveGuestCheckout } from "../../src/server/commerce/instant-checkout";
 import { readPricing, type PricingEnv } from "../../src/server/commerce/sheets";
 import { accessHash, razorpay, razorpayConfig, RazorpayApiError, verifySignature, type ProviderPayment } from "../../src/server/commerce/razorpay";
 import { reconcileEvent, reconcileOrder, subscriptionBy, verifySubscriptionProvider } from "../../src/server/commerce/reconcile";
@@ -11,6 +12,7 @@ type Env = OperationsEnv & PricingEnv & Parameters<typeof razorpayConfig>[0] & {
   COMMERCE_DB?: CommerceDb;
   COMMERCE_LIMITER?: { limit(input: { key: string }): Promise<{ success: boolean }> };
   CHECKOUT_ENABLED?: string;
+  INSTANT_CHECKOUT_ENABLED?: string;
   SUBSCRIPTIONS_ENABLED?: string;
   COMMERCE_ADMIN_TOKEN_HASH?: string;
   SUBSCRIPTION_TOTAL_COUNT?: string;
@@ -123,6 +125,7 @@ async function handle(request: Request, env: Env) {
   const route = pathname.replace(/^\/api\//, "");
   if (request.method === "GET" && route === "delivery/routes") return json({ routes: deliveryRoutes });
   const post = request.method === "POST";
+  const instant = env.INSTANT_CHECKOUT_ENABLED === "true";
   if (post && route !== "webhooks/razorpay" && request.headers.has("origin") &&
       request.headers.get("origin") !== new URL(request.url).origin) return unauthorized();
 
@@ -146,7 +149,7 @@ async function handle(request: Request, env: Env) {
     if (!quote) return json({ enabled: false });
     const pricing = { subtotalPaise: quote.subtotalPaise, deliveryFeePaise: quote.deliveryFeePaise };
     if (env.CHECKOUT_ENABLED === "true" && env.COMMERCE_DB && env.COMMERCE_ADMIN_TOKEN_HASH) {
-      try { return json({ enabled: true, mode: paymentConfig(env).mode, ...pricing }); }
+      try { return json({ enabled: true, mode: paymentConfig(env).mode, ...(instant ? { instant: true } : {}), ...pricing }); }
       catch { return json({ enabled: false, ...pricing }); }
     }
     return json({ enabled: false, ...pricing });
@@ -208,7 +211,8 @@ async function handle(request: Request, env: Env) {
       const { results } = await statement(db, `SELECT id,product_id,available,reserved,
         CASE WHEN usable_until>? THEN available-reserved ELSE 0 END AS sellable,usable_until
         FROM inventory_batches ORDER BY usable_until DESC LIMIT 100`, nowSeconds()).all();
-      return json({ batches: results });
+      const checkoutStock = instant ? (await statement(db, "SELECT product_id,available FROM checkout_stock ORDER BY product_id").all()).results : undefined;
+      return json({ batches: results, checkoutStock });
     }
     if (post && route === "admin/inventory") {
       const { body: { id, productId, available, usableUntil } } = await getBody(request);
@@ -229,6 +233,7 @@ async function handle(request: Request, env: Env) {
       await db.batch([
         statement(db, "DELETE FROM commerce_rate_limits WHERE minute<?", Math.floor(now / 60) - 10),
         statement(db, "DELETE FROM checkout_requests WHERE quote_id IS NULL AND expires_at<?", now - 86400),
+        ...(instant ? [releaseUnusedCheckoutStock(db, now)] : []),
         statement(db, `DELETE FROM reservations WHERE quote_id IN (SELECT id FROM quotes WHERE ${eligible})`, now),
         statement(db, `UPDATE quotes SET approved_at=NULL, run_id=NULL WHERE ${eligible}`, now),
         audit(db, "staff", "expired_quote_capacity_released", "quotes")
@@ -238,7 +243,7 @@ async function handle(request: Request, env: Env) {
     if (request.method === "GET" && route === "admin/reconciliation") {
       const [orders, subscriptions, jobs] = await Promise.all([
         db.prepare(`SELECT o.id,o.provider_order_id,o.total_paise,o.payment_status,o.fulfilment_status,
-          COALESCE(q.method,'delivery') AS fulfilment_method,q.service_date,q.handover_at FROM orders o
+          COALESCE(q.method,'delivery') AS fulfilment_method,q.service_date,q.handover_at,q.product_id,q.phone,q.address,q.pin FROM orders o
           LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id ORDER BY o.rowid DESC LIMIT 100`).all(),
         db.prepare("SELECT id,provider_subscription_id,agreed_paise,mandate_status FROM subscriptions ORDER BY rowid DESC LIMIT 100").all(),
         db.prepare("SELECT id,status,attempts FROM sync_jobs WHERE status!='COMPLETE' ORDER BY next_attempt_at LIMIT 100").all()
@@ -257,6 +262,13 @@ async function handle(request: Request, env: Env) {
     if (!hash) return unauthorized();
     paymentConfig(env);
     const submitted = await submitGuest(db, env, (await getBody(request)).body, hash);
+    if (instant && submitted.status === 201) {
+      const request = await guestByHash(db, hash);
+      if (!request) return conflict();
+      const reserved = await reserveGuestCheckout(db, request);
+      if (!reserved) return json({ error: "This pack is sold out. Choose another pack." }, 409);
+      return json({ ...await guestStatus(db, reserved), mode: env.RAZORPAY_MODE ?? "test", instant: true }, 201);
+    }
     return json({ ...submitted.data, mode: env.RAZORPAY_MODE ?? "test" }, submitted.status);
   }
   if (post && route === "checkout/guest-status") {
@@ -274,7 +286,13 @@ async function handle(request: Request, env: Env) {
         }
       }
     }
-    return json({ ...await guestStatus(db, guest), mode: env.RAZORPAY_MODE ?? "test" });
+    if (instant && env.CHECKOUT_ENABLED === "true" && !guest.quote_id) {
+      paymentConfig(env);
+      const reserved = await reserveGuestCheckout(db, guest);
+      if (!reserved) return json({ ...await guestStatus(db, guest), state: "sold_out", mode: env.RAZORPAY_MODE ?? "test", instant: true });
+      return json({ ...await guestStatus(db, reserved), mode: env.RAZORPAY_MODE ?? "test", instant: true });
+    }
+    return json({ ...await guestStatus(db, guest), mode: env.RAZORPAY_MODE ?? "test", ...(instant ? { instant: true } : {}) });
   }
   const customer = guest
     ? guest.quote_id && await statement(db, "SELECT id FROM customers WHERE id=(SELECT customer_id FROM quotes WHERE id=?)", guest.quote_id)
@@ -372,7 +390,7 @@ async function handle(request: Request, env: Env) {
           WHERE id=? AND customer_id=? AND expires_at>? AND approved_at IS NOT NULL`, orderId, amount, quote.id, customer.id, nowSeconds()),
         ...items.map(item => statement(db, "INSERT INTO order_items VALUES (?,?,?,?)", orderId, item.productId, item.quantity, item.unitPricePaise)),
         ...items.map(item => syncJob(db, "order_items", `${orderId}:${item.productId}`)),
-        syncJob(db, "customer", customer.id),
+        ...(customer.id.startsWith("guest-") ? [] : [syncJob(db, "customer", customer.id)]),
         audit(db, customer.id, "order_creation_started", orderId)
       ]);
     } catch {
@@ -380,7 +398,9 @@ async function handle(request: Request, env: Env) {
     }
     // A timeout leaves the local order for staff reconciliation. Repeating the POST cannot create a second provider order.
     const provider = await razorpay<{ id: string; amount: number; currency: string }>(config, "orders", {
-      amount, currency: "INR", receipt: orderId, notes: { hhb_order_id: orderId, fulfilment: method }
+      amount, currency: "INR", receipt: orderId, notes: {
+        hhb_order_id: orderId, fulfilment: method, ...(guest ? { sku: guest.product_id, quantity: "1" } : {})
+      }
     });
     if (!/^order_[A-Za-z0-9]+$/.test(provider.id) || provider.amount !== amount || provider.currency !== "INR") throw new Error("Provider order mismatch");
     await db.batch([

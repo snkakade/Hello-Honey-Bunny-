@@ -62,7 +62,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     </a>
     <a class="trial-subscription-fallback" href={withBase("/goat-milk-subscription")}>Explore subscription options</a>
   </div>
-  <p class="trial-reassurance">We confirm stock, the final total and timing before you pay.</p>
+  <p class="trial-reassurance">Choose delivery, pickup or your own Porter at checkout.</p>
   <TrialPayment />
 </section>
 
@@ -180,7 +180,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       const { date, countdown } = trialDeliveryWindow(now);
       timingTitle.textContent = `Tomorrow, ${date} · estimated delivery`;
       const cutoff = countdown ? `Order within ${countdown}. ` : "";
-      timingDetail.textContent = `${cutoff}For PIN code ${pin}, subject to stock and route confirmation.`;
+      timingDetail.textContent = `${cutoff}Estimated timing for PIN code ${pin}.`;
     };
     const selection = (): TrialSelection | null => {
       const selected = selectedPack()?.value;

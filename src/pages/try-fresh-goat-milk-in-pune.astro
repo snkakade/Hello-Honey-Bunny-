@@ -19,12 +19,12 @@ const faqs = [
   {
     category: "Ordering",
     question: "How do I order goat milk online?",
-    answer: "Choose 500 ml or 1 litre and enter your PIN. Eligible PIN codes can continue to checkout for delivery, pickup or their own courier. We confirm the batch and timing before you pay. For other PIN codes, ask on WhatsApp."
+    answer: "Choose 500 ml or 1 litre and enter your PIN. For eligible PIN codes, choose delivery, pickup or your own Porter and pay at checkout. For other PIN codes, ask on WhatsApp."
   },
   {
     category: "Ordering",
     question: "What is the price of goat milk in Pune?",
-    answer: `The listed pack prices are ${packPrices}. We confirm the final total and your pickup or delivery options before accepting your order.`
+    answer: `The listed pack prices are ${packPrices}. Checkout shows your total for the option you choose.`
   },
   {
     category: "Delivery",
@@ -158,7 +158,7 @@ const faqs = [
             </div>
           </details>
           <details class="trial-disclosure" name="trial-product-guide">
-            <summary><span><strong>What we confirm before you order</strong><small>Five checks covering your pack, price and handover</small></span></summary>
+            <summary><span><strong>What to review before paying</strong><small>Pack, price and handover details</small></span></summary>
             <div class="trial-disclosure-body">
               <ol class="trial-confirmations">
                 {trialConfirmations.map(({ title, detail }) => <li><strong>{title}</strong><span>{detail}</span></li>)}

@@ -164,7 +164,7 @@ test("inventory and expiry reservations are enforced transactionally", () => {
   db.close();
 });
 
-test("listed PIN goes to checkout, updates fulfilment totals and pays in Razorpay", async ({ page }) => {
+test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("hhb_consent_v2", '{"analytics":false,"advertising":false,"personalization":false}');
     window.Razorpay = class {
@@ -179,11 +179,11 @@ test("listed PIN goes to checkout, updates fulfilment totals and pays in Razorpa
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 4800 } }));
   await page.route("**/api/checkout/guest-options", route => route.fulfill({
-    json: { enabled: true, subtotalPaise: 26500, deliveryFeePaise: 4800 }
+    json: { enabled: true, instant: true, subtotalPaise: 26500, deliveryFeePaise: 4800 }
   }));
   const quote = {
     requestId: "preview_request", method: "courier", subtotalPaise: 26500, deliveryFeePaise: 0, totalPaise: 26500,
-    state: "pending", paymentStatus: "UNPAID", handoverAt: null
+    state: "approved", instant: true, paymentStatus: "UNPAID", handoverAt: null
   };
   let access;
   await page.route("**/api/checkout/guest-request", route => {
@@ -224,12 +224,10 @@ test("listed PIN goes to checkout, updates fulfilment totals and pays in Razorpa
   await expect(page.getByLabel("Delivery address")).toBeHidden();
   await expect(box).not.toContainText("WhatsApp");
   await page.getByLabel("Mobile number").fill("9990000000");
-  await box.getByRole("button", { name: "Check availability" }).click();
-  await expect(box).toContainText("We’re checking stock and timing");
-  await expect(box.getByRole("button", { name: "Pay with Razorpay" })).toBeHidden();
-  await box.getByRole("button", { name: "Check status" }).click();
+  await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
   await box.getByRole("button", { name: "Pay with Razorpay" }).click();
   await expect(box).toContainText("Payment verified.");
+  await expect(box.getByRole("button", { name: "Check status" })).toBeHidden();
   expect(await page.evaluate(() => window.__paymentOpened)).toEqual({ order: "order_fixture", amount: 26500 });
   await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune$/);
 });
@@ -287,7 +285,7 @@ test("quote status is restricted to its owner and reports expiry", async () => {
 test("guest checkout reserves inventory and sends only the server-approved amount to Razorpay", async () => {
   const { createHash, generateKeyPairSync } = await import("node:crypto");
   const db = new DatabaseSync(":memory:");
-  for (const migration of ["0001_commerce", "0002_guest_checkout"]) {
+  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock"]) {
     db.exec(readFileSync(new URL(`../migrations/${migration}.sql`, import.meta.url), "utf8"));
   }
   const now = Math.floor(Date.now() / 1000);
@@ -319,7 +317,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" },
     publicKeyEncoding: { type: "spki", format: "pem" } });
   const env = {
-    COMMERCE_DB: binding, CHECKOUT_ENABLED: "true", COMMERCE_ADMIN_TOKEN_HASH: createHash("sha256").update(admin).digest("hex"),
+    COMMERCE_DB: binding, COMMERCE_LIMITER: { limit: async () => ({ success: true }) }, CHECKOUT_ENABLED: "true", COMMERCE_ADMIN_TOKEN_HASH: createHash("sha256").update(admin).digest("hex"),
     GOOGLE_SHEETS_DELIVERY_RATES_ID: "fixture", GOOGLE_PRICING_PRIVATE_KEY: privateKey, GOOGLE_PRICING_CLIENT_EMAIL: "fixture@example.com",
     RAZORPAY_MODE: "test", RAZORPAY_TEST_KEY_ID: "rzp_test_fixture", RAZORPAY_TEST_KEY_SECRET: "fake-secret", RAZORPAY_TEST_WEBHOOK_SECRET: "fake-hook"
   };
@@ -333,7 +331,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     if (url === "https://api.razorpay.com/v1/orders") {
       const body = JSON.parse(init.body);
       providerCalls.push(body);
-      return Response.json({ id: "order_abc", amount: body.amount, currency: body.currency });
+      return Response.json({ id: providerCalls.length === 1 ? "order_abc" : "order_def", amount: body.amount, currency: body.currency });
     }
     if (url === "https://api.razorpay.com/v1/payments/pay_abc") {
       return Response.json({ id: "pay_abc", order_id: "order_abc", amount: 26500, currency: "INR", status: "captured", captured: true, created_at: now });
@@ -389,6 +387,36 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(await confirmed.json()).toEqual({ status: "CAPTURED" });
     expect((await (await send("checkout/guest-status", guest, {})).json()).state).toBe("recorded");
     expect((await create()).status).toBe(409);
+
+    const oldAccess = "fixture_previous_guest_waiting_for_manual_approval";
+    const newAccess = "fixture_new_guest_pressing_the_payment_button";
+    const spareAccess = "fixture_guest_checking_the_last_remaining_pack";
+    const previous = await (await send("checkout/guest-request", oldAccess, details)).json();
+    expect(previous.state).toBe("pending");
+    db.exec("INSERT INTO checkout_stock VALUES ('MILK-500',1), ('MILK-1L',1)");
+    env.INSTANT_CHECKOUT_ENABLED = "true";
+    const resumed = await (await send("checkout/guest-status", oldAccess, {})).json();
+    expect(resumed).toMatchObject({ state: "approved", instant: true, requestId: previous.requestId });
+    expect((await send("checkout/guest-request", newAccess, details)).status).toBe(409);
+    expect((await (await send("checkout/guest-status", newAccess, {})).json()).state).toBe("sold_out");
+    expect(db.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-500'").get().available).toBe(0);
+
+    db.prepare("UPDATE quotes SET expires_at=? WHERE id=?").run(now - 1, previous.requestId);
+    const [resultA, resultB] = await Promise.all([
+      send("checkout/guest-status", newAccess, {}),
+      send("checkout/guest-request", spareAccess, details)
+    ]);
+    const attempts = await Promise.all([resultA.json(), resultB.json()]);
+    expect(attempts.filter(attempt => attempt.state === "approved")).toHaveLength(1);
+    expect(db.prepare("SELECT COUNT(*) AS total FROM checkout_stock_holds").get().total).toBe(1);
+
+    const oneLitre = { ...details, productId: "MILK-1L", expectedTotalPaise: 36500 };
+    const litreAccess = "fixture_immediate_live_checkout_for_a_single_litre";
+    const direct = await (await send("checkout/guest-request", litreAccess, oneLitre)).json();
+    expect(direct).toMatchObject({ state: "approved", instant: true, totalPaise: 36500 });
+    const directOrder = await send("checkout/create-order", litreAccess, { quoteId: direct.requestId });
+    expect(directOrder.status).toBe(201);
+    expect(providerCalls[1]).toMatchObject({ amount: 36500, notes: { sku: "MILK-1L", quantity: "1" } });
   } finally {
     globalThis.fetch = nativeFetch;
     db.close();
