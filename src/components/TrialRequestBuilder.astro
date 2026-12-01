@@ -1,4 +1,5 @@
 ---
+import TrialPayment from "./TrialPayment.astro";
 import { getProduct } from "../data/products";
 import { whatsappUrl, withBase } from "../config/site";
 import { subscriptionDeliveryPaise } from "../data/deliveryPricing";
@@ -61,7 +62,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     </a>
     <a class="trial-subscription-fallback" href={withBase("/goat-milk-subscription")}>Explore subscription options</a>
   </div>
-  <p class="trial-reassurance"><strong>No payment now.</strong> We confirm stock, the final total and timing on WhatsApp.</p>
+  <p class="trial-reassurance">We confirm stock, the final total and timing before you pay.</p>
+  <TrialPayment />
 </section>
 
 <script>
@@ -95,6 +97,9 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   if (form && pinInput && fallback && price && deliveryFee && packTotal && priceLabel && planSummary && planDeliveries && subscription && sizeSelect && frequencySelect && timing && timingTitle && timingDetail && stock && result && button) {
     const pinPattern = /^[1-9][0-9]{5}$/;
     let checkedPin = "";
+    let quotedPin = "";
+    let checkingDelivery = false;
+    let lookupRevision = 0;
     const track = (name: string, data: Record<string, string | undefined>) => Reflect.get(window, "hhbTrack")?.(name, { placement: "trial_order", ...data });
     let coverage: "possible_route" | "manual_check" = "manual_check";
     const labelButton = (label: string) => {
@@ -109,9 +114,10 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       labelButton("Check delivery PIN code");
     };
 
-    const showDeliveryCheck = (pin: string) => {
+    const showDeliveryCheck = (pin: string, measure = true) => {
       const corridors = possibleDeliveryCorridors(pin);
-      const matched = pin.startsWith("411") || corridors.length > 0;
+      const online = quotedPin === pin;
+      const matched = online || pin.startsWith("411") || corridors.length > 0;
       const routeHint = corridors.length ? `Possible route: ${corridors.join(" or ")}. ` : "";
       checkedPin = pin;
       coverage = matched ? "possible_route" : "manual_check";
@@ -127,18 +133,33 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       } else {
         result.textContent = "We’ll need to check this PIN code personally. Ask us on WhatsApp about delivery or pickup.";
       }
-      labelButton(matched ? "Continue on WhatsApp" : "Ask on WhatsApp");
-      track("delivery_check_result", { service_area_context: coverage });
+      labelButton(checkingDelivery ? "Checking delivery…" : online ? "Continue to checkout" : matched ? "Continue on WhatsApp" : "Ask on WhatsApp");
+      if (measure) track("delivery_check_result", { service_area_context: coverage });
     };
 
     const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
     const estimateDelivery = bindDeliveryEstimate(deliveryFee, feePaise => {
       const pack = trialPacks.find(option => option.size === selectedPack()?.value);
+      quotedPin = pack && feePaise !== null ? pinInput.value.trim() : "";
       if (!pack) return;
       priceLabel.textContent = feePaise === null ? "Pack subtotal" : "Subtotal with delivery";
       price.value = formatTrialPrice(pack.price * 100 + (feePaise ?? 0));
-    });
-    const updateDeliveryFee = () => estimateDelivery(selectedPack()?.value === "subscription" ? "" : pinInput.value.trim());
+    }, pin => pinPattern.test(pin));
+    const updateDeliveryFee = async () => {
+      const pin = pinInput.value.trim();
+      const revision = ++lookupRevision;
+      const lookupPin = selectedPack()?.value === "subscription" ? "" : pin;
+      checkingDelivery = pinPattern.test(lookupPin);
+      button.disabled = checkingDelivery;
+      const pending = estimateDelivery(lookupPin);
+      if (checkingDelivery && checkedPin === pin) labelButton("Checking delivery…");
+      await pending;
+      if (revision !== lookupRevision) return;
+      checkingDelivery = false;
+      button.disabled = false;
+      if (checkedPin === pin && pinPattern.test(pin)) showDeliveryCheck(pin, false);
+      updateDeliveryTiming();
+    };
     const updateDeliveryTiming = () => {
       const now = new Date();
       const isPlan = selectedPack()?.value === "subscription";
@@ -150,7 +171,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       timing.hidden = isPlan || !pinPattern.test(pin);
       if (timing.hidden) return;
 
-      if (!pin.startsWith("411")) {
+      if (!pin.startsWith("411") && quotedPin !== pin) {
         timingTitle.textContent = "Check delivery timing on WhatsApp";
         timingDetail.textContent = "We’ll confirm what’s available for your address.";
         return;
@@ -257,6 +278,13 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       if (pin !== checkedPin) {
         showDeliveryCheck(pin);
         button.focus();
+        return;
+      }
+      if (checkingDelivery) return;
+      if (order.kind === "one_off" && quotedPin === pin) {
+        document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
+          detail: { pinCode: pin, productId: order.size === "500 ml" ? "MILK-500" : "MILK-1L" }
+        }));
         return;
       }
 

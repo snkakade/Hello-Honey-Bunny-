@@ -1,0 +1,266 @@
+import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
+import { formatTrialPrice, trialDeliveryWindow } from "../data/trial";
+import { analyticsConsent, loadCheckout, track, type PaymentReply } from "./razorpay-checkout";
+
+type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L" };
+type Quote = {
+  requestId: string;
+  totalPaise: number;
+  deliveryFeePaise: number;
+  subtotalPaise: number;
+  method: FulfilmentMethod;
+  state: "pending" | "approved" | "expired" | "declined" | "recorded";
+  paymentStatus: string;
+  handoverAt: number | null;
+  mode?: "test" | "live";
+};
+type Options = { enabled: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live" };
+
+const panel = document.querySelector<HTMLElement>("#trial-online-payment");
+const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
+const form = document.querySelector<HTMLFormElement>("#trial-payment-form");
+const phone = document.querySelector<HTMLInputElement>("#trial-checkout-phone");
+const address = document.querySelector<HTMLTextAreaElement>("#trial-checkout-address");
+const addressField = document.querySelector<HTMLElement>("#trial-checkout-address-field");
+const contactFields = document.querySelector<HTMLElement>("#trial-checkout-contact-fields");
+const breakdown = document.querySelector<HTMLElement>("#trial-payment-quote");
+const back = document.querySelector<HTMLButtonElement>("#trial-payment-back");
+const submit = document.querySelector<HTMLButtonElement>("#trial-payment-request");
+const refresh = document.querySelector<HTMLButtonElement>("#trial-payment-refresh");
+const pay = document.querySelector<HTMLButtonElement>("#trial-payment-pay");
+const status = document.querySelector<HTMLElement>("#trial-payment-status");
+const testMode = document.querySelector<HTMLElement>("#trial-payment-test-mode");
+const lead = document.querySelector<HTMLElement>(".trial-reassurance");
+
+if (panel && orderForm && form && phone && address && addressField && contactFields && breakdown && back && submit && refresh && pay && status) {
+  const storageKey = "hhb_checkout_session";
+  const handoverDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  let selection: Selection | null = null;
+  let options: Options | null = null;
+  let quote: Quote | null = null;
+  let access = "";
+  let poll = 0;
+  let checking = false;
+  let paymentInProgress = false;
+
+  const saveAccess = (value: string) => {
+    try { if (value) sessionStorage.setItem(storageKey, value); else sessionStorage.removeItem(storageKey); } catch {}
+  };
+
+  async function post<T>(path: string, body: object, credential = access): Promise<T> {
+    const response = await fetch(`/api/checkout/${path}`, {
+      method: "POST", headers: { "Content-Type": "application/json", ...(credential ? { Authorization: `Bearer ${credential}` } : {}) },
+      body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(12000)
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error ?? "Checkout is temporarily unavailable. Please try again.");
+    return result;
+  }
+
+  const setOpen = (open: boolean) => {
+    panel.hidden = !open;
+    orderForm.hidden = open;
+    if (lead) lead.hidden = open;
+    if (open) panel.querySelector("h3")?.focus();
+    else orderForm.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+  };
+  const method = () => {
+    const value = new FormData(form).get("fulfilment");
+    return isFulfilmentMethod(value) ? value : "delivery";
+  };
+  const showTotals = (subtotalPaise: number, feePaise: number) => {
+    breakdown.hidden = false;
+    breakdown.querySelector("[data-payment-subtotal]")!.textContent = formatTrialPrice(subtotalPaise);
+    breakdown.querySelector("[data-payment-delivery]")!.textContent = formatTrialPrice(feePaise);
+    breakdown.querySelector("[data-payment-total]")!.textContent = formatTrialPrice(subtotalPaise + feePaise);
+  };
+  const updateOptions = () => {
+    if (!options) return;
+    const delivery = method() === "delivery";
+    addressField.hidden = !delivery;
+    address.disabled = !delivery;
+    address.required = delivery;
+    showTotals(options.subtotalPaise, delivery ? options.deliveryFeePaise : 0);
+  };
+  form.addEventListener("change", updateOptions);
+
+  const checkStatus = async (silent = false) => {
+    if (!access || checking || panel.hidden || paymentInProgress) return;
+    checking = true;
+    refresh.disabled = true;
+    try {
+      const next = await post<Quote>("guest-status", { refreshPayment: !silent });
+      renderQuote(next);
+    } catch (error) {
+      if (!silent) status.textContent = error instanceof Error ? error.message : "Could not check the order. Please try again.";
+    } finally {
+      checking = false;
+      refresh.disabled = false;
+    }
+  };
+
+  const renderQuote = (next: Quote) => {
+    if (testMode && next.mode) testMode.hidden = next.mode !== "test";
+    const latest = quote?.state !== next.state || quote?.paymentStatus !== next.paymentStatus;
+    quote = next;
+    form.hidden = true;
+    submit.hidden = true;
+    const active = next.state === "pending" || next.state === "approved";
+    const pendingPayment = next.paymentStatus === "AUTHORIZED";
+    refresh.hidden = !(next.state === "pending" || pendingPayment);
+    pay.hidden = next.state !== "approved" || pendingPayment;
+    back.hidden = active;
+    showTotals(next.subtotalPaise, next.deliveryFeePaise);
+    if (!active) window.clearInterval(poll);
+    else if (!poll) poll = window.setInterval(() => { if (!document.hidden) void checkStatus(true); }, 10000);
+    if (!latest) return;
+    const reference = ` Order reference: ${next.requestId}.`;
+    const when = next.handoverAt ? handoverDate.format(next.handoverAt * 1000) + " IST" : "";
+    if (next.state === "pending") {
+      status.textContent = "We’re checking stock and timing. Keep this tab open or return to it to pay once we confirm." + reference;
+    } else if (next.state === "approved") {
+      const label = next.method === "delivery" ? "Delivery booked for" : "Collection booked for";
+      status.textContent = pendingPayment ? "Payment is awaiting verification." + reference
+        : next.paymentStatus === "FAILED" ? "Payment failed. You can try again with Razorpay."
+        : `${label} ${when}. Pay with Razorpay to complete your order.`;
+    } else if (next.state === "recorded") {
+      const handover = next.method === "delivery" ? "Delivery" : "Collection";
+      status.textContent = next.paymentStatus === "CAPTURED"
+        ? `Payment verified. ${handover} confirmed for ${when}.` + reference
+        : "A payment or refund is already recorded for this order." + reference;
+    } else {
+      status.textContent = next.state === "expired" ? "This checkout expired. Go back to start a new request." : "We couldn’t confirm that arrangement. Go back to choose another option.";
+    }
+  };
+
+  document.addEventListener("hhb-trial-checkout-open", async event => {
+    if (!panel.hidden) return;
+    selection = (event as CustomEvent<Selection>).detail;
+    form.reset();
+    setOpen(true);
+    back.hidden = true;
+    if (testMode) testMode.hidden = true;
+    status.textContent = "Checking prices…";
+    try {
+      options = await post<Options>("guest-options", selection, "");
+      if (!Number.isSafeInteger(options.subtotalPaise) || !Number.isSafeInteger(options.deliveryFeePaise)) {
+        status.textContent = "Checkout is temporarily unavailable for this PIN. Please try again later.";
+        return;
+      }
+      if (testMode) testMode.hidden = options.mode !== "test";
+      panel.querySelector("[data-option-delivery-fee]")!.textContent = formatTrialPrice(options.deliveryFeePaise);
+      panel.querySelector("#trial-checkout-delivery-date")!.textContent =
+        `Estimated tomorrow, ${trialDeliveryWindow(new Date()).date}. We’ll confirm your slot before payment.`;
+      form.hidden = false;
+      contactFields.hidden = !options.enabled;
+      submit.hidden = !options.enabled;
+      updateOptions();
+      status.textContent = options.enabled ? "We’ll confirm availability and timing before you pay." :
+        "Online payment is temporarily unavailable. Please check back to place your order.";
+      track("begin_checkout", { currency: "INR", value: options.subtotalPaise / 100, items: [{ item_id: selection.productId, quantity: 1 }] });
+    } catch {
+      status.textContent = "Online checkout could not load. Please go back and try again.";
+    } finally {
+      back.hidden = false;
+    }
+  });
+
+  back.addEventListener("click", () => {
+    window.clearInterval(poll);
+    poll = 0;
+    quote = null;
+    options = null;
+    access = "";
+    saveAccess("");
+    form.hidden = true;
+    breakdown.hidden = true;
+    submit.hidden = true;
+    refresh.hidden = true;
+    pay.hidden = true;
+    setOpen(false);
+  });
+  refresh.addEventListener("click", () => { void checkStatus(); });
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!selection || !options?.enabled || submit.disabled) return;
+    const choice = method();
+    access ||= Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+    saveAccess(access);
+    submit.disabled = true;
+    back.disabled = true;
+    status.textContent = "Sending your request…";
+    try {
+      const next = await post<Quote>("guest-request", {
+        ...selection, phone: phone.value, address: choice === "delivery" ? address.value : undefined, method: choice,
+        expectedTotalPaise: options.subtotalPaise + (choice === "delivery" ? options.deliveryFeePaise : 0)
+      });
+      form.reset();
+      renderQuote(next);
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : "Your request could not be sent. Try again.";
+    } finally {
+      submit.disabled = false;
+      back.disabled = false;
+    }
+  });
+
+  pay.addEventListener("click", async () => {
+    if (quote?.state !== "approved" || paymentInProgress) return;
+    const approved = quote;
+    const credential = access;
+    paymentInProgress = true;
+    pay.disabled = true;
+    status.textContent = "Opening Razorpay…";
+    const release = () => { paymentInProgress = false; pay.disabled = false; };
+    try {
+      const order = await post<{ orderId: string; providerOrderId: string; keyId: string; amount: number; currency: string }>(
+        "create-order", { quoteId: approved.requestId }, credential
+      );
+      if (order.amount !== approved.totalPaise || order.currency !== "INR") throw new Error("The payment total changed. Check the order status before paying.");
+      const Razorpay = await loadCheckout();
+      let verifying = false;
+      const checkout = new Razorpay({
+        key: order.keyId, order_id: order.providerOrderId, amount: order.amount, currency: order.currency, name: "Hello Honey Bunny",
+        modal: { ondismiss: () => { if (!verifying) { release(); status.textContent = "Payment window closed. You can try again."; } } },
+        handler: async (payment: PaymentReply) => {
+          verifying = true;
+          pay.hidden = true;
+          status.textContent = "Verifying payment…";
+          try {
+            const result = await post<{ status: string; purchase?: object }>("verify", {
+              ...payment, orderId: order.orderId, analyticsConsent: analyticsConsent()
+            }, credential);
+            if (result.purchase) track("purchase", result.purchase);
+            if (result.status === "CAPTURED") renderQuote({ ...approved, state: "recorded", paymentStatus: "CAPTURED" });
+            else status.textContent = "Payment is awaiting confirmation. Check the status before trying again.";
+          } catch {
+            status.textContent = "We couldn’t verify the payment yet. Check the status before trying again.";
+          } finally {
+            release();
+            refresh.hidden = quote?.state === "recorded";
+          }
+        }
+      });
+      checkout.on("payment.failed", () => {
+        status.textContent = "Payment failed. You can try another method in Razorpay.";
+        void post<Quote>("guest-status", { refreshPayment: true }, credential).then(next => {
+          if (quote?.state !== "recorded") renderQuote(next);
+        }).catch(() => { refresh.hidden = false; });
+      });
+      checkout.open();
+    } catch {
+      release();
+      status.textContent = "Razorpay could not open. Check the status before trying again.";
+      refresh.hidden = false;
+    }
+  });
+
+  try { access = sessionStorage.getItem(storageKey) ?? ""; } catch {}
+  if (access) {
+    void post<Quote>("guest-status", {}).then(next => { setOpen(true); renderQuote(next); }).catch(() => {
+      // Keep the capability after an outage so this tab can recover the request on reload.
+      access = "";
+    });
+  }
+}

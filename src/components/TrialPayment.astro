@@ -1,0 +1,69 @@
+<section class="trial-checkout" id="trial-online-payment" aria-labelledby="trial-checkout-title" hidden>
+  <div class="checkout-heading">
+    <h3 id="trial-checkout-title" tabindex="-1">Checkout</h3>
+    <button type="button" class="checkout-back" id="trial-payment-back">Back to pack</button>
+  </div>
+  <p class="checkout-status" id="trial-payment-test-mode" hidden>Razorpay Test Mode. No money will be charged.</p>
+  <form id="trial-payment-form" hidden>
+    <fieldset>
+      <legend>How would you like your milk?</legend>
+      <label class="checkout-option">
+        <input type="radio" name="fulfilment" value="delivery" checked />
+        <span><strong>Deliver to me</strong><small id="trial-checkout-delivery-date"></small></span>
+        <strong data-option-delivery-fee></strong>
+      </label>
+      <label class="checkout-option">
+        <input type="radio" name="fulfilment" value="pickup" />
+        <span><strong>Pick it up</strong><small>Request a pickup within 1 hour, subject to availability.</small></span>
+      </label>
+      <label class="checkout-option">
+        <input type="radio" name="fulfilment" value="courier" />
+        <span><strong>Book your own Porter</strong><small>Pay us only for the milk. Book and pay Porter separately after we confirm collection.</small></span>
+      </label>
+    </fieldset>
+    <div class="checkout-fields" id="trial-checkout-contact-fields" hidden>
+      <label for="trial-checkout-phone">Mobile number</label>
+      <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="21" required />
+      <div class="checkout-fields" id="trial-checkout-address-field">
+        <label for="trial-checkout-address">Delivery address</label>
+        <textarea id="trial-checkout-address" autocomplete="street-address" minlength="8" maxlength="280" rows="2" required></textarea>
+      </div>
+    </div>
+  </form>
+  <dl class="checkout-breakdown" id="trial-payment-quote" hidden>
+    <div><dt>Milk</dt><dd data-payment-subtotal></dd></div>
+    <div><dt>Delivery fee</dt><dd data-payment-delivery></dd></div>
+    <div><dt>Total</dt><dd data-payment-total></dd></div>
+  </dl>
+  <button class="button button-accent" id="trial-payment-request" type="submit" form="trial-payment-form" hidden>Check availability</button>
+  <button class="button button-light" id="trial-payment-refresh" type="button" hidden>Check status</button>
+  <button class="button button-accent" id="trial-payment-pay" type="button" data-analytics-location="trial_razorpay_pay" data-analytics-label="Pay with Razorpay" hidden>Pay with Razorpay</button>
+  <p class="checkout-status" id="trial-payment-status" role="status"></p>
+</section>
+
+<script>import "../scripts/trial-payment";</script>
+
+<style>
+  .checkout-heading { display: flex; align-items: center; justify-content: space-between; gap: .65rem; margin-bottom: .25rem; }
+  h3 { margin: 0; color: inherit; font-size: 1.5rem; }
+  .checkout-back { min-height: 44px; padding: .25rem; color: inherit; background: transparent; border: 0; font: inherit; font-size: .8rem; text-decoration: underline; cursor: pointer; }
+  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+  legend { margin-bottom: .5rem; font-size: .85rem; font-weight: 650; }
+  .checkout-option { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: .5rem; padding: .65rem; margin-bottom: .4rem; min-height: 44px; border: 1px solid rgba(255, 250, 240, .36); border-radius: var(--radius-sm); cursor: pointer; }
+  .checkout-option:has(input:checked) { border-color: var(--milk); background: var(--milk); color: var(--forest-deep); }
+  .checkout-option input { margin: .25em 0 0; accent-color: var(--forest-deep); }
+  .checkout-option strong { font-size: .84rem; }
+  .checkout-option small { display: block; margin-top: .08rem; font-size: .77rem; line-height: 1.4; }
+  .checkout-fields:not([hidden]) { display: grid; gap: .3rem; margin-top: .55rem; }
+  .checkout-fields label { font-size: .83rem; font-weight: 650; }
+  input[type="tel"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; }
+  textarea { resize: vertical; }
+  .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: .9rem; }
+  .checkout-breakdown div { display: flex; justify-content: space-between; gap: .6rem; }
+  .checkout-breakdown div:last-child { padding-top: .4rem; border-top: 1px solid rgba(255, 250, 240, .3); font-weight: 700; }
+  .checkout-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .button:not([hidden]) { width: 100%; min-height: 44px; margin-top: .45rem; }
+  .button[hidden] { display: none; }
+  .checkout-status { margin: .65rem 0 0; font-size: .83rem; line-height: 1.45; overflow-wrap: anywhere; }
+  .checkout-status:empty { margin: 0; }
+</style>
