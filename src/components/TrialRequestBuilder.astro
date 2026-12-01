@@ -264,6 +264,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     color: var(--milk);
     background: var(--forest);
     border-radius: var(--radius-md);
+    font-family: var(--font-sans);
   }
 
   .trial-order h2 {
@@ -275,10 +276,10 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   }
 
   .pack-total { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; margin: .75rem 0 0; font-size: .85rem; }
-  .pack-total output { font-size: 1.35rem; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+  .pack-total output { font-size: 1.25rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
   .fallback-prices { font-size: .9rem; }
   .trial-order fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-  .trial-order legend, .area-label { display: block; margin-bottom: .35rem; font-size: .84rem; font-weight: 750; }
+  .trial-order legend, .area-label { display: block; margin-bottom: .35rem; font-size: .84rem; font-weight: 600; }
   .pack-options { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pack-option {
     display: grid;
@@ -291,12 +292,12 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     background: var(--forest);
     border: 1px solid rgba(255, 250, 240, .52);
     border-radius: var(--radius-sm);
-    font-weight: 750;
+    font-weight: 600;
     cursor: pointer;
   }
 
-  .pack-option-size { font-size: .91rem; line-height: 1.25; }
-  .pack-option-price { grid-column: 1 / -1; font-family: var(--font-display); font-size: 1.45rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+  .pack-option-size { font-size: .91rem; font-weight: inherit; line-height: 1.25; }
+  .pack-option-price { grid-column: 1 / -1; font-size: 1.25rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
   .pack-option input { margin: 0; accent-color: var(--forest); }
   .pack-option, .pack-option * { transition-property: none; }
   .pack-option:has(:checked) { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
@@ -312,7 +313,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     border: 1px solid rgba(255, 250, 240, .52);
     border-radius: var(--radius-sm);
     font-size: .87rem;
-    font-weight: 750;
+    font-weight: 600;
     cursor: pointer;
   }
   .subscription-tab input { margin: 0; accent-color: var(--forest); }
@@ -320,13 +321,13 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .subscription-chevron { margin-left: auto; width: .45rem; height: .45rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
   .subscription-tab:has(:checked) .subscription-chevron { transform: rotate(225deg); }
   .trial-order .subscription-options:not([hidden]) { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: .55rem; margin-top: .6rem; }
-  .subscription-options label { display: block; margin-bottom: .25rem; font-size: .78rem; font-weight: 750; }
+  .subscription-options label { display: block; margin-bottom: .25rem; font-size: .78rem; font-weight: 600; }
   .subscription-options select { padding-inline: .4rem; font-size: .89rem; line-height: 1.3; }
   .trial-order:has(#trial-subscription:checked) .pack-total output { font-size: .95rem; line-height: 1.3; text-align: right; }
   .plan-comparison { margin: .3rem 0 0; font-size: .79rem; line-height: 1.4; }
   .trial-delivery-timing { margin: .8rem 0; padding-block: .65rem; border-block: 1px solid rgba(255, 250, 240, .26); font-size: .86rem; line-height: 1.4; }
   .trial-delivery-timing span { display: block; }
-  .trial-stock { width: fit-content; margin: .65rem 0; padding: .22rem .6rem; border: 1px solid rgba(255, 250, 240, .45); border-radius: 999px; font-size: .74rem; font-weight: 750; }
+  .trial-stock { width: fit-content; margin: .65rem 0; padding: .22rem .6rem; border: 1px solid rgba(255, 250, 240, .45); border-radius: 999px; font-size: .74rem; font-weight: 600; }
   .trial-stock[data-available] { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
   .area-input {
     width: 100%;
@@ -338,13 +339,14 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     border-radius: var(--radius-sm);
   }
 
+  .trial-order :is(input, select, button) { font-family: inherit; }
   .area-input::placeholder { color: var(--muted); }
   .pin-result { margin: 0; font-size: .82rem; line-height: 1.45; }
   .pin-result:not(:empty) { margin-top: .4rem; padding: .65rem .8rem; background: var(--forest-deep); border-radius: var(--radius-sm); }
   .pin-result :global(strong) { display: flex; gap: .45rem; align-items: center; margin-bottom: .2rem; font-size: .9rem; }
   .pin-result :global(strong span) { color: var(--honey); }
   .pin-result[data-state="invalid"] { color: var(--milk); outline: 1px solid var(--honey); }
-  .trial-order .button { width: 100%; min-height: 46px; margin-top: .65rem; padding: .5rem .7rem; }
+  .trial-order .button { width: 100%; min-height: 46px; margin-top: .65rem; padding: .5rem .7rem; font-weight: 700; }
   .trial-order .button[hidden] { display: none; }
   .trial-order .button:focus-visible { outline-color: var(--milk); }
   .trial-reassurance { margin: .65rem 0 0; font-size: .8rem; line-height: 1.45; }
