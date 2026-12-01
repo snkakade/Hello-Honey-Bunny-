@@ -428,6 +428,7 @@ async function handle(request: Request, env: Env) {
     if (payment.id !== body.razorpay_payment_id) return unauthorized();
     const status = await reconcileOrder(db, order, payment);
     let purchase;
+    const paymentType = /^(upi|card|netbanking|wallet|emi|paylater|cardless_emi)$/.test(payment.method ?? "") ? payment.method : undefined;
     if (status === "CAPTURED" && config.mode === "live" && body.analyticsConsent === true) {
       const items = await statement(db, "SELECT product_id,quantity,unit_paise FROM order_items WHERE order_id=? ORDER BY product_id", order.id)
         .all<{ product_id: string; quantity: number; unit_paise: number }>();
@@ -437,10 +438,16 @@ async function handle(request: Request, env: Env) {
         transaction_id: order.id, currency: "INR",
         value: subtotal / 100,
         shipping: (order.total_paise - subtotal) / 100,
-        items: items.results.map(item => ({ item_id: item.product_id, quantity: item.quantity, price: item.unit_paise / 100 }))
+        shipping_tier: guest?.method ?? "delivery",
+        payment_type: paymentType,
+        items: items.results.map(item => ({
+          item_id: item.product_id, item_name: "Fresh Goat Milk",
+          item_variant: item.product_id === "MILK-500" ? "500 ml" : "1 litre",
+          quantity: item.quantity, price: item.unit_paise / 100
+        }))
       };
     }
-    return json({ status, purchase });
+    return json({ status, purchase, paymentType: purchase ? paymentType : undefined });
   }
 
   if (route === "subscriptions/check") {

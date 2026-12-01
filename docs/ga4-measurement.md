@@ -11,7 +11,7 @@ The production Google Analytics property is `553590749`. The web stream is **Hel
 | `business_enquiry_handoff` | Valid business enquiry continues to WhatsApp or email |
 | `contact_intent` | Direct WhatsApp, phone or email link clicked across the site, excluding specific subscription plan links already counted as subscription intent |
 
-Each is configured in GA4 to count once per session, with no default monetary value. These events measure enquiry intent. Confirmed enquiries and captured revenue require a separate verified signal. The existing `batch_request_handoff` and `form_submit` remain available for historical comparisons.
+Each is configured in GA4 to count once per session, with no default monetary value. These events measure enquiry intent. Captured Live Razorpay payments send the standard GA4 `purchase` event after server verification and with Analytics consent. The internal transaction ID prevents duplicate revenue. Checkout starts, payment attempts and WhatsApp enquiries measure intent. The existing `batch_request_handoff` and `form_submit` remain available for historical comparisons.
 
 ## Behaviour events
 
@@ -25,7 +25,8 @@ GA4 has event-scoped custom dimensions for `subscription_frequency`, `service_ar
 
 ## Reporting
 
-- **Buying landing funnel:** Filter Explorations to Content group `buying_landing`. Use page view, trial form start, delivery check result and enquiry handoff as funnel steps. Break down by device category or session source/medium. Use `delivery_quote_result` and `form_validation_error` to investigate drop-off.
+- **Buying landing funnel:** Filter Explorations to Content group `buying_landing`. Use `checkout_eligibility` → `begin_checkout` → `add_shipping_info` → `checkout_payment_open` → `purchase`. The `add_payment_info` event records the confirmed Razorpay method when the browser verifies a captured payment. Use `checkout_fulfilment_select` for choice and `checkout_outcome` for fixed stages and results, including a closed payment window, failure or verification error.
+- **India and Maharashtra:** Add Country and Region filters to the buying funnel or comparison, with Country equal to India and Region equal to Maharashtra. Use the standard City, Device category, Session source/medium and Campaign dimensions for breakdowns. These are GA4 visitor geography dimensions. Checkout serviceability measures the delivery area independently.
 - **Sitewide:** Use Landing page and Traffic acquisition to see which campaigns and entry pages lead to enquiry handoffs and direct contact clicks. Use Pages and screens with Content group to compare engagement. Use Path exploration to see how visitors reach the batch builder and subscription page. Use `internal_link_click` with Destination page to compare navigation paths, and `order_flow_enter` for clicks into an ordering page. Report direct contact intent separately from prepared order, subscription and business enquiries.
 - **Product questions:** Use a Free form exploration with Event name and Content topic or Gallery image to identify which explanations people open. New custom dimensions may take time to become available for reporting.
 

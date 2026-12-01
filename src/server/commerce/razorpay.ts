@@ -48,6 +48,7 @@ export async function accessHash(token: string) {
 export type ProviderPayment = {
   id: string; order_id: string; amount: number; currency: string; status: string; captured: boolean; created_at: number;
   amount_refunded?: number;
+  method?: string;
 };
 export function capturedPayment(payment: ProviderPayment, providerOrder: string, amount: number) {
   return payment.order_id === providerOrder && payment.currency === "INR" && payment.amount === amount &&

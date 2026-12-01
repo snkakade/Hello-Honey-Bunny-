@@ -5,6 +5,7 @@ import { analyticsConsent, loadCheckout, track, type PaymentReply } from "./razo
 type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L" };
 type Quote = {
   requestId: string;
+  productId?: Selection["productId"];
   totalPaise: number;
   deliveryFeePaise: number;
   subtotalPaise: number;
@@ -43,6 +44,12 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
   let poll = 0;
   let checking = false;
   let paymentInProgress = false;
+  const commerce = (productId: Selection["productId"] | undefined, subtotal: number) => ({
+    currency: "INR", value: subtotal / 100,
+    items: productId ? [{ item_id: productId, item_name: "Fresh Goat Milk", item_variant: productId === "MILK-500" ? "500 ml" : "1 litre", quantity: 1, price: subtotal / 100 }] : undefined
+  });
+  const outcome = (stage: string, result: string, method?: FulfilmentMethod) =>
+    track("checkout_outcome", { checkout_stage: stage, checkout_result: result, shipping_tier: method });
 
   const saveAccess = (value: string) => {
     try { if (value) sessionStorage.setItem(storageKey, value); else sessionStorage.removeItem(storageKey); } catch {}
@@ -83,7 +90,12 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     address.required = delivery;
     showTotals(options.subtotalPaise, delivery ? options.deliveryFeePaise : 0);
   };
-  form.addEventListener("change", updateOptions);
+  form.addEventListener("change", event => {
+    updateOptions();
+    if (event.target instanceof HTMLInputElement && event.target.name === "fulfilment") {
+      track("checkout_fulfilment_select", { shipping_tier: method(), ...(options ? commerce(selection?.productId, options.subtotalPaise) : {}) });
+    }
+  });
 
   const checkStatus = async (silent = false) => {
     if (!access || checking || panel.hidden || paymentInProgress) return;
@@ -149,6 +161,7 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     try {
       options = await post<Options>("guest-options", selection, "");
       if (!Number.isSafeInteger(options.subtotalPaise) || !Number.isSafeInteger(options.deliveryFeePaise)) {
+        outcome("options", "unavailable");
         status.textContent = "Checkout is temporarily unavailable for this PIN. Please try again later.";
         return;
       }
@@ -164,8 +177,10 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
       updateOptions();
       status.textContent = options.enabled ? (options.instant ? "Safe payment through Razorpay." : "We’ll confirm availability and timing before you pay.") :
         "Online payment is temporarily unavailable. Please check back to place your order.";
-      track("begin_checkout", { currency: "INR", value: options.subtotalPaise / 100, items: [{ item_id: selection.productId, quantity: 1 }] });
+      if (options.enabled) track("begin_checkout", commerce(selection.productId, options.subtotalPaise));
+      else outcome("options", "payments_unavailable");
     } catch {
+      outcome("options", "load_error");
       status.textContent = "Online checkout could not load. Please go back and try again.";
     } finally {
       back.hidden = false;
@@ -204,8 +219,11 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
       });
       form.reset();
       renderQuote(next);
+      track("add_shipping_info", { ...commerce(selection.productId, next.subtotalPaise), shipping_tier: next.method });
+      outcome("order", next.state === "approved" ? "ready" : "pending", next.method);
       if (options.instant && next.state === "approved" && next.paymentStatus !== "AUTHORIZED") await openPayment();
     } catch (error) {
+      outcome("order", "request_error", choice);
       status.textContent = error instanceof Error ? error.message : "Your request could not be sent. Try again.";
     } finally {
       submit.disabled = false;
@@ -230,19 +248,24 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
       let verifying = false;
       const checkout = new Razorpay({
         key: order.keyId, order_id: order.providerOrderId, amount: order.amount, currency: order.currency, name: "Hello Honey Bunny",
-        modal: { ondismiss: () => { if (!verifying) { release(); status.textContent = "Payment window closed. You can try again."; } } },
+        modal: { ondismiss: () => { if (!verifying) { release(); outcome("payment", "dismissed", approved.method); status.textContent = "Payment window closed. You can try again."; } } },
         handler: async (payment: PaymentReply) => {
           verifying = true;
           pay.hidden = true;
           status.textContent = "Verifying payment…";
           try {
-            const result = await post<{ status: string; purchase?: object }>("verify", {
+            const result = await post<{ status: string; purchase?: object; paymentType?: string }>("verify", {
               ...payment, orderId: order.orderId, analyticsConsent: analyticsConsent()
             }, credential);
-            if (result.purchase) track("purchase", result.purchase);
+            if (result.purchase) {
+              track("add_payment_info", { ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise), payment_type: result.paymentType, shipping_tier: approved.method });
+              track("purchase", result.purchase);
+            }
+            if (result.status !== "CAPTURED") outcome("verification", "pending", approved.method);
             if (result.status === "CAPTURED") renderQuote({ ...approved, state: "recorded", paymentStatus: "CAPTURED" });
             else status.textContent = "Payment is awaiting confirmation. Check the status before trying again.";
           } catch {
+            outcome("verification", "error", approved.method);
             status.textContent = "We couldn’t verify the payment yet. Check the status before trying again.";
           } finally {
             release();
@@ -251,13 +274,16 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
         }
       });
       checkout.on("payment.failed", () => {
+        outcome("payment", "failed", approved.method);
         status.textContent = "Payment failed. You can try another method in Razorpay.";
         void post<Quote>("guest-status", { refreshPayment: true }, credential).then(next => {
           if (quote?.state !== "recorded") renderQuote(next);
         }).catch(() => { refresh.hidden = false; });
       });
       checkout.open();
+      track("checkout_payment_open", { ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise), shipping_tier: approved.method, payment_gateway: "razorpay" });
     } catch {
+      outcome("payment", "open_error", approved.method);
       release();
       status.textContent = "Razorpay could not open. Check the status before trying again.";
       refresh.hidden = false;

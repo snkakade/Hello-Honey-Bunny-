@@ -166,7 +166,7 @@ test("inventory and expiry reservations are enforced transactionally", () => {
 
 test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("hhb_consent_v2", '{"analytics":false,"advertising":false,"personalization":false}');
+    localStorage.setItem("hhb_consent_v2", '{"analytics":true,"advertising":false,"personalization":false}');
     window.Razorpay = class {
       constructor(options) { this.options = options; }
       on() {}
@@ -204,7 +204,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   });
   await page.route("**/api/checkout/verify", route => {
     expect(route.request().postDataJSON()).toMatchObject({ razorpay_order_id: "order_fixture", razorpay_payment_id: "pay_fixture" });
-    return route.fulfill({ json: { status: "CAPTURED" } });
+    return route.fulfill({ json: { status: "CAPTURED", paymentType: "upi", purchase: { transaction_id: "fixture", currency: "INR", value: 265, shipping: 0, payment_type: "upi", shipping_tier: "courier", items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] } } });
   });
 
   await page.goto("/try-fresh-goat-milk-in-pune");
@@ -230,6 +230,13 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box.getByRole("button", { name: "Check status" })).toBeHidden();
   expect(await page.evaluate(() => window.__paymentOpened)).toEqual({ order: "order_fixture", amount: 26500 });
   await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune$/);
+  const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
+  expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
+    "checkout_eligibility", "begin_checkout", "checkout_fulfilment_select", "add_shipping_info", "checkout_payment_open", "add_payment_info", "purchase"
+  ]));
+  expect(events.find(entry => entry[1] === "add_shipping_info")[2]).toMatchObject({ shipping_tier: "courier", currency: "INR", value: 265 });
+  expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({ shipping: 0, payment_type: "upi", transaction_id: "fixture" });
+  expect(JSON.stringify(events)).not.toMatch(/411008|9990000000|preview_request|pay_fixture|order_fixture/);
 });
 
 test("unlisted PIN keeps WhatsApp and a listed PIN can review prices with payments disabled", async ({ page }) => {

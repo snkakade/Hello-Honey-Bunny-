@@ -100,6 +100,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     let quotedPin = "";
     let checkingDelivery = false;
     let lookupRevision = 0;
+    let measuredEligibility = "";
     const track = (name: string, data: Record<string, string | undefined>) => Reflect.get(window, "hhbTrack")?.(name, { placement: "trial_order", ...data });
     let coverage: "possible_route" | "manual_check" = "manual_check";
     const labelButton = (label: string) => {
@@ -157,6 +158,14 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       if (revision !== lookupRevision) return;
       checkingDelivery = false;
       button.disabled = false;
+      if (lookupPin && pinPattern.test(lookupPin)) {
+        const result = quotedPin === pin ? "eligible" : "not_quoted";
+        const measurement = `${pin}:${result}`;
+        if (measuredEligibility !== measurement) {
+          measuredEligibility = measurement;
+          track("checkout_eligibility", { checkout_result: result });
+        }
+      }
       if (checkedPin === pin && pinPattern.test(pin)) showDeliveryCheck(pin, false);
       updateDeliveryTiming();
     };
