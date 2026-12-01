@@ -17,6 +17,7 @@ const crumbs = [{ name: "Home", path: "/" }, { name: "Journal", path: "/journal"
           <p class="eyebrow">{article.topic}</p>
           <h1>{h1}</h1>
           <p class="lede">{article.description}</p>
+          <slot name="hero-actions" />
           <div class="article-byline">
             <span>Written by Hello Honey Bunny</span>
             <time datetime={article.datePublished}>Published {article.displayDate}</time>

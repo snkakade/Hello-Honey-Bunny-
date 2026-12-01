@@ -370,6 +370,11 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
   }
 
   await page.goto(guide + "?utm_source=fixture&utm_medium=organic&private=discarded");
+  const checkout = "/try-fresh-goat-milk-in-pune#trial-request";
+  const checkoutLinks = page.locator(`main a[href="${checkout}"]`);
+  await expect(checkoutLinks).toHaveCount(3);
+  await expect(checkoutLinks).toHaveText([/Try one pack/, /Browse pack options/, /Buy Now/]);
+  await expect(page.locator("main")).not.toContainText(/₹265|₹365|Choose a pack and check your delivery PIN code/);
   const buyNow = page.getByRole("link", { name: "Buy Now", exact: true });
   await expect(buyNow).toHaveAttribute("href", "/try-fresh-goat-milk-in-pune#trial-request");
   await buyNow.evaluate(el => el.addEventListener("click", event => event.preventDefault(), { once: true }));
