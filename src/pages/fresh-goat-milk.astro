@@ -3,7 +3,7 @@ import { Picture } from "astro:assets";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Breadcrumbs from "../components/Breadcrumbs.astro";
 import { getProduct, statusLabels } from "../data/products";
-import { breadcrumbSchema, productSchema } from "../utils/schema";
+import { breadcrumbSchema } from "../utils/schema";
 import { whatsappUrl, withBase } from "../config/site";
 
 const product = getProduct("fresh-goat-milk");
@@ -12,7 +12,7 @@ const requestUrl = withBase(`/request-a-batch?product=${product.id}`);
 const packSizes = product.indicativePackSizes.join(" and ");
 const milkWhatsapp = whatsappUrl("Hello, I am enquiring from the Fresh Goat Milk page. My locality or PIN code is ____. I need about ____ ml or litres. My preferred date is ____. Please confirm the current batch, available pack size, final price and the pickup or delivery options for my area.");
 ---
-<BaseLayout title={product.seoTitle!} description={product.seoDescription!} canonicalPath={product.slug} activePage="milk" image={product.image?.src} imageAlt={product.imageAlt} schema={[productSchema(product), breadcrumbSchema(crumbs)]}>
+<BaseLayout title={product.seoTitle!} description={product.seoDescription!} canonicalPath={product.slug} activePage="milk" image={product.image?.src} imageAlt={product.imageAlt} schema={[breadcrumbSchema(crumbs)]}>
   <main id="main">
     <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: product.name }]} />
     <section class="page-intro">
