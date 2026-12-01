@@ -1,5 +1,6 @@
 import { deliveryRoutes } from "../../src/data/deliveryRoutes";
-import { calculateQuote, pinPattern } from "../../src/server/commerce/pricing";
+import { calculateQuote, pinPattern, productIds } from "../../src/server/commerce/pricing";
+import { guestByHash, guestById, guestPrice, guestStatus, guestTotals, submitGuest } from "../../src/server/commerce/guest-checkout";
 import { readPricing, type PricingEnv } from "../../src/server/commerce/sheets";
 import { accessHash, razorpay, razorpayConfig, verifySignature, type ProviderPayment } from "../../src/server/commerce/razorpay";
 import { reconcileEvent, reconcileOrder, subscriptionBy, verifySubscriptionProvider } from "../../src/server/commerce/reconcile";
@@ -67,29 +68,54 @@ async function requireAdmin(env: Env, request: Request) {
 async function approveQuote(db: CommerceDb, data: Record<string, unknown>) {
   const { quoteId, addressId, runId, batches } = data;
   if (![quoteId, addressId, runId].every(id => typeof id === "string" && internalId.test(id)) || !Array.isArray(batches)) return bad();
-  const quote = await statement(db, "SELECT * FROM quotes WHERE id=? AND expires_at>? AND approved_at IS NULL", String(quoteId), nowSeconds()).first<Quote>();
-  if (!quote) return conflict();
-  const items = JSON.parse(quote.items) as { productId: string; quantity: number }[];
+  const id = String(quoteId);
+  const now = nowSeconds();
+  const guest = await guestById(db, id);
+  const quote = await statement(db, "SELECT * FROM quotes WHERE id=? AND expires_at>? AND approved_at IS NULL", id, now).first<Quote>();
+  if (guest ? guest.quote_id || guest.declined_at || guest.expires_at <= now : !quote) return conflict();
+  const price = guest ? guestPrice(guest) : null;
+  const items = (price?.items ?? JSON.parse(quote!.items)) as { productId: string; quantity: number }[];
   if (batches.length !== items.length || new Set(batches).size !== items.length) return bad();
   const reservations = await Promise.all(items.map(async (item, index) => {
     const batchId = batches[index];
     if (typeof batchId !== "string" || !internalId.test(batchId)) return null;
     const batch = await statement(db, "SELECT id FROM inventory_batches WHERE id=? AND product_id=?", batchId, item.productId).first();
-    return batch ? statement(db, "INSERT INTO reservations VALUES (?,?,?)", quote.id, batchId, item.quantity) : null;
+    return batch ? statement(db, "INSERT INTO reservations VALUES (?,?,?)", id, batchId, item.quantity) : null;
   }));
   if (reservations.some(row => row === null)) return bad();
+  const prepareGuestQuote = [];
+  if (guest && price) {
+    const { customerId, handoverAt } = data;
+    if (typeof customerId !== "string" || !internalId.test(customerId)) return bad();
+    const run = await statement(db, "SELECT service_date FROM delivery_runs WHERE id=?", String(runId)).first<{ service_date: string }>();
+    if (!run) return conflict();
+    const limit = guest.method === "pickup" ? 3600 : guest.method === "courier" ? 86400 : 604800;
+    if (typeof handoverAt !== "number" || !Number.isSafeInteger(handoverAt) || handoverAt <= now || handoverAt > now + limit ||
+        new Date((handoverAt + 19800) * 1000).toISOString().slice(0, 10) !== run.service_date) return bad();
+    const expiresAt = Math.min(now + 900, handoverAt);
+    prepareGuestQuote.push(
+      statement(db, "INSERT OR IGNORE INTO pricing_versions VALUES (?,?,?)", price.pricingVersion, price.catalogSnapshot, now),
+      statement(db, "INSERT OR IGNORE INTO delivery_rates VALUES (?,?,?)", price.pricingVersion, guest.pin, price.deliveryFeePaise),
+      statement(db, `INSERT INTO quotes (id,customer_id,pin,pricing_version,items,subtotal_paise,delivery_paise,total_paise,expires_at)
+        SELECT q.id,c.id,q.pin,?,?,?,?,?,? FROM checkout_requests q JOIN customers c ON c.id=? AND c.verified_contact=q.phone
+        WHERE q.id=? AND q.expires_at>? AND q.quote_id IS NULL AND q.declined_at IS NULL`,
+        price.pricingVersion, JSON.stringify(items), price.subtotalPaise, price.deliveryFeePaise, price.totalPaise, expiresAt, customerId, id, now),
+      statement(db, "UPDATE checkout_requests SET quote_id=?,service_date=?,handover_at=? WHERE id=?", id, run.service_date, handoverAt, id)
+    );
+  }
   try {
     await db.batch([
+      ...prepareGuestQuote,
       ...reservations.map(row => row!),
       statement(db, "UPDATE quotes SET approved_at=?,address_id=?,run_id=? WHERE id=? AND approved_at IS NULL",
-        nowSeconds(), String(addressId), String(runId), quote.id),
+        now, String(addressId), String(runId), id),
       syncJob(db, "delivery_run", String(runId)),
-      audit(db, "staff", "quote_approved", quote.id)
+      audit(db, "staff", "quote_approved", id)
     ]);
   } catch {
     return conflict();
   }
-  return json({ quoteId: quote.id, approved: true });
+  return json({ quoteId: id, approved: true });
 }
 
 async function handle(request: Request, env: Env) {
@@ -113,10 +139,16 @@ async function handle(request: Request, env: Env) {
     }
   }
 
-  if (request.method === "GET" && route === "checkout/readiness") {
+  if ((request.method === "GET" && route === "checkout/readiness") || (post && route === "checkout/guest-options")) {
     if (env.CHECKOUT_ENABLED !== "true" || !env.COMMERCE_DB || !env.COMMERCE_ADMIN_TOKEN_HASH) return json({ enabled: false });
     paymentConfig(env);
     const pricing = await readPricing(env, true);
+    if (post) {
+      const { body: { pinCode, productId } } = await getBody(request);
+      if (typeof pinCode !== "string" || !pinPattern.test(pinCode) || !productIds.some(id => id === productId)) return bad();
+      const quote = calculateQuote(pricing, pinCode, [{ productId, quantity: 1 }]);
+      return json(quote ? { enabled: true, subtotalPaise: quote.subtotalPaise, deliveryFeePaise: quote.deliveryFeePaise } : { enabled: false });
+    }
     return json({ enabled: pricing.fees.size > 0 });
   }
 
@@ -151,12 +183,45 @@ async function handle(request: Request, env: Env) {
     if (!await requireAdmin(env, request)) return unauthorized();
     if (post && route === "admin/sync-operations") return json(await syncOperations(db, env));
     if (post && route === "admin/approve-quote") return approveQuote(db, (await getBody(request)).body);
+    if (request.method === "GET" && route === "admin/checkout-requests") {
+      const { results } = await statement(db, `SELECT id,pin,product_id,method,phone,address,expires_at
+        FROM checkout_requests WHERE quote_id IS NULL AND declined_at IS NULL AND expires_at>?
+        ORDER BY expires_at LIMIT 100`, nowSeconds()).all();
+      return json({ requests: results });
+    }
+    if (post && route === "admin/decline-checkout") {
+      const { body: { requestId } } = await getBody(request);
+      if (typeof requestId !== "string" || !internalId.test(requestId)) return bad();
+      const now = nowSeconds();
+      const result = await statement(db, `UPDATE checkout_requests SET declined_at=?
+        WHERE id=? AND quote_id IS NULL AND declined_at IS NULL AND expires_at>?`, now, requestId, now).run();
+      return result.meta.changes === 1 ? json({ declined: true }) : conflict();
+    }
+    if (request.method === "GET" && route === "admin/inventory") {
+      const { results } = await statement(db, `SELECT id,product_id,available,reserved,
+        CASE WHEN usable_until>? THEN available-reserved ELSE 0 END AS sellable,usable_until
+        FROM inventory_batches ORDER BY usable_until DESC LIMIT 100`, nowSeconds()).all();
+      return json({ batches: results });
+    }
+    if (post && route === "admin/inventory") {
+      const { body: { id, productId, available, usableUntil } } = await getBody(request);
+      if (typeof id !== "string" || !internalId.test(id) || !productIds.some(value => value === productId) ||
+        typeof available !== "number" || !Number.isSafeInteger(available) || available < 0 ||
+        typeof usableUntil !== "number" || !Number.isSafeInteger(usableUntil) || usableUntil <= nowSeconds()) return bad();
+      const result = await statement(db, `INSERT INTO inventory_batches (id,product_id,available,usable_until) VALUES (?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET available=excluded.available,usable_until=excluded.usable_until
+        WHERE inventory_batches.product_id=excluded.product_id AND inventory_batches.reserved<=excluded.available
+        AND (inventory_batches.reserved=0 OR inventory_batches.usable_until<=excluded.usable_until)`,
+      id, String(productId), available, usableUntil).run();
+      return result.meta.changes === 1 ? json({ updated: true }) : conflict();
+    }
     if (post && route === "admin/release-expired-quotes") {
       const now = nowSeconds();
       // Once a provider order may exist, staff must reconcile it before releasing capacity.
       const eligible = "expires_at<=? AND approved_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM orders WHERE quote_id=quotes.id)";
       await db.batch([
         statement(db, "DELETE FROM commerce_rate_limits WHERE minute<?", Math.floor(now / 60) - 10),
+        statement(db, "DELETE FROM checkout_requests WHERE quote_id IS NULL AND expires_at<?", now - 86400),
         statement(db, `DELETE FROM reservations WHERE quote_id IN (SELECT id FROM quotes WHERE ${eligible})`, now),
         statement(db, `UPDATE quotes SET approved_at=NULL, run_id=NULL WHERE ${eligible}`, now),
         audit(db, "staff", "expired_quote_capacity_released", "quotes")
@@ -165,7 +230,9 @@ async function handle(request: Request, env: Env) {
     }
     if (request.method === "GET" && route === "admin/reconciliation") {
       const [orders, subscriptions, jobs] = await Promise.all([
-        db.prepare("SELECT id,provider_order_id,total_paise,payment_status,fulfilment_status FROM orders ORDER BY rowid DESC LIMIT 100").all(),
+        db.prepare(`SELECT o.id,o.provider_order_id,o.total_paise,o.payment_status,o.fulfilment_status,
+          COALESCE(q.method,'delivery') AS fulfilment_method,q.service_date,q.handover_at FROM orders o
+          LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id ORDER BY o.rowid DESC LIMIT 100`).all(),
         db.prepare("SELECT id,provider_subscription_id,agreed_paise,mandate_status FROM subscriptions ORDER BY rowid DESC LIMIT 100").all(),
         db.prepare("SELECT id,status,attempts FROM sync_jobs WHERE status!='COMPLETE' ORDER BY next_attempt_at LIMIT 100").all()
       ]);
@@ -174,7 +241,25 @@ async function handle(request: Request, env: Env) {
     return json({ error: "Not found." }, 404);
   }
 
-  const customer = await requireCustomer(db, request);
+  const checkoutToken = token(request);
+  const guestRoutes = ["checkout/guest-request", "checkout/guest-status", "checkout/create-order", "checkout/verify"];
+  const hash = post && checkoutToken && guestRoutes.includes(route) ? await accessHash(checkoutToken) : null;
+  const guest = hash ? await guestByHash(db, hash) : null;
+  if (post && route === "checkout/guest-request") {
+    if (env.CHECKOUT_ENABLED !== "true" || !env.COMMERCE_ADMIN_TOKEN_HASH) return manual();
+    if (!hash) return unauthorized();
+    paymentConfig(env);
+    const submitted = await submitGuest(db, env, (await getBody(request)).body, hash);
+    return json(submitted.data, submitted.status);
+  }
+  if (post && route === "checkout/guest-status") {
+    if (!guest) return unauthorized();
+    return json(await guestStatus(db, guest));
+  }
+  const customer = guest
+    ? guest.quote_id && await statement(db, "SELECT id FROM customers WHERE id=(SELECT customer_id FROM quotes WHERE id=?)", guest.quote_id)
+      .first<{ id: string }>()
+    : await requireCustomer(db, request);
   if (!customer) return unauthorized();
 
   if (request.method === "GET" && route === "customer/orders") {
@@ -242,12 +327,17 @@ async function handle(request: Request, env: Env) {
     if (env.CHECKOUT_ENABLED !== "true") return manual();
     const { body } = await getBody(request);
     if (typeof body.quoteId !== "string") return bad();
+    const guestQuote = await guestById(db, body.quoteId);
+    if ((guest || guestQuote) && (!guest || guest.quote_id !== body.quoteId || guest.id !== guestQuote?.id)) return unauthorized();
     const config = paymentConfig(env);
     const quote = await statement(db, "SELECT * FROM quotes WHERE id=? AND customer_id=?", body.quoteId, customer.id).first<Quote>();
     if (!quote?.approved_at || quote.expires_at <= nowSeconds()) return conflict();
     const items = JSON.parse(quote.items) as { productId: string; quantity: number; unitPricePaise: number }[];
+    const method = guest?.method ?? "delivery";
+    const amount = guestTotals(quote.subtotal_paise, quote.delivery_paise, method).totalPaise;
     const current = calculateQuote(await readPricing(env), quote.pin, items);
-    if (!current || current.totalPaise !== quote.total_paise || current.items.some((item,index) => item.unitPricePaise !== items[index].unitPricePaise)) {
+    if (!current || guestTotals(current.subtotalPaise, current.deliveryFeePaise, method).totalPaise !== amount ||
+        current.items.some((item,index) => item.unitPricePaise !== items[index].unitPricePaise)) {
       return json({ error: "Pricing changed. Please request and approve a new quote." }, 409);
     }
     const order = await statement(db, "SELECT * FROM orders WHERE quote_id=?", quote.id).first<Order>();
@@ -257,8 +347,8 @@ async function handle(request: Request, env: Env) {
     try {
       await db.batch([
         statement(db, `INSERT INTO orders (id,quote_id,customer_id,total_paise,payment_status,fulfilment_status)
-          SELECT ?,id,customer_id,total_paise,'PROCESSING','AWAITING_PAYMENT' FROM quotes
-          WHERE id=? AND customer_id=? AND expires_at>? AND approved_at IS NOT NULL`, orderId, quote.id, customer.id, nowSeconds()),
+          SELECT ?,id,customer_id,?,'PROCESSING','AWAITING_PAYMENT' FROM quotes
+          WHERE id=? AND customer_id=? AND expires_at>? AND approved_at IS NOT NULL`, orderId, amount, quote.id, customer.id, nowSeconds()),
         ...items.map(item => statement(db, "INSERT INTO order_items VALUES (?,?,?,?)", orderId, item.productId, item.quantity, item.unitPricePaise)),
         ...items.map(item => syncJob(db, "order_items", `${orderId}:${item.productId}`)),
         syncJob(db, "customer", customer.id),
@@ -269,21 +359,22 @@ async function handle(request: Request, env: Env) {
     }
     // A timeout leaves the local order for staff reconciliation. Repeating the POST cannot create a second provider order.
     const provider = await razorpay<{ id: string; amount: number; currency: string }>(config, "orders", {
-      amount: quote.total_paise, currency: "INR", receipt: orderId, notes: { hhb_order_id: orderId }
+      amount, currency: "INR", receipt: orderId, notes: { hhb_order_id: orderId, fulfilment: method }
     });
-    if (!/^order_[A-Za-z0-9]+$/.test(provider.id) || provider.amount !== quote.total_paise || provider.currency !== "INR") throw new Error("Provider order mismatch");
+    if (!/^order_[A-Za-z0-9]+$/.test(provider.id) || provider.amount !== amount || provider.currency !== "INR") throw new Error("Provider order mismatch");
     await db.batch([
       statement(db, "UPDATE orders SET provider_order_id=? WHERE id=?", provider.id, orderId),
       audit(db, customer.id, "order_created", orderId)
     ]);
-    return json({ orderId, providerOrderId: provider.id, keyId: config.keyId, amount: quote.total_paise, currency: "INR" }, 201);
+    return json({ orderId, providerOrderId: provider.id, keyId: config.keyId, amount, currency: "INR" }, 201);
   }
 
   if (route === "checkout/verify") {
     const { body } = await getBody(request);
     if (typeof body.orderId !== "string" || typeof body.razorpay_payment_id !== "string" || !/^pay_[A-Za-z0-9]+$/.test(body.razorpay_payment_id)) return bad();
     const config = razorpayConfig(env);
-    const order = await statement(db, "SELECT * FROM orders WHERE id=? AND customer_id=?", body.orderId, customer.id).first<Order>();
+    const order = await statement(db, "SELECT * FROM orders WHERE id=? AND customer_id=? AND (? IS NULL OR quote_id=?)",
+      body.orderId, customer.id, guest?.quote_id ?? null, guest?.quote_id ?? null).first<Order>();
     if (!order?.provider_order_id || !await verifySignature(config.secret, `${order.provider_order_id}|${body.razorpay_payment_id}`, body.razorpay_signature)) return unauthorized();
     const payment = await razorpay<ProviderPayment>(config, `payments/${body.razorpay_payment_id}`);
     if (payment.id !== body.razorpay_payment_id) return unauthorized();
