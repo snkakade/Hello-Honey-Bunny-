@@ -1,4 +1,5 @@
 ---
+import ArticleCta from "../../components/ArticleCta.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import Sources from "../../components/Sources.astro";
@@ -12,6 +13,8 @@ const sources = [
 ];
 ---
 <ArticleLayout article={article} h1="Goat milk vs cow milk: what is the difference?">
+  <ArticleCta slot="hero-actions" placement="hero" label="See fresh goat milk" href="/fresh-goat-milk" />
+
   <p class="article-opening">Goat milk and cow milk are both dairy foods containing protein, fat, carbohydrate, vitamins and minerals. They differ in composition, flavour and food behaviour, but neither is universally better for every person.</p>
 
   <section>
@@ -32,6 +35,7 @@ const sources = [
 
     <h2>Cooking</h2>
     <p>Both milks can be used in drinks, sauces, desserts and dairy preparations. Goat milk can also be made into products such as <a href={withBase("/goat-milk-paneer")}>goat milk paneer</a>. Recipe results can vary with the milk's composition and the cooking method.</p>
+    <ArticleCta placement="inline" label="View fresh goat milk packs" href="/fresh-goat-milk" />
   </section>
 
   <DirectAnswer question="Is milk allergy the same as lactose intolerance?">
@@ -45,4 +49,6 @@ const sources = [
 
   <p>For local product information, see <a href={withBase("/fresh-goat-milk")}>fresh goat milk near Pune</a>, the <a href={withBase("/delivery-areas")}>delivery areas</a> and the current <a href={withBase("/request-a-batch")}>batch request</a>.</p>
   <Sources items={sources} />
+
+  <ArticleCta placement="end" label="Buy Now" />
 </ArticleLayout>

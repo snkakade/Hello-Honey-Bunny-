@@ -1,4 +1,5 @@
 ---
+import ArticleCta from "../../components/ArticleCta.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import { getArticle } from "../../data/articles";
@@ -6,6 +7,8 @@ import { withBase } from "../../config/site";
 const article = getArticle("/journal/how-to-store-fresh-goat-milk");
 ---
 <ArticleLayout article={article} h1="How should fresh goat milk be stored?">
+  <ArticleCta slot="hero-actions" placement="hero" label="See pack options" />
+
   <p class="article-opening">Keep fresh goat milk cold, refrigerate it promptly, use clean containers and utensils, and follow the storage and use-by guidance supplied with the specific batch.</p>
   <p>Hello Honey Bunny does not publish one universal shelf-life number because the right guidance depends on how a batch was prepared, packed and supplied.</p>
 
@@ -21,6 +24,7 @@ const article = getArticle("/journal/how-to-store-fresh-goat-milk");
 
     <h2>Follow the batch-specific guidance</h2>
     <p>Use the storage and use-by information supplied with the confirmed batch. If the dairy gives instructions that are more specific than a general online guide, follow the batch information.</p>
+    <ArticleCta placement="inline" label="Find a pack size that suits you" />
   </section>
 
   <DirectAnswer question="What if fresh goat milk has been left unrefrigerated?">
@@ -35,4 +39,6 @@ const article = getArticle("/journal/how-to-store-fresh-goat-milk");
     <h2>Ordering a quantity you can store</h2>
     <p>Before ordering, check that you have enough refrigerator space and choose a quantity you can use within the guidance supplied. Read our <a href={withBase("/journal/how-to-buy-fresh-goat-milk-pune")}>Pune buying checklist</a> or view the current <a href={withBase("/fresh-goat-milk")}>fresh goat milk information</a>.</p>
   </section>
+
+  <ArticleCta placement="end" label="Buy Now" />
 </ArticleLayout>

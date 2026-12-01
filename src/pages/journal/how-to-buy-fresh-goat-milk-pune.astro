@@ -1,4 +1,5 @@
 ---
+import ArticleCta from "../../components/ArticleCta.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import { getArticle } from "../../data/articles";
@@ -6,6 +7,8 @@ import { withBase } from "../../config/site";
 const article = getArticle("/journal/how-to-buy-fresh-goat-milk-pune");
 ---
 <ArticleLayout article={article} h1="Buying fresh goat milk in Pune: what should you check?">
+  <ArticleCta slot="hero-actions" placement="hero" label="Try one pack" />
+
   <p class="article-opening">Before ordering fresh goat milk, check where it comes from, whether the current batch is available, how it should be stored and whether pickup or delivery is practical for your area.</p>
 
   <DirectAnswer question="Where was the milk produced?">
@@ -24,6 +27,7 @@ const article = getArticle("/journal/how-to-buy-fresh-goat-milk-pune");
 
     <h2>Is pickup or delivery available?</h2>
     <p>Ask before ordering. At Hello Honey Bunny, fulfilment depends on your location, requested quantity, the current batch and the practical route for that day. A listed area is not a permanent promise of a delivery slot. Our <a href={withBase("/journal/goat-milk-near-me-pune")} data-analytics-location="journal_buying_guide_pickup">Pune pickup and delivery guide</a> explains what to confirm for either option.</p>
+    <ArticleCta placement="inline" label="Compare pack options" />
   </section>
 
   <section class="checklist-block">
@@ -42,5 +46,7 @@ const article = getArticle("/journal/how-to-buy-fresh-goat-milk-pune");
     <p>We consider requests across Pune and selected nearby PCMC and local areas from our Kunjirwadi base. See the current <a href={withBase("/delivery-areas")}>delivery-area guidance</a>, then send your area and quantity through the <a href={withBase("/request-a-batch")}>batch request</a>.</p>
   </DirectAnswer>
 
-  <a class="button button-primary" href={withBase("/fresh-goat-milk")} data-analytics-event="article_cta_click" data-analytics-label="View fresh goat milk information" data-article-slug="how-to-buy-fresh-goat-milk-pune">View fresh goat milk information</a>
+  <a class="text-link" href={withBase("/fresh-goat-milk")} data-analytics-event="article_cta_click" data-analytics-label="View fresh goat milk information" data-article-slug="how-to-buy-fresh-goat-milk-pune">View fresh goat milk information</a>
+
+  <ArticleCta placement="end" label="Buy Now" />
 </ArticleLayout>
