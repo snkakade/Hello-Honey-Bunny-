@@ -341,6 +341,10 @@ test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed 
     expect.arrayContaining(["consent", "default", expect.objectContaining({ analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" })]),
     expect.arrayContaining(["config", "G-FG3ZSPHSCJ", expect.objectContaining({ send_page_view: false })])
   ]));
+  expect(initialCommands.some(entry => entry[0] === "event" && entry[1] === "page_view")).toBeFalsy();
+  await page.getByRole("button", { name: "Manage Cookies" }).click();
+  await page.locator("[data-cookie-manager] input[name=analytics]").check();
+  await page.getByRole("button", { name: "Save choices" }).click();
   const whatsapp = page.locator("a[href*='wa.me/']").first();
   await whatsapp.evaluate((link) => link.addEventListener("click", (event) => event.preventDefault(), { once: true }));
   await whatsapp.click();
@@ -349,6 +353,82 @@ test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed 
     expect.arrayContaining(["event", "whatsapp_click", expect.objectContaining({ destination_hostname: "wa.me", placement: "content" })])
   ]));
   expect(eventCommands.some((entry) => entry[1] === "generate_lead")).toBeFalsy();
+});
+
+test("landing analytics reports funnel steps without leaking entered PINs or URL fields", async ({ page }) => {
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 7050 } }));
+  await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp handoff" }));
+  const handoffs = [];
+  await page.exposeFunction("captureOrderIntent", payload => handoffs.push(payload));
+  await page.goto("/try-fresh-goat-milk-in-pune?utm_source=example&utm_campaign=launch&email=hidden@example.com&pin=411008");
+  await page.getByRole("button", { name: "Manage Cookies" }).click();
+  await page.getByRole("button", { name: "Reject all" }).click();
+  await page.getByRole("radio", { name: "1 litre" }).check();
+  expect(await page.evaluate(() => window.dataLayer.some(entry => entry[0] === "event"))).toBe(false);
+
+  await page.getByRole("button", { name: "Cookie settings" }).click();
+  await page.locator("[data-cookie-manager] input[name=analytics]").check();
+  await page.getByRole("button", { name: "Save choices" }).click();
+  await page.evaluate(() => {
+    const push = window.gtag;
+    window.gtag = (op, event, payload) => {
+      if (op === "event" && event === "order_enquiry_handoff") window.captureOrderIntent(payload);
+      push(op, event, payload);
+    };
+  });
+  await page.getByRole("radio", { name: "500 ml" }).check();
+  await page.locator(".faq-list summary").first().click();
+  await page.getByRole("button", { name: "Next product image" }).click();
+  await page.getByLabel("Delivery PIN code").fill("411008");
+  await expect(page.locator("#trial-delivery-fee")).toContainText("₹70.50");
+  await expect.poll(() => page.evaluate(() => window.dataLayer.some(entry => entry[1] === "gallery_image_view"))).toBe(true);
+  const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
+  expect(events.filter(entry => entry[1] === "page_view")).toHaveLength(1);
+  expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
+    "pack_selected", "faq_open", "gallery_image_view", "delivery_check_result", "delivery_quote_result"
+  ]));
+  expect(events.find(entry => entry[1] === "page_view")[2]).toMatchObject({
+    content_group: "buying_landing", page_location: expect.stringContaining("utm_source=example&utm_campaign=launch")
+  });
+  expect(JSON.stringify(events)).not.toMatch(/411008|hidden@example.com/);
+  await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
+  await expect.poll(() => handoffs).toEqual([expect.objectContaining({
+    content_group: "buying_landing", pack_size: "500 ml", service_area_context: "possible_route", contact_method: "whatsapp"
+  })]);
+  expect(JSON.stringify(handoffs)).not.toMatch(/411008|hidden@example.com/);
+});
+
+test("subscription and business enquiries emit distinct key events without contact details", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("hhb_consent_v2", JSON.stringify({ analytics: true, advertising: false, personalization: false }));
+    window.open = () => null;
+  });
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.goto("/goat-milk-subscription");
+  const plan = page.locator("[data-subscription-plan]").first();
+  await plan.evaluate(link => link.addEventListener("click", event => event.preventDefault(), { once: true }));
+  await plan.click();
+  expect(await page.evaluate(() => window.dataLayer.find(entry => entry[1] === "subscription_enquiry_handoff")[2])).toMatchObject({
+    pack_size: "500 ml", subscription_frequency: "daily", placement: "subscription_plan"
+  });
+
+  await page.goto("/for-chefs-and-retailers");
+  await page.locator("#business-contact").fill("Private Customer");
+  await page.locator("#business-phone").fill("9876543210");
+  await page.locator("#business-email").fill("private@example.com");
+  await page.locator("#business-location").fill("411008");
+  await page.locator("#business-message").fill("Private order notes");
+  await page.locator("#business-type").selectOption({ label: "Retail enquiry" });
+  await page.locator("#business-product").selectOption({ label: "Fresh Goat Milk" });
+  await page.locator("#business-method").selectOption("email");
+  await page.getByRole("button", { name: "Prepare business enquiry" }).click();
+  const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
+  expect(events.find(entry => entry[1] === "business_enquiry_handoff")[2]).toMatchObject({
+    contact_method: "email", content_group: "business", placement: "business_enquiry"
+  });
+  expect(JSON.stringify(events)).not.toMatch(/Private Customer|9876543210|private@example.com|411008|Private order notes/);
 });
 
 test("cookie controls expose four categories and persist denied or accepted choices", async ({ page }) => {

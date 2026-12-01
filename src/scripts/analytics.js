@@ -1,3 +1,5 @@
+import { analyticsContext } from "./analytics-context";
+
 const analytics = window.hhbAnalytics;
 
 if (analytics) {
@@ -8,33 +10,57 @@ if (analytics) {
   const scrollMarks = new Set();
   const safeText = (value = "") => String(value).trim().replace(/\s+/g, " ").replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[email]").replace(/\+?\d[\d\s()-]{7,}\d/g, "[phone]").slice(0, 100);
   const destination = (url) => { try { const parsed = new URL(url, location.origin); return parsed.origin === location.origin ? parsed.pathname : parsed.hostname; } catch { return "unknown"; } };
+  const readChoices = () => { try { return JSON.parse(localStorage.getItem(analytics.preferenceKey) || "null"); } catch { return null; } };
+  let choices = readChoices();
+  const canonicalPath = document.querySelector('link[rel="canonical"]')?.getAttribute("href");
+  const isMissingPage = canonicalPath && new URL(canonicalPath).pathname === "/404";
+  const context = analyticsContext(isMissingPage ? new URL("/404", location.origin) : location.href, document.referrer);
+  const pagePath = isMissingPage ? "/404" : location.pathname.replace(/\/$/, "") || "/";
+  const groups = {
+    "/": "home",
+    "/try-fresh-goat-milk-in-pune": "buying_landing",
+    "/fresh-goat-milk": "product",
+    "/goat-milk-paneer": "product",
+    "/products": "catalog",
+    "/request-a-batch": "batch_checkout",
+    "/goat-milk-subscription": "subscription",
+    "/delivery-areas": "delivery",
+    "/for-chefs-and-retailers": "business"
+  };
+  const pageGroup = groups[pagePath.replace(/^\/Hello-Honey-Bunny-/, "") || "/"] || (pagePath.startsWith("/journal") ? "journal" : "information");
+  window.gtag("config", analytics.measurementId, {
+    ...context, send_page_view: false, allow_google_signals: true,
+    allow_ad_personalization_signals: choices?.personalization === true
+  });
+
   const track = (name, parameters = {}) => {
-    if (typeof window.gtag !== "function") return;
-    const clean = Object.fromEntries(Object.entries({ page_path: location.pathname, ...parameters }).filter(([, value]) => value !== undefined && value !== null && value !== ""));
-    window.gtag("event", name, clean);
+    if (choices?.analytics !== true || typeof window.gtag !== "function") return false;
+    const clean = Object.fromEntries(Object.entries(parameters).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    window.gtag("event", name, { ...clean, ...context, page_path: pagePath, content_group: pageGroup });
+    return true;
   };
   window.hhbTrack = track;
-  // A future backend/CRM success callback may call this. A handoff alone is not a confirmed lead.
   window.hhbTrackConfirmedLead = (parameters = {}) => track("generate_lead", parameters);
-  const readChoices = () => { try { return JSON.parse(localStorage.getItem(analytics.preferenceKey) || "null"); } catch { return null; } };
-  function applyChoices(choices, source) {
-    const normalized = { analytics: !!choices.analytics, advertising: !!choices.advertising, personalization: !!choices.personalization };
+  function applyChoices(preferences, source) {
+    const normalized = { analytics: !!preferences.analytics, advertising: !!preferences.advertising, personalization: !!preferences.personalization };
     try { localStorage.setItem(analytics.preferenceKey, JSON.stringify(normalized)); } catch { /* Applies for this page even without persistence. */ }
     window.gtag("consent", "update", {
       analytics_storage: normalized.analytics ? "granted" : "denied", ad_storage: normalized.advertising ? "granted" : "denied",
       ad_user_data: normalized.advertising ? "granted" : "denied", ad_personalization: normalized.personalization ? "granted" : "denied"
     });
     window.gtag("set", "allow_ad_personalization_signals", normalized.personalization);
+    choices = normalized;
+    syncMeasurement();
     track("consent_update", { element_type: "consent_control", placement: source, analytics_consent: normalized.analytics ? "granted" : "denied", advertising_consent: normalized.advertising ? "granted" : "denied", personalization_consent: normalized.personalization ? "granted" : "denied" });
     banner.hidden = true;
     if (manager.open) manager.close();
   }
   function openManager() {
-    const choices = readChoices() || {};
+    const saved = choices || {};
     const fields = manager.querySelector("form").elements;
-    fields.analytics.checked = !!choices.analytics;
-    fields.advertising.checked = !!choices.advertising;
-    fields.personalization.checked = !!choices.personalization;
+    fields.analytics.checked = !!saved.analytics;
+    fields.advertising.checked = !!saved.advertising;
+    fields.personalization.checked = !!saved.personalization;
     manager.showModal();
   }
   banner.querySelector("[data-consent-accept]").addEventListener("click", () => applyChoices({ analytics: true, advertising: true, personalization: true }, "initial_banner"));
@@ -50,29 +76,117 @@ if (analytics) {
   });
   if (!readChoices()) banner.hidden = false;
 
-  const pageView = () => track("page_view", { element_type: "page" });
-  pageView(); addEventListener("popstate", pageView); document.addEventListener("astro:page-load", pageView);
-  document.addEventListener("focusin", (event) => { const form = event.target.closest("form"); if (form && !startedForms.has(form)) { startedForms.add(form); track("form_start", { element_type: "form", placement: form.id || "unnamed_form" }); } });
+  let pageRecorded = false;
+  document.addEventListener("focusin", (event) => {
+    const form = event.target.closest("main form");
+    if (form && !startedForms.has(form) && track("form_start", { element_type: "form", placement: form.id || "unnamed_form" })) {
+      startedForms.add(form);
+    }
+  });
   document.addEventListener("click", (event) => {
-    const target = event.target.closest("a[href],button");
-    if (!target || target.matches("[data-consent-accept],[data-consent-manage],[data-consent-save],[data-consent-reject],[data-consent-settings],.cookie-manager-close")) return;
+    const target = event.target.closest("a[href],button,summary");
+    if (choices?.analytics !== true || !target || target.matches("[data-consent-accept],[data-consent-manage],[data-consent-save],[data-consent-reject],[data-consent-settings],.cookie-manager-close")) return;
     const placement = target.dataset.analyticsLocation || (target.closest("header") ? "header" : target.closest("footer") ? "footer" : target.closest("form") ? "form" : "content");
     const base = { placement, link_text: safeText(target.dataset.analyticsLabel || target.textContent || target.getAttribute("aria-label")), element_type: target.tagName.toLowerCase() };
-    track("ui_click", base); if (target.matches(".button,[data-analytics-label]")) track("cta_click", base);
+    const detail = target.closest("details");
+    if (target.matches("summary") && detail) {
+      if (!detail.open) track(detail.closest(".faq-list") ? "faq_open" : "product_detail_open", {
+        ...base, content_topic: base.link_text, section_id: detail.closest("section[id]")?.id
+      });
+      return;
+    }
+    track("ui_click", base);
+    if (target.matches(".button,[data-analytics-label]")) track("cta_click", { ...base, cta_name: base.link_text });
     if (!target.matches("a[href]")) return;
     const href = target.getAttribute("href") || "";
     if (href.startsWith("mailto:")) track("email_click", base);
     else if (href.startsWith("tel:")) track("phone_click", base);
-    else if (/wa\.me\//i.test(href)) track("whatsapp_click", { ...base, destination_hostname: "wa.me" });
+    else if (destination(href) === "wa.me") {
+      track("whatsapp_click", { ...base, destination_hostname: "wa.me" });
+      if (target.hasAttribute("data-subscription-plan")) {
+        const plan = { placement, pack_size: target.dataset.packSize, subscription_frequency: target.dataset.subscriptionPlan };
+        track("subscription_plan_selected", plan);
+        track("subscription_enquiry_handoff", { ...plan, contact_method: "whatsapp" });
+      }
+    }
     else if (/linkedin\.com|instagram\.com|facebook\.com|youtube\.com/i.test(href)) track("social_click", { ...base, destination_hostname: destination(href) });
     else if (/\.(pdf|docx?|xlsx?|csv|zip)(?:$|[?#])/i.test(href)) track("file_download", { ...base, destination_path: destination(href) });
     else if (/^https?:/i.test(href) && new URL(href).origin !== location.origin) track("outbound_click", { ...base, destination_hostname: destination(href) });
   });
-  addEventListener("scroll", () => { const height = document.documentElement.scrollHeight - innerHeight; const percent = height <= 0 ? 100 : Math.min(100, Math.round((scrollY / height) * 100)); [25, 50, 75, 90, 100].forEach((mark) => { if (percent >= mark && !scrollMarks.has(mark)) { scrollMarks.add(mark); track("scroll_depth", { percent_scrolled: mark, element_type: "page" }); } }); }, { passive: true });
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver((entries) => entries.forEach((entry) => { if (!entry.isIntersecting) return; const section = entry.target; const label = section.id || section.getAttribute("aria-label") || section.querySelector("h1,h2")?.textContent; const sectionId = safeText(label).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""); if (sectionId && !viewedSections.has(sectionId)) { viewedSections.add(sectionId); track("section_view", { section_id: sectionId, element_type: "section" }); } }), { threshold: 0.5 });
-    document.querySelectorAll("main section").forEach((section) => observer.observe(section));
+  let scrollFrame;
+  addEventListener("scroll", () => {
+    if (choices?.analytics !== true || scrollFrame !== undefined) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = undefined;
+      const distance = document.documentElement.scrollHeight - innerHeight;
+      if (distance < 1) return;
+      const percent = (scrollY + 1) / distance * 100;
+      for (const mark of [25, 50, 75, 90, 100]) {
+        if (percent >= mark && !scrollMarks.has(mark) && track("scroll_depth", { percent_scrolled: mark })) scrollMarks.add(mark);
+      }
+    });
+  }, { passive: true });
+  const sections = document.querySelectorAll("main section");
+  const observer = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting || document.hidden) continue;
+      const section = entry.target;
+      const label = section.id || section.getAttribute("aria-label") || section.querySelector("h1,h2")?.textContent;
+      const sectionId = safeText(label).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+      if (sectionId && !viewedSections.has(sectionId) && track("section_view", { section_id: sectionId })) viewedSections.add(sectionId);
+    }
+  }, { rootMargin: "0px 0px -30% 0px" }) : null;
+
+  document.querySelectorAll("video").forEach(video => {
+    let started = false;
+    const progress = new Set();
+    const placement = video.id || "content_video";
+    video.addEventListener("play", () => {
+      if (!started && track("video_start", { element_type: "video", placement })) started = true;
+    });
+    video.addEventListener("timeupdate", () => {
+      if (!video.duration || choices?.analytics !== true) return;
+      const percent = video.currentTime / video.duration * 100;
+      for (const mark of [25, 50, 75]) {
+        if (percent >= mark && !progress.has(mark)) {
+          progress.add(mark);
+          track("video_progress", { element_type: "video", placement, video_percent: mark });
+        }
+      }
+    });
+    video.addEventListener("ended", () => track("video_complete", { element_type: "video", placement }));
+  });
+
+  let visibleSince = null;
+  let visibleTime = 0;
+  let engagementTimer;
+  const engagementMarks = [10, 30, 60, 120];
+  function syncVisibility() {
+    clearTimeout(engagementTimer);
+    if (visibleSince !== null) {
+      visibleTime += performance.now() - visibleSince;
+      visibleSince = null;
+    }
+    if (choices?.analytics !== true || document.hidden) return;
+    while (engagementMarks.length && visibleTime >= engagementMarks[0] * 1000) {
+      track("engaged_view", { engagement_seconds: engagementMarks.shift() });
+    }
+    if (!engagementMarks.length) return;
+    visibleSince = performance.now();
+    engagementTimer = setTimeout(syncVisibility, Math.max(0, engagementMarks[0] * 1000 - visibleTime));
   }
-  document.querySelectorAll("video").forEach((video) => { let started = false; const progress = new Set(); video.addEventListener("play", () => { if (!started) { started = true; track("video_start", { element_type: "video", placement: video.id || "content_video" }); } }); video.addEventListener("timeupdate", () => { if (!video.duration) return; const percent = Math.floor((video.currentTime / video.duration) * 100); [25, 50, 75].forEach((mark) => { if (percent >= mark && !progress.has(mark)) { progress.add(mark); track("video_progress", { element_type: "video", percent_scrolled: mark }); } }); }); video.addEventListener("ended", () => track("video_complete", { element_type: "video", placement: video.id || "content_video" })); });
-  [10, 30, 60].forEach((seconds) => setTimeout(() => { if (!document.hidden) track("engaged_view", { engagement_seconds: seconds, element_type: "page" }); }, seconds * 1000));
+
+  function syncMeasurement() {
+    if (choices?.analytics === true) {
+      if (!pageRecorded) {
+        pageRecorded = track("page_view", { element_type: "page" });
+      }
+      sections.forEach(section => observer?.observe(section));
+    } else {
+      observer?.disconnect();
+    }
+    syncVisibility();
+  }
+  document.addEventListener("visibilitychange", syncVisibility);
+  syncMeasurement();
 }

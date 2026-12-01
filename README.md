@@ -59,9 +59,7 @@ For Cloudflare Pages use:
 
 The production GA4 web stream uses Measurement ID `G-FG3ZSPHSCJ`. Set `VITE_GA_MEASUREMENT_ID` in the deployment environment; the Google tag is omitted if it is missing or invalid.
 
-The Google tag starts with Consent Mode v2 storage denied. Optional storage changes only after the visitor chooses. The site records privacy-safe interaction context and never sends form values or message contents. A WhatsApp or email handoff records `form_submit`; `generate_lead` is reserved for a future genuine backend/CRM success signal.
-
-After the first `generate_lead` arrives, mark it as a key event in GA4. For reporting on `lead_type`, `contact_method`, and `link_location`, register those event parameters as event-scoped custom dimensions in GA4.
+The Google tag starts with Consent Mode v2 storage denied. The website sends its custom events only when visitors opt in to Analytics. See [GA4 measurement and reporting](docs/ga4-measurement.md) for the sitewide event map, key-event settings and landing-page funnel.
 
 The GitHub Pages workflow sets `GITHUB_PAGES=true`; Astro then applies `/Hello-Honey-Bunny-/` as the base path for preview assets and internal links. Canonical tags continue to target the production domain.
 

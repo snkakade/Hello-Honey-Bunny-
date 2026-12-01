@@ -91,6 +91,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   if (form && pinInput && fallback && price && deliveryFee && packTotal && priceLabel && planComparison && subscription && sizeSelect && frequencySelect && timing && timingTitle && timingDetail && stock && result && button) {
     const pinPattern = /^[1-9][0-9]{5}$/;
     let checkedPin = "";
+    const track = (name: string, data: Record<string, string | undefined>) => Reflect.get(window, "hhbTrack")?.(name, { placement: "trial_order", ...data });
     let coverage: "possible_route" | "manual_check" = "manual_check";
     const labelButton = (label: string) => {
       button.textContent = label;
@@ -123,6 +124,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         result.textContent = "We’ll need to check this PIN code personally. Ask us on WhatsApp about delivery or pickup.";
       }
       labelButton(matched ? "Continue on WhatsApp" : "Ask on WhatsApp");
+      track("delivery_check_result", { service_area_context: coverage });
     };
 
     const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
@@ -165,6 +167,13 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       const pack = trialPacks.find(pack => pack.size === selected);
       return pack ? { kind: "one_off", size: pack.size } : null;
     };
+    const trackSelection = () => {
+      const order = selection();
+      if (order?.kind === "one_off") track("pack_selected", { pack_size: order.size });
+      else if (order?.kind === "subscription") track("subscription_plan_selected", {
+        pack_size: order.sizeMl === 1000 ? "1 litre" : "500 ml", subscription_frequency: order.frequency
+      });
+    };
     const syncPrice = () => {
       const order = selection();
       if (!order) return;
@@ -191,7 +200,9 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       planComparison.textContent = `${quote.deliveries} planned deliveries. Includes ${formatTrialPrice(quote.deliveryPaise)} delivery (${formatTrialPrice(subscriptionDeliveryPaise)} per drop). ${comparison}${savings}`;
     };
     form.addEventListener("change", event => {
-      if (event.target !== pinInput) syncPrice();
+      if (event.target === pinInput) return;
+      syncPrice();
+      trackSelection();
     });
     window.addEventListener("pageshow", syncPrice);
     pinInput.addEventListener("input", () => {
@@ -218,6 +229,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         if (pack) {
           pack.checked = true;
           syncPrice();
+          trackSelection();
         }
         const focusTarget = link.hasAttribute("data-trial-pin") ? pinInput : selectedPack();
         focusTarget?.focus({ preventScroll: true });
@@ -237,6 +249,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         pinInput.setAttribute("aria-invalid", "true");
         result.dataset.state = "invalid";
         result.textContent = "Enter a valid 6-digit PIN code.";
+        track("form_validation_error", { form_name: "trial_order", error_type: "invalid_pin" });
         pinInput.focus();
         return;
       }
@@ -250,7 +263,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       const whatsapp = whatsappUrl(trialCheckoutMessage(order, pin));
 
       // Track the handoff with fixed metadata only. The enquiry details go to WhatsApp.
-      Reflect.get(window, "hhbTrack")?.("batch_request_handoff", {
+      const handoff = {
         form_type: order.kind === "one_off" ? "first_batch" : "subscription",
         product_id: form.dataset.trialProduct,
         pack_size: order.kind === "one_off" ? order.size : `${order.sizeMl} ml`,
@@ -258,6 +271,10 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         cta_location: "trial_order",
         contact_method: "whatsapp",
         service_area_context: coverage
+      };
+      Reflect.get(window, "hhbTrack")?.("batch_request_handoff", handoff);
+      track(order.kind === "one_off" ? "order_enquiry_handoff" : "subscription_enquiry_handoff", {
+        ...handoff, pack_size: order.kind === "subscription" && order.sizeMl === 1000 ? "1 litre" : handoff.pack_size
       });
       window.location.assign(whatsapp);
     });
