@@ -8,82 +8,39 @@ const article = getArticle("/journal/goat-milk-near-me-pune");
 const buyUrl = withBase("/try-fresh-goat-milk-in-pune#trial-request");
 ---
 <ArticleLayout article={article} h1="How to plan goat milk pickup or delivery in Pune">
-  <div slot="hero-actions" class="guide-hero-action">
-    <a class="button button-primary" href={buyUrl} data-analytics-location="journal_pickup_delivery_hero" data-analytics-label="Try one pack from the Pune guide">Try one pack <span aria-hidden="true">→</span></a>
-  </div>
+  <a slot="hero-actions" class="button button-primary journal-hero-action" href={buyUrl} data-analytics-location="journal_pickup_delivery_hero" data-analytics-label="Try one pack from the Pune guide">Try one pack <span aria-hidden="true">→</span></a>
 
-  <div class="pickup-guide">
-    <p class="article-opening">The closest dairy on a map may still be a difficult trip if you cannot collect the milk and get it into the fridge promptly. Start with where you will be on the day and when someone can receive the order.</p>
+  <p class="article-opening">The closest dairy on a map may still be a difficult trip if you cannot collect the milk and get it into the fridge promptly. Start with where you will be on the day and when someone can receive the order.</p>
 
-    <section class="guide-topic">
-      <h2>When is delivery the practical option?</h2>
-      <p>Delivery may suit you if someone can receive the milk during the confirmed window and refrigerate it promptly. If the delivery address is different from where you usually order, share the locality or PIN code for that address when you enquire.</p>
-      <p>Look up your locality on our <a href={withBase("/delivery-areas")}>Pune and PCMC delivery routes</a> page. Scheduled service days give you a starting point. We confirm the current batch, route day and delivery window before accepting an order. For boundary areas such as Wakad and Shivajinagar, we review the address before assigning a route.</p>
-      <a class="text-link guide-inline-action" href={buyUrl} data-analytics-location="journal_pickup_delivery_mid" data-analytics-label="Browse pack options after delivery guidance">Browse pack options <span aria-hidden="true">→</span></a>
-    </section>
+  <section>
+    <h2>When is delivery the practical option?</h2>
+    <p>Delivery may suit you if someone can receive the milk during the confirmed window and refrigerate it promptly. If the delivery address is different from where you usually order, share the locality or PIN code for that address when you enquire.</p>
+    <p>Look up your locality on our <a href={withBase("/delivery-areas")}>Pune and PCMC delivery routes</a> page. Scheduled service days give you a starting point. We confirm the current batch, route day and delivery window before accepting an order. For boundary areas such as Wakad and Shivajinagar, we review the address before assigning a route.</p>
+    <a class="text-link guide-inline-action" href={buyUrl} data-analytics-location="journal_pickup_delivery_mid" data-analytics-label="Browse pack options after delivery guidance">Browse pack options <span aria-hidden="true">→</span></a>
+  </section>
 
-    <section class="guide-topic">
-      <h2>What should you confirm before planning pickup?</h2>
-      <p>Ask whether pickup is available for your batch and confirm the collection time before travelling. Plan the trip so you can refrigerate the milk promptly. Ask what storage and use-by instructions apply to the batch and follow the guidance supplied at handover.</p>
-      <p>If you need more time on the way home, consult our <a href={withBase("/journal/how-to-store-fresh-goat-milk")}>goat milk storage guide</a> before choosing your collection window.</p>
-    </section>
+  <section>
+    <h2>What should you confirm before planning pickup?</h2>
+    <p>Ask whether pickup is available for your batch and confirm the collection time before travelling. Plan the trip so you can refrigerate the milk promptly. Ask what storage and use-by instructions apply to the batch and follow the guidance supplied at handover.</p>
+    <p>If you need more time on the way home, consult our <a href={withBase("/journal/how-to-store-fresh-goat-milk")}>goat milk storage guide</a> before choosing your collection window.</p>
+  </section>
 
-    <DirectAnswer question="What if the proposed time does not work?">
-      <p>Tell us when someone can receive the milk or when you can collect it. We can check which options are practical for your quantity and area before you decide.</p>
-    </DirectAnswer>
+  <DirectAnswer question="What if the proposed time does not work?">
+    <p>Tell us when someone can receive the milk or when you can collect it. We can check which options are practical for your quantity and area before you decide.</p>
+  </DirectAnswer>
 
-    <p class="guide-related">For pack sizes and current ordering information, see our <a href={withBase("/fresh-goat-milk")} data-analytics-location="journal_pickup_delivery_related" data-analytics-label="View fresh goat milk availability">fresh goat milk page</a>.</p>
+  <p>For pack sizes and current ordering information, see our <a href={withBase("/fresh-goat-milk")} data-analytics-location="journal_pickup_delivery_related" data-analytics-label="View fresh goat milk availability">fresh goat milk page</a>.</p>
 
-    <section class="guide-order" aria-labelledby="journal-buy-title">
-      <div>
-        <h2 id="journal-buy-title">Fresh goat milk for your first order</h2>
-        <p>Start with a single pack. No subscription required.</p>
-      </div>
-      <a class="button button-primary" href={buyUrl} data-analytics-location="journal_pickup_delivery_buy" data-analytics-label="Buy Now from the pickup and delivery guide">Buy Now <span aria-hidden="true">→</span></a>
-    </section>
-  </div>
+  <section class="guide-order" aria-labelledby="journal-buy-title">
+    <div>
+      <h2 id="journal-buy-title">Fresh goat milk for your first order</h2>
+      <p>Start with a single pack. No subscription required.</p>
+    </div>
+    <a class="button button-primary" href={buyUrl} data-analytics-location="journal_pickup_delivery_buy" data-analytics-label="Buy Now from the pickup and delivery guide">Buy Now <span aria-hidden="true">→</span></a>
+  </section>
 </ArticleLayout>
 
 <style>
-  :global(.article-header:has(.guide-hero-action)) {
-    gap: clamp(1.5rem, 4vw, 4rem);
-    padding-block: clamp(1.75rem, 4vw, 3.75rem);
-  }
-
-  :global(.article-header:has(.guide-hero-action) h1) {
-    font-size: clamp(2.25rem, 5.2vw, 4.5rem);
-    line-height: 1.04;
-  }
-
-  .guide-hero-action {
-    margin-block: 1rem 1.5rem;
-  }
-
-  .pickup-guide {
-    display: grid;
-    gap: clamp(1.75rem, 4vw, 3rem);
-  }
-
-  .pickup-guide .article-opening, .guide-related {
-    margin: 0;
-    max-width: 64ch;
-  }
-
-  .guide-topic {
-    border-top: 1px solid var(--line);
-    padding-top: clamp(1.5rem, 3vw, 2.5rem);
-  }
-
-  .guide-topic h2, .pickup-guide :global(.direct-answer h2) {
-    font-size: clamp(1.8rem, 4vw, 2.85rem);
-    line-height: 1.1;
-    margin: 0 0 .85rem;
-  }
-
-  .guide-topic > :last-child {
-    margin-bottom: 0;
-  }
-
   .guide-inline-action {
     display: inline-flex;
     align-items: center;

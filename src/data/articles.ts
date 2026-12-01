@@ -9,6 +9,7 @@ export interface ArticleSummary {
   displayDate: string;
   readingTime: string;
   image: string;
+  thumbnail?: string;
   imageAlt: string;
   imageWidth: number;
   imageHeight: number;
@@ -25,6 +26,7 @@ export const articles: ArticleSummary[] = [
     displayDate: "23 October 2026",
     readingTime: "2 minute read",
     image: "/assets/images/editorial/pune-delivery-landscape.webp",
+    thumbnail: "/assets/images/editorial/pune-delivery-landscape-journal-card.webp",
     imageAlt: "Illustration of a milk delivery vehicle driving through a rural landscape",
     imageWidth: 1672,
     imageHeight: 941
@@ -40,6 +42,7 @@ export const articles: ArticleSummary[] = [
     displayDate: "23 October 2026",
     readingTime: "6 minute read",
     image: "/assets/images/editorial/dairy-still-life.webp",
+    thumbnail: "/assets/images/editorial/dairy-still-life-journal-card.webp",
     imageAlt: "Fresh goat milk arranged in a warm small-batch dairy still life",
     imageWidth: 1448,
     imageHeight: 1086
@@ -54,6 +57,7 @@ export const articles: ArticleSummary[] = [
     displayDate: "27 September 2026",
     readingTime: "8 minute read",
     image: "/assets/images/editorial/goat-milk-nutrition-guide.webp",
+    thumbnail: "/assets/images/editorial/goat-milk-nutrition-guide-journal-card.webp",
     imageAlt: "Illustration of goat milk, a drinking glass and a goat in a Deccan farm landscape",
     imageWidth: 1448,
     imageHeight: 1086
@@ -68,6 +72,7 @@ export const articles: ArticleSummary[] = [
     displayDate: "27 September 2026",
     readingTime: "6 minute read",
     image: "/assets/images/editorial/buy-goat-milk-pune.webp",
+    thumbnail: "/assets/images/editorial/buy-goat-milk-pune-journal-card.webp",
     imageAlt: "Illustration of fresh milk bottles beginning a local delivery journey towards Pune",
     imageWidth: 1448,
     imageHeight: 1086
@@ -82,6 +87,7 @@ export const articles: ArticleSummary[] = [
     displayDate: "27 September 2026",
     readingTime: "7 minute read",
     image: "/assets/images/editorial/goat-milk-vs-cow-milk.webp",
+    thumbnail: "/assets/images/editorial/goat-milk-vs-cow-milk-journal-card.webp",
     imageAlt: "Balanced illustration of two milk vessels with a goat and cow in neighbouring fields",
     imageWidth: 1448,
     imageHeight: 1086
@@ -96,6 +102,7 @@ export const articles: ArticleSummary[] = [
     displayDate: "27 September 2026",
     readingTime: "5 minute read",
     image: "/assets/images/editorial/store-goat-milk-safely.webp",
+    thumbnail: "/assets/images/editorial/store-goat-milk-safely-journal-card.webp",
     imageAlt: "Illustration of an upright milk bottle stored neatly on a refrigerator shelf",
     imageWidth: 1448,
     imageHeight: 1086
