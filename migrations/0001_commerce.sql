@@ -75,3 +75,9 @@ CREATE TRIGGER release_run_after_quote_release AFTER UPDATE OF approved_at ON qu
 WHEN OLD.approved_at IS NOT NULL AND NEW.approved_at IS NULL BEGIN
  UPDATE delivery_runs SET reserved=reserved-1 WHERE id=OLD.run_id;
 END;
+
+CREATE TABLE commerce_rate_limits (
+ bucket_key TEXT NOT NULL, minute INTEGER NOT NULL, requests INTEGER NOT NULL CHECK(requests>0),
+ PRIMARY KEY(bucket_key,minute)
+);
+CREATE INDEX commerce_rate_limits_minute ON commerce_rate_limits(minute);

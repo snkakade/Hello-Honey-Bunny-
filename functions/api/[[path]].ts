@@ -94,9 +94,17 @@ async function handle(request: Request, env: Env) {
   if (post && route !== "webhooks/razorpay" && request.headers.has("origin") &&
       request.headers.get("origin") !== new URL(request.url).origin) return unauthorized();
 
-  if (env.COMMERCE_LIMITER && route !== "webhooks/razorpay") {
-    const key = request.headers.get("cf-connecting-ip") ?? "unknown";
-    if (!(await env.COMMERCE_LIMITER.limit({ key })).success) return json({ error: "Please try again shortly." }, 429);
+  if (route !== "webhooks/razorpay") {
+    const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+    const key = await accessHash(ip);
+    if (env.COMMERCE_LIMITER) {
+      if (!(await env.COMMERCE_LIMITER.limit({ key })).success) return json({ error: "Please try again shortly." }, 429);
+    } else if (env.COMMERCE_DB) {
+      const minute = Math.floor(nowSeconds() / 60);
+      const counted = await statement(env.COMMERCE_DB, `INSERT INTO commerce_rate_limits VALUES (?,?,1)
+        ON CONFLICT(bucket_key,minute) DO UPDATE SET requests=requests+1 RETURNING requests`, key, minute).first<{ requests: number }>();
+      if (!counted || counted.requests > 30) return json({ error: "Please try again shortly." }, 429);
+    }
   }
 
   if (request.method === "GET" && route === "catalog") {
@@ -135,6 +143,7 @@ async function handle(request: Request, env: Env) {
       // Once a provider order may exist, staff must reconcile it before releasing capacity.
       const eligible = "expires_at<=? AND approved_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM orders WHERE quote_id=quotes.id)";
       await db.batch([
+        statement(db, "DELETE FROM commerce_rate_limits WHERE minute<?", Math.floor(now / 60) - 10),
         statement(db, `DELETE FROM reservations WHERE quote_id IN (SELECT id FROM quotes WHERE ${eligible})`, now),
         statement(db, `UPDATE quotes SET approved_at=NULL, run_id=NULL WHERE ${eligible}`, now),
         audit(db, "staff", "expired_quote_capacity_released", "quotes")
@@ -176,7 +185,7 @@ async function handle(request: Request, env: Env) {
   if (!post) return json({ error: "Not found." }, 404);
 
   if (route === "checkout/quote") {
-    if (env.CHECKOUT_ENABLED !== "true" || !env.COMMERCE_LIMITER) return manual();
+    if (env.CHECKOUT_ENABLED !== "true") return manual();
     const { body } = await getBody(request);
     if (typeof body.pinCode !== "string" || !pinPattern.test(body.pinCode)) return bad();
     const pricing = await readPricing(env);
@@ -199,7 +208,7 @@ async function handle(request: Request, env: Env) {
   }
 
   if (route === "checkout/create-order") {
-    if (env.CHECKOUT_ENABLED !== "true" || !env.COMMERCE_LIMITER) return manual();
+    if (env.CHECKOUT_ENABLED !== "true") return manual();
     const { body } = await getBody(request);
     if (typeof body.quoteId !== "string") return bad();
     const config = razorpayConfig(env);
@@ -274,7 +283,7 @@ async function handle(request: Request, env: Env) {
 
   if (route === "subscriptions/create") {
     // Subscription capacity and mandate behavior must be proved in Test before Live is wired.
-    if (env.SUBSCRIPTIONS_ENABLED !== "true" || env.RAZORPAY_MODE !== "test" || !env.COMMERCE_LIMITER) return manual();
+    if (env.SUBSCRIPTIONS_ENABLED !== "true" || env.RAZORPAY_MODE !== "test") return manual();
     const cycleCount = Number(env.SUBSCRIPTION_TOTAL_COUNT);
     if (!Number.isSafeInteger(cycleCount) || cycleCount < 1) return manual();
     const { body } = await getBody(request);
