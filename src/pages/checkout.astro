@@ -1,0 +1,35 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { withBase } from "../config/site";
+---
+<BaseLayout title="Confirm your goat milk order | Hello Honey Bunny" description="Review your confirmed order and payment status." canonicalPath="/checkout" noindex>
+  <main id="main" class="section">
+    <div class="narrow checkout-panel" data-commerce-checkout>
+      <h1>Confirm your goat milk order</h1>
+      <p>Use the access code shared by our team. We confirm stock and your delivery address before payment.</p>
+      <form data-commerce-form>
+        <div class="field"><label for="checkout-code">Your access code</label><input id="checkout-code" type="password" autocomplete="off" required minlength="32" maxlength="160" /></div>
+        <fieldset>
+          <legend>Request a quote</legend>
+          <div class="field"><label for="checkout-pin">Delivery PIN code</label><input id="checkout-pin" inputmode="numeric" autocomplete="postal-code" pattern="[1-9][0-9]{5}" maxlength="6" /></div>
+          <div class="field-grid">
+            <div class="field"><label for="checkout-500">500 ml packs</label><input id="checkout-500" type="number" min="0" max="24" value="1" /></div>
+            <div class="field"><label for="checkout-1000">1 litre packs</label><input id="checkout-1000" type="number" min="0" max="24" value="0" /></div>
+          </div>
+          <button class="button button-primary" type="submit">Request a quote</button>
+        </fieldset>
+      </form>
+      <section data-quote-summary hidden aria-label="Quote summary"><h2>Quote summary</h2><ul data-quote-lines></ul><p data-quote-total></p></section>
+      <div data-pay-control hidden><button class="button button-accent" type="button" data-open-payment>Pay confirmed total</button></div>
+      <p data-commerce-status role="status"></p>
+      <p><a class="text-link" href={withBase("/request-a-batch")}>Continue with a WhatsApp enquiry</a></p>
+      <p><a class="text-link" href={withBase("/order-account")}>View your orders and subscriptions</a></p>
+    </div>
+  </main>
+  <style>
+    fieldset { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1rem; margin: 1rem 0; min-width: 0; }
+    legend { padding-inline: .35rem; font-weight: 700; }
+    .checkout-panel form, .checkout-panel section { margin-block: 1rem; }
+  </style>
+  <script>import "../scripts/commerce-checkout";</script>
+</BaseLayout>

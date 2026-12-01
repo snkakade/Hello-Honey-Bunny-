@@ -1,0 +1,22 @@
+{
+  "description": "Local fixture only. The example PIN and fee are not an approved production delivery rate.",
+  "pricing": [
+    ["Product","Pack","One-off pack price (₹)","Subscription milk/drop (₹)","Subscription delivery/drop (₹)","Notes"],
+    ["Fresh goat milk","500 ml",265,230,15],
+    ["Fresh goat milk","1 litre",365,320,15],
+    [],
+    ["Subscription frequency","Deliveries / 4 weeks"],
+    ["Daily",28],
+    ["Alternate days",14],
+    [],
+    ["Pack","Frequency","Deliveries","Milk / drop (₹)","Delivery / drop (₹)","Milk total (₹)","Delivery total (₹)","Four-week total (₹)"],
+    ["500 ml","Daily",28,230,15,6440,420,6860],
+    ["500 ml","Alternate days",14,230,15,3220,210,3430],
+    ["1 litre","Daily",28,320,15,8960,420,9380],
+    ["1 litre","Alternate days",14,320,15,4480,210,4690]
+  ],
+  "approvedDelivery": [
+    ["pin_code","delivery_fee_inr"],
+    ["411021",108]
+  ]
+}
