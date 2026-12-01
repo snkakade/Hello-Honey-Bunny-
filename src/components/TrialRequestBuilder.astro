@@ -13,11 +13,11 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     <fieldset>
       <legend>Pack size</legend>
       <div class="pack-options">
-        {trialPacks.map(({ size, price, guide }, index) => (
+        {trialPacks.map(({ size, price }, index) => (
           <label class="pack-option">
-            <input type="radio" name="pack" value={size} aria-label={size} aria-describedby={`trial-pack-${index}-price trial-pack-${index}-guide`} checked={index === 0} required />
-            <span class="pack-option-top"><strong>{size}</strong><span id={`trial-pack-${index}-price`}>₹{price}</span></span>
-            <small id={`trial-pack-${index}-guide`}>{guide}</small>
+            <input type="radio" name="pack" value={size} aria-label={size} aria-describedby={`trial-pack-${index}-price`} checked={index === 0} required />
+            <strong class="pack-option-size">{size}</strong>
+            <span class="pack-option-price" id={`trial-pack-${index}-price`}>₹{price}</span>
           </label>
         ))}
       </div>
@@ -113,7 +113,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         check.setAttribute("aria-hidden", "true");
         check.textContent = "✓";
         available.append(check, " Delivery Available");
-        result.replaceChildren(available, document.createTextNode(` ${routeHint}We’ll confirm your address and delivery timing on WhatsApp.`));
+        result.replaceChildren(available, routeHint ? ` ${routeHint}` : "");
       } else {
         result.textContent = "We’ll need to check this PIN code personally. Ask us on WhatsApp about delivery or pickup.";
       }
@@ -148,8 +148,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
 
       const { date, countdown } = trialDeliveryWindow(now);
       timingTitle.textContent = `Tomorrow, ${date} · estimated delivery`;
-      const cutoff = countdown ? `Order within ${countdown} (by midnight IST).` : "Order by midnight IST.";
-      timingDetail.textContent = `${cutoff} For 411xxx PIN codes, subject to stock and route confirmation.`;
+      const cutoff = countdown ? `Order within ${countdown}. ` : "";
+      timingDetail.textContent = `${cutoff}For PIN code ${pin}, subject to stock and route confirmation.`;
     };
     const selection = (): TrialSelection | null => {
       const selected = selectedPack()?.value;
@@ -283,8 +283,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .pack-option {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    min-height: 76px;
+    min-height: 68px;
     align-items: center;
     gap: .3rem .45rem;
     padding: .55rem .6rem;
@@ -296,9 +295,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     cursor: pointer;
   }
 
-  .pack-option-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .35rem; font-size: .91rem; line-height: 1.25; }
-  .pack-option-top > span { font-weight: 600; }
-  .pack-option small { grid-column: 1 / -1; align-self: end; font-size: .74rem; font-weight: 550; line-height: 1.3; }
+  .pack-option-size { font-size: .91rem; line-height: 1.25; }
+  .pack-option-price { grid-column: 1 / -1; font-family: var(--font-display); font-size: 1.45rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
   .pack-option input { margin: 0; accent-color: var(--forest); }
   .pack-option, .pack-option * { transition-property: none; }
   .pack-option:has(:checked) { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
@@ -355,7 +353,6 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   @media (max-width: 739px) {
     .trial-order h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .trial-order { border-radius: var(--radius-sm); }
-    .pack-option { min-height: 68px; }
     .trial-delivery-timing { margin-block: .65rem; padding-block: .55rem; }
   }
 </style>

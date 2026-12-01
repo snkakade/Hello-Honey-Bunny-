@@ -161,9 +161,9 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await pin.fill("411008");
   await expect(page.locator("#trial-timing-title")).toBeVisible();
   await expect(page.locator("#trial-timing-title")).toHaveText(/^Tomorrow, .+ · estimated delivery$/);
-  await expect(page.locator("#trial-timing-detail")).toContainText("411xxx PIN codes");
+  await expect(page.locator("#trial-timing-detail")).toContainText("PIN code 411008");
   await expect(result.getByText("Delivery Available", { exact: false })).toBeVisible();
-  await expect(result).toContainText("confirm your address and delivery timing on WhatsApp");
+  await expect(result).toHaveText("✓ Delivery Available");
   await expect(result).toHaveAttribute("data-state", "possible_route");
   await expect(pin).toBeFocused();
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);

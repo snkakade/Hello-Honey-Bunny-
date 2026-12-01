@@ -1,6 +1,6 @@
 export const trialPacks = [
-  { size: "500 ml", ml: 500, price: 265, guide: "First taste" },
-  { size: "1 litre", ml: 1000, price: 365, guide: "Lower price per litre" }
+  { size: "500 ml", ml: 500, price: 265 },
+  { size: "1 litre", ml: 1000, price: 365 }
 ] as const;
 
 export const subscriptionSizes = [250, 500, 1000] as const;
