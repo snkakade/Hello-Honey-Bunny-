@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFile } from "node:fs/promises";
 import { subscriptionQuote, trialDeliveryWindow } from "../src/data/trial.ts";
 import { prepareRazorpayOrder } from "../src/server/checkout.ts";
+import { oneOffDeliveryPaise } from "../src/server/delivery.ts";
 
 const journalRoutes = ["/journal", "/journal/goat-milk-near-me-pune", "/journal/why-goat-milk-availability-varies-pune", "/journal/goat-milk-benefits-nutrition", "/journal/how-to-buy-fresh-goat-milk-pune", "/journal/goat-milk-vs-cow-milk", "/journal/how-to-store-fresh-goat-milk"];
 const canonicalRoutes = ["/", "/fresh-goat-milk", "/goat-milk-subscription", "/goat-milk-paneer", "/products", "/delivery-areas", "/request-a-batch", "/our-farm", "/for-chefs-and-retailers", ...journalRoutes, "/faqs", "/contact", "/privacy"];
@@ -158,7 +159,9 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(result).toContainText("Hadapsar & Solapur Road");
   await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
 
+  await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 7050 } }));
   await pin.fill("411008");
+  await expect(page.locator("#trial-delivery-fee")).toContainText("Estimated delivery to 411008: ₹70.50");
   await expect(page.locator("#trial-timing-title")).toBeVisible();
   await expect(page.locator("#trial-timing-title")).toHaveText(/^Tomorrow, .+ · estimated delivery$/);
   await expect(page.locator("#trial-timing-detail")).toContainText("PIN code 411008");
@@ -240,19 +243,17 @@ test("subscription choices show a four-week comparison and hand off for a quote"
   await page.getByRole("radio", { name: "Subscription" }).check();
   await expect(size).toBeVisible();
 
-  for (const [pack, cadence, count, baseline] of [
-    ["250", "daily", 28, null],
-    ["250", "alternate_days", 14, null],
-    ["500", "daily", 28, "₹7,420"],
-    ["500", "alternate_days", 14, "₹3,710"],
-    ["1000", "daily", 28, "₹10,220"],
-    ["1000", "alternate_days", 14, "₹5,110"]
+  for (const [pack, cadence, count, baseline, total] of [
+    ["500", "daily", 28, "₹7,420", "₹6,860"],
+    ["500", "alternate_days", 14, "₹3,710", "₹3,430"],
+    ["1000", "daily", 28, "₹10,220", "₹9,380"],
+    ["1000", "alternate_days", 14, "₹5,110", "₹4,690"]
   ]) {
     await size.selectOption(pack);
     await frequency.selectOption(cadence);
-    await expect(subtotal).toBeHidden();
+    await expect(subtotal).toHaveText(total);
     await expect(comparison).toContainText(`${count} planned deliveries`);
-    await expect(comparison).toContainText(baseline ?? "A one-off price for this size is also confirmed on WhatsApp.");
+    await expect(comparison).toContainText(baseline);
   }
 
   await page.getByLabel("Delivery PIN code").fill("411008");
@@ -270,16 +271,23 @@ test("subscription choices show a four-week comparison and hand off for a quote"
   expect(message).toContain("Pack per delivery: 1,000 ml");
   expect(message).toContain("Frequency: Alternate days");
   expect(message).toContain("Four-week plan: 14 deliveries");
-  expect(message).toContain("Plan price: Please confirm");
+  expect(message).toContain("Plan price: ₹4,690 including ₹210 delivery");
   expect(message).toContain("Delivery PIN: 411008");
+});
+
+test("one-off delivery uses the included kilometre and prorates extra distance", () => {
+  expect(oneOffDeliveryPaise(500)).toBe(4800);
+  expect(oneOffDeliveryPaise(1000)).toBe(4800);
+  expect(oneOffDeliveryPaise(2500)).toBe(7050);
+  expect(() => oneOffDeliveryPaise(-1)).toThrow();
 });
 
 test("approved plan savings use paise and checkout requires a confirmed order and approval", () => {
   expect(subscriptionQuote(500, "alternate_days", { 500: { alternate_days: 350000 } })).toEqual({
-    deliveries: 14, pricePaise: 350000, comparisonPaise: 371000, savingsPaise: 21000
+    deliveries: 14, pricePaise: 350000, deliveryPaise: 21000, totalPaise: 371000, comparisonPaise: 371000, savingsPaise: 21000
   });
   expect(subscriptionQuote(500, "alternate_days", { 500: { alternate_days: 400000 } }).savingsPaise).toBeNull();
-  expect(subscriptionQuote(250, "daily", { 250: { daily: 300000 } }).savingsPaise).toBeNull();
+  expect(() => subscriptionQuote(250, "daily")).toThrow("Unknown subscription option");
   const order = { receiptId: "hhb_25", status: "confirmed", totalPaise: 36500 };
   const approval = { approved: true, mode: "test" };
   expect(prepareRazorpayOrder(order, { approved: false })).toBeNull();
@@ -311,9 +319,15 @@ test("planned products are not orderable or represented as current schema", asyn
 
 test("batch request validates fields and creates the approved WhatsApp message with fallback", async ({ page }) => {
   await page.addInitScript(() => { window.open = () => null; Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__copied = text; } } }); });
+  await page.route("**/api/delivery-estimate?pin=412201", route => route.fulfill({ json: { feePaise: 7050 } }));
   await page.goto("/request-a-batch"); await page.locator("#batch-form button[type='submit']").click(); await expect(page.locator("#request-status")).toContainText("Choose at least one");
   await page.locator("[data-action='increase']").first().click(); await page.locator("#batch-form button[type='submit']").click(); await expect(page.locator("#request-name")).toHaveAttribute("aria-invalid", "true");
   await page.locator("#request-name").fill("Test Customer"); await page.locator("#request-area").fill("412201"); await page.locator("#request-arrangement").selectOption({ label: "Either option" });
+  await expect(page.locator("#request-milk-subtotal")).toHaveText("Milk subtotal: ₹265 before delivery");
+  await expect(page.locator("#request-delivery-fee")).toContainText("Estimated delivery to 412201: ₹70.50");
+  await page.locator("#request-arrangement").selectOption({ label: "Pickup, if available" });
+  await expect(page.locator("#request-delivery-fee")).toBeHidden();
+  await page.locator("#request-arrangement").selectOption({ label: "Either option" });
   await page.locator("#request-date").evaluate((input) => { input.removeAttribute("min"); input.value = "2000-01-01"; }); await page.locator("#batch-form button[type='submit']").click(); await expect(page.locator("#request-date-error")).toContainText("today or a future date");
   await page.locator("#request-date").fill(""); await page.locator("#batch-form button[type='submit']").click(); await expect(page.locator("[data-fallback]")).toBeVisible(); const message = await page.locator("[data-request-text]").innerText(); expect(message).toContain("Fresh Goat Milk (500 ml) x 1"); expect(message).toContain("Please confirm current batch availability, final pricing"); expect(message).not.toContain("Hello Hello Honey Bunny"); await page.locator("[data-copy-request]").click(); expect(await page.evaluate(() => window.__copied)).toContain("Fresh Goat Milk (500 ml) x 1");
 });

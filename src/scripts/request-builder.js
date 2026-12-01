@@ -1,7 +1,18 @@
+import { formatTrialPrice } from "../data/trial";
+import { bindDeliveryEstimate } from "./delivery-estimate";
+
 const root = document.querySelector("[data-request-builder]");
 
 if (root) {
   const form = root.querySelector("#batch-form");
+  const areaInput = root.querySelector("#request-area");
+  const arrangement = root.querySelector("#request-arrangement");
+  const milkSubtotal = root.querySelector("#request-milk-subtotal");
+  const estimateDelivery = bindDeliveryEstimate(root.querySelector("#request-delivery-fee"));
+  const updateFee = () => estimateDelivery(arrangement.value && arrangement.selectedIndex !== 1 ? areaInput.value.trim() : "");
+  areaInput.addEventListener("input", updateFee);
+  arrangement.addEventListener("change", updateFee);
+  window.addEventListener("pageshow", updateFee);
   const status = root.querySelector("#request-status");
   const fallback = root.querySelector("[data-fallback]");
   const requestText = root.querySelector("[data-request-text]");
@@ -21,7 +32,7 @@ if (root) {
   const keyFor = (control) => `${control.closest("[data-product-id]").dataset.productId}|${control.closest("[data-size]").dataset.size}`;
   const chosen = () => [...root.querySelectorAll("[data-size]")].map((control) => {
     const product = control.closest("[data-product-id]");
-    return { name: product.dataset.productName, size: control.dataset.size, quantity: quantities.get(keyFor(control)) || 0 };
+    return { name: product.dataset.productName, size: control.dataset.size, price: Number(control.dataset.price) || 0, quantity: quantities.get(keyFor(control)) || 0 };
   }).filter((item) => item.quantity > 0);
 
   root.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", () => {
@@ -32,6 +43,9 @@ if (root) {
     const value = Math.max(0, Math.min(maxQuantity, (quantities.get(key) || 0) + change));
     quantities.set(key, value);
     control.querySelector("output").textContent = String(value);
+    const subtotal = chosen().reduce((sum, item) => sum + item.quantity * item.price * 100, 0);
+    milkSubtotal.hidden = subtotal === 0;
+    milkSubtotal.textContent = subtotal > 0 ? `Milk subtotal: ${formatTrialPrice(subtotal)} before delivery` : "";
     window.hhbTrack?.("request_item_change", { form_name: "batch_request", product_id: product.dataset.productId, pack_size: control.dataset.size, change_type: button.dataset.action, quantity: value });
   }));
 
@@ -77,7 +91,7 @@ if (root) {
       root.querySelector("[aria-invalid='true']")?.focus();
       return;
     }
-    const lines = products.map((product, index) => `${index + 1}. ${product.name} (${product.size}) x ${product.quantity}`);
+    const lines = products.map((product, index) => `${index + 1}. ${product.name} (${product.size}) x ${product.quantity}${product.price ? ` · ${formatTrialPrice(product.price * product.quantity * 100)} before delivery` : ""}`);
     const message = ["Hello, I would like to check availability for the following:", "", ...lines, "", `Name: ${String(data.get("name")).trim()}`, `Area or postcode: ${String(data.get("area")).trim()}`, `Preferred arrangement: ${data.get("arrangement")}`, `Preferred date: ${data.get("date") || "Flexible"}`, `Notes: ${String(data.get("notes") || "").trim() || "None"}`, "", "Please confirm current batch availability, final pricing and the available pickup or delivery option."].join("\n");
     requestText.textContent = message;
     fallback.hidden = false;

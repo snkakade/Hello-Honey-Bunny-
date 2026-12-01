@@ -1,9 +1,13 @@
+import { subscriptionDeliveryPaise } from "./deliveryPricing";
+
 export const trialPacks = [
   { size: "500 ml", ml: 500, price: 265 },
   { size: "1 litre", ml: 1000, price: 365 }
 ] as const;
 
-export const subscriptionSizes = [250, 500, 1000] as const;
+export const oneOffMilkPrices = trialPacks.map(({ size, price }) => `${size} ₹${price}`).join(" · ");
+
+export const subscriptionSizes = [500, 1000] as const;
 export const subscriptionFrequencies = [
   { id: "daily", label: "Daily", deliveries: 28 },
   { id: "alternate_days", label: "Alternate days", deliveries: 14 }
@@ -15,9 +19,12 @@ export type TrialSelection =
   | { kind: "one_off"; size: (typeof trialPacks)[number]["size"] }
   | { kind: "subscription"; sizeMl: SubscriptionSize; frequency: SubscriptionFrequency };
 
-// Approved prices are entered in paise per four-week cycle.
+// Approved milk prices in paise per four-week cycle, before delivery.
 type SubscriptionRates = Partial<Record<SubscriptionSize, Partial<Record<SubscriptionFrequency, number>>>>;
-const subscriptionRates: SubscriptionRates = {};
+const subscriptionRates: SubscriptionRates = {
+  500: { daily: 644000, alternate_days: 322000 },
+  1000: { daily: 896000, alternate_days: 448000 }
+};
 
 export function subscriptionQuote(sizeMl: SubscriptionSize, frequency: SubscriptionFrequency, rates = subscriptionRates) {
   const schedule = subscriptionFrequencies.find(option => option.id === frequency);
@@ -26,9 +33,12 @@ export function subscriptionQuote(sizeMl: SubscriptionSize, frequency: Subscript
   const comparisonPaise = oneOff ? oneOff.price * 100 * schedule.deliveries : null;
   const rate = rates[sizeMl]?.[frequency];
   const pricePaise = typeof rate === "number" && Number.isSafeInteger(rate) && rate > 0 ? rate : null;
+  const deliveryPaise = schedule.deliveries * subscriptionDeliveryPaise;
   return {
     deliveries: schedule.deliveries,
     pricePaise,
+    deliveryPaise,
+    totalPaise: pricePaise === null ? null : pricePaise + deliveryPaise,
     comparisonPaise,
     savingsPaise: pricePaise !== null && comparisonPaise !== null && pricePaise < comparisonPaise
       ? comparisonPaise - pricePaise
@@ -40,8 +50,12 @@ const rupees = new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 2
 });
 
+const rupeesWithPaise = new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2
+});
+
 export function formatTrialPrice(paise: number) {
-  return rupees.format(paise / 100);
+  return (paise % 100 === 0 ? rupees : rupeesWithPaise).format(paise / 100);
 }
 
 export function trialCheckoutMessage(selection: TrialSelection, pin: string) {
@@ -60,7 +74,7 @@ export function trialCheckoutMessage(selection: TrialSelection, pin: string) {
     `Pack per delivery: ${sizeMl.toLocaleString("en-IN")} ml`,
     `Frequency: ${frequencyLabel}`,
     `Four-week plan: ${quote.deliveries} deliveries, subject to route confirmation`,
-    `Plan price: ${quote.pricePaise === null ? "Please confirm" : formatTrialPrice(quote.pricePaise)}`,
+    `Plan price: ${quote.totalPaise === null ? "Please confirm" : `${formatTrialPrice(quote.totalPaise)} including ${formatTrialPrice(quote.deliveryPaise)} delivery`}`,
     `Delivery PIN: ${pin}`,
     "",
     "Please confirm availability, the delivery schedule, final total and subscription terms."

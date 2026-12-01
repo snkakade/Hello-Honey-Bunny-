@@ -4,7 +4,20 @@ The Astro site is static. The live order flow prepares a WhatsApp enquiry for ei
 
 ## Subscription pricing
 
-Record approved four-week prices in paise in `src/data/trial.ts` by pack size and schedule. Daily and alternate-day comparisons use 28 and 14 deliveries respectively. A comparison uses the listed one-off price of the same pack and excludes delivery. A price comparison is unavailable for the 250 ml pack until its one-off price is known. Display savings only when the approved cycle price is lower than the applicable one-off comparison.
+Subscription milk costs ₹230 per 500 ml delivery or ₹320 per 1 litre delivery, plus ₹15 per drop. Daily and alternate-day plans cover 28 and 14 planned deliveries each four-week cycle. Savings compare the milk portion against the same number of one-off packs before delivery.
+
+| Pack and frequency | Four-week total | Live Razorpay plan |
+| --- | ---: | --- |
+| 500 ml daily | ₹6,860 | `plan_U6hppXK3kMniHp` |
+| 500 ml alternate days | ₹3,430 | `plan_U6hqG9sXjZSpqD` |
+| 1 litre daily | ₹9,380 | `plan_U6hqYF5MKVWT8M` |
+| 1 litre alternate days | ₹4,690 | `plan_U6hqy8xCHqk783` |
+
+## One-off delivery estimate
+
+Set `GOOGLE_ROUTES_API_KEY` and `DELIVERY_ORIGIN_PLACE_ID` as server-side Cloudflare Pages bindings, using the place ID for the origin supplied by the dairy. Enable the Google Routes API and restrict the key to it. Set an API quota before enabling the public estimator.
+
+The endpoint uses a two-wheeler route to the PIN code area. The estimate uses ₹48 for the first kilometre and ₹15 per additional kilometre, prorated by distance. The ₹48 base covers up to 25 minutes of order time. Confirm the full address and final fare on WhatsApp before accepting payment. If the route service is unavailable, WhatsApp still works.
 
 ## Razorpay handoff
 

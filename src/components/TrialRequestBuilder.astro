@@ -1,4 +1,5 @@
 ---
+import { oneOffDeliveryRule } from "../data/deliveryPricing";
 import { getProduct } from "../data/products";
 import { whatsappUrl, withBase } from "../config/site";
 import { subscriptionFrequencies, subscriptionSizes, trialOrderMessage, trialPacks } from "../data/trial";
@@ -45,8 +46,10 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" aria-describedby="trial-pin-result" required />
     <p id="trial-pin-result" class="pin-result" role="status"></p>
     <p class="trial-delivery-timing" id="trial-delivery-estimate" hidden><strong id="trial-timing-title"></strong><span id="trial-timing-detail"></span></p>
+    <p id="trial-delivery-fee" class="plan-comparison" role="status" hidden></p>
     <p class="pack-total" id="trial-pack-total"><span id="trial-pack-total-label">Pack subtotal</span><output id="trial-pack-price" aria-live="polite" aria-labelledby="trial-pack-total-label">₹{trialPacks[0].price}</output></p>
     <p id="trial-plan-comparison" class="plan-comparison" aria-live="polite" hidden></p>
+    <p id="trial-delivery-rule" class="plan-comparison">{oneOffDeliveryRule}</p>
     <button class="button button-accent" type="submit" data-analytics-location="trial_order" data-analytics-label="Check delivery PIN code">Check delivery PIN code</button>
   </form>
   <div id="trial-order-fallback">
@@ -61,6 +64,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
 
 <script>
   import { whatsappUrl } from "../config/site";
+  import { bindDeliveryEstimate } from "../scripts/delivery-estimate";
+  import { subscriptionDeliveryPaise } from "../data/deliveryPricing";
   import { possibleDeliveryCorridors } from "../data/deliveryPins";
   import {
     formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialDeliveryWindow, trialPacks,
@@ -71,6 +76,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const pinInput = document.querySelector<HTMLInputElement>("#trial-pin");
   const fallback = document.querySelector<HTMLElement>("#trial-order-fallback");
   const price = document.querySelector<HTMLOutputElement>("#trial-pack-price");
+  const deliveryRule = document.querySelector<HTMLElement>("#trial-delivery-rule");
+  const deliveryFee = document.querySelector<HTMLElement>("#trial-delivery-fee");
   const packTotal = document.querySelector<HTMLElement>("#trial-pack-total");
   const priceLabel = document.querySelector<HTMLElement>("#trial-pack-total-label");
   const planComparison = document.querySelector<HTMLElement>("#trial-plan-comparison");
@@ -84,7 +91,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const result = document.querySelector<HTMLElement>("#trial-pin-result");
   const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 
-  if (form && pinInput && fallback && price && packTotal && priceLabel && planComparison && subscription && sizeSelect && frequencySelect && timing && timingTitle && timingDetail && stock && result && button) {
+  if (form && pinInput && fallback && price && deliveryRule && deliveryFee && packTotal && priceLabel && planComparison && subscription && sizeSelect && frequencySelect && timing && timingTitle && timingDetail && stock && result && button) {
     const pinPattern = /^[1-9][0-9]{5}$/;
     let checkedPin = "";
     let coverage: "possible_route" | "manual_check" = "manual_check";
@@ -122,6 +129,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     };
 
     const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
+    const estimateDelivery = bindDeliveryEstimate(deliveryFee);
+    const updateDeliveryFee = () => estimateDelivery(selectedPack()?.value === "subscription" ? "" : pinInput.value.trim());
     const updateDeliveryTiming = () => {
       const now = new Date();
       const isPlan = selectedPack()?.value === "subscription";
@@ -161,6 +170,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       subscription.hidden = !isPlan;
       subscription.disabled = !isPlan;
       planComparison.hidden = !isPlan;
+      deliveryRule.hidden = isPlan;
+      void updateDeliveryFee();
       updateDeliveryTiming();
       priceLabel.textContent = isPlan ? "Four-week plan" : "Pack subtotal";
       if (order.kind === "one_off") {
@@ -171,18 +182,21 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       }
 
       const quote = subscriptionQuote(order.sizeMl, order.frequency);
-      packTotal.hidden = quote.pricePaise === null;
-      price.value = quote.pricePaise === null ? "" : formatTrialPrice(quote.pricePaise);
+      packTotal.hidden = quote.totalPaise === null;
+      price.value = quote.totalPaise === null ? "" : formatTrialPrice(quote.totalPaise);
       const comparison = quote.comparisonPaise === null
-        ? "A one-off price for this size is also confirmed on WhatsApp."
+        ? "Ask about one-off pack pricing on WhatsApp."
         : `Same number of one-off packs: ${formatTrialPrice(quote.comparisonPaise)} before delivery.`;
       const savings = quote.savingsPaise === null ? "" : ` Save ${formatTrialPrice(quote.savingsPaise)} on milk.`;
-      planComparison.textContent = `${quote.deliveries} planned deliveries. ${comparison}${savings}`;
+      planComparison.textContent = `${quote.deliveries} planned deliveries. Includes ${formatTrialPrice(quote.deliveryPaise)} delivery (${formatTrialPrice(subscriptionDeliveryPaise)} per drop). ${comparison}${savings}`;
     };
-    form.addEventListener("change", syncPrice);
+    form.addEventListener("change", event => {
+      if (event.target !== pinInput) syncPrice();
+    });
     window.addEventListener("pageshow", syncPrice);
     pinInput.addEventListener("input", () => {
       const pin = pinInput.value.trim();
+      void updateDeliveryFee();
       updateDeliveryTiming();
       if (pin === checkedPin) return;
       if (pinPattern.test(pin)) showDeliveryCheck(pin);

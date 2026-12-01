@@ -1,6 +1,8 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Breadcrumbs from "../components/Breadcrumbs.astro";
+import { oneOffDeliveryRule } from "../data/deliveryPricing";
+import { trialPacks } from "../data/trial";
 import { requestableProducts, statusLabels } from "../data/products";
 import { site, withBase } from "../config/site";
 import { breadcrumbSchema } from "../utils/schema";
@@ -29,15 +31,18 @@ import { breadcrumbSchema } from "../utils/schema";
           <div class="trial-product-heading"><h2>Choose products</h2><span>Choose one or more</span></div>
           {requestableProducts.map((product) => <article class="request-product" data-product-id={product.id} data-product-name={product.name}>
             <div><p class="status">{statusLabels[product.status]}</p><h3>{product.name}</h3></div>
-            {product.indicativePackSizes.map((size) => <div class="pack-control" data-size={size}>
-              <span>{size}</span>
+            {product.indicativePackSizes.map((size) => {
+              const price = product.id === "fresh-goat-milk" ? trialPacks.find(pack => pack.size === size)?.price : undefined;
+              return <div class="pack-control" data-size={size} data-price={price}>
+              <span>{size}{price !== undefined && <> · ₹{price}</>}</span>
               <div class="quantity-control" role="group" aria-label={`${product.name}, ${size} quantity`}>
                 <button type="button" data-action="decrease" aria-label={`Remove one ${product.name}, ${size}`}>−</button>
                 <output aria-live="polite">0</output>
                 <button type="button" data-action="increase" aria-label={`Add one ${product.name}, ${size}`}>+</button>
               </div>
-            </div>)}
+            </div>})}
           </article>)}
+          <p>For regular deliveries, <a href={withBase("/goat-milk-subscription")}>compare goat milk subscription plans</a>.</p>
         </div>
 
         <aside class="form-panel trial-form-panel" aria-label="Request details">
@@ -51,10 +56,13 @@ import { breadcrumbSchema } from "../utils/schema";
               <div class="field"><label for="request-date">Preferred date</label><input id="request-date" name="date" type="date" aria-describedby="request-date-error"><p class="field-error" id="request-date-error"></p></div>
               <div class="field trial-field-full"><label for="request-notes">Anything we should know?</label><textarea id="request-notes" name="notes" placeholder="Timing or practical details"></textarea></div>
             </div>
+            <p id="request-milk-subtotal" class="field-help" role="status" hidden></p>
+            <p class="field-help">{oneOffDeliveryRule}</p>
+            <p id="request-delivery-fee" class="field-help" role="status" hidden></p>
             <button class="button button-accent trial-submit" type="submit"><span class="trial-submit-full">Check price &amp; availability on WhatsApp</span><span class="trial-submit-short">Check on WhatsApp</span> <span aria-hidden="true">↗</span></button>
             <p class="submit-reassurance">No payment on this page. Review the prepared message before sending.</p>
             <p id="request-status" class="form-status" role="status" aria-live="polite"></p>
-            <p class="privacy-note">Your entries stay in this page until you continue to WhatsApp. Read our <a href={withBase("/privacy")}>privacy information</a>.</p>
+            <p class="privacy-note">We use your PIN code to estimate delivery. You can review your full request in WhatsApp before sending. Read our <a href={withBase("/privacy")}>privacy information</a>.</p>
           </form>
           <div class="fallback" data-fallback hidden>
             <h3>Your formatted request</h3>

@@ -5,12 +5,16 @@ import DeliveryRoutes from "../components/DeliveryRoutes.astro";
 import { breadcrumbSchema } from "../utils/schema";
 import { whatsappUrl, withBase } from "../config/site";
 
-const plans = [
-  { name: "Weekly 2", quantity: "2 litres/week", fit: "A lighter regular quantity for one- or two-person households.", cta: "Check 2 L weekly availability", featured: false },
-  { name: "Weekly 4", quantity: "4 litres/week", fit: "A practical regular quantity for households that use goat milk through the week.", cta: "Check 4 L weekly availability", featured: true },
-  { name: "Weekly 7", quantity: "1 litre/day allocation", fit: "For households that need a consistent daily quantity reserved.", cta: "Check daily availability", featured: false }
-];
-const planUrl = (plan: string, quantity: string) => whatsappUrl(`Hello, I would like to discuss the ${plan} goat milk plan (${quantity}). Please confirm whether my area fits a current delivery route, the available schedule, four-week cycle price and subscription terms.`);
+import { subscriptionDeliveryPaise } from "../data/deliveryPricing";
+import { formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks } from "../data/trial";
+
+const plans = subscriptionSizes.map(sizeMl => ({
+  pack: trialPacks.find(pack => pack.ml === sizeMl)!,
+  options: subscriptionFrequencies.map(({ id, label }) => ({
+    id, label, quote: subscriptionQuote(sizeMl, id),
+    url: whatsappUrl(trialCheckoutMessage({ kind: "subscription", sizeMl, frequency: id }, "____"))
+  }))
+}));
 const subscriptionWhatsapp = whatsappUrl("Hello, I would like to reserve a regular weekly goat milk allocation. Please help me choose a suitable plan and confirm the available delivery route, schedule, four-week cycle price and subscription terms for my area.");
 const crumbs = [{ name: "Home", path: "/" }, { name: "Goat Milk Subscription", path: "/goat-milk-subscription" }];
 ---
@@ -23,7 +27,7 @@ const crumbs = [{ name: "Home", path: "/" }, { name: "Goat Milk Subscription", p
           <p class="eyebrow">A steadier weekly rhythm</p>
           <h1>Fresh goat milk, reserved for you each week</h1>
           <p class="lede">Choose your regular quantity and tell us your area. We reserve your planned quantity from available production and match it to the scheduled route days available to you.</p>
-          <div class="button-row"><a class="button button-primary button-arrow conversion-primary" href="#plans">Compare weekly plans <span aria-hidden="true">↓</span></a><a class="button button-secondary" href={subscriptionWhatsapp} target="_blank" rel="noopener" data-analytics-location="subscription_hero" data-analytics-label="Check subscription availability">Check your area on WhatsApp</a></div>
+          <div class="button-row"><a class="button button-primary button-arrow conversion-primary" href="#plans">Compare subscription plans <span aria-hidden="true">↓</span></a><a class="button button-secondary" href={subscriptionWhatsapp} target="_blank" rel="noopener" data-analytics-location="subscription_hero" data-analytics-label="Check subscription availability">Check your area on WhatsApp</a></div>
           <p class="cta-reassurance">Four-week cycle. Pause with advance notice. Final price and route confirmed before you start.</p>
         </div>
         <div class="conversion-art subscription-art">
@@ -34,14 +38,18 @@ const crumbs = [{ name: "Home", path: "/" }, { name: "Goat Milk Subscription", p
     </section>
     <section class="section section-cream plan-section" id="plans">
       <div class="container">
-        <div class="section-heading section-heading-display"><p class="eyebrow">Choose a useful quantity</p><h2>Which weekly quantity fits your household?</h2><p>Start with the amount you are likely to use. We will confirm your route days, current availability and final four-week price on WhatsApp before you decide.</p></div>
+        <div class="section-heading section-heading-display"><p class="eyebrow">Choose a useful quantity</p><h2>Choose a pack and delivery frequency</h2><p>Prices cover four weeks and include {formatTrialPrice(subscriptionDeliveryPaise)} per delivery. We confirm the schedule and availability for your address on WhatsApp.</p></div>
         <div class="plan-grid">
-          {plans.map((plan) => <article class:list={["plan-card", { "plan-card-featured": plan.featured }]}>
-            {plan.featured && <p class="plan-label">Most practical for households</p>}
-            <p class="plan-name">{plan.name}</p><h3>{plan.quantity}</h3><p class="plan-fit">{plan.fit}</p>
-            <ul><li>Your weekly quantity set aside</li><li>Delivery on your area's scheduled route</li><li>Pause with advance notice</li><li>Final price confirmed before you start</li></ul>
-            <a class:list={["button", "button-arrow", plan.featured ? "button-accent" : "button-primary"]} href={planUrl(plan.name, plan.quantity)} target="_blank" rel="noopener" data-analytics-location={`subscription_${plan.name.toLowerCase().replace(" ", "_")}`} data-analytics-label={plan.cta}>{plan.cta} <span aria-hidden="true">↗</span></a>
-            <small class="plan-action-note">Opens WhatsApp · No payment now</small>
+          {plans.map(({ pack, options }) => <article class="plan-card">
+            <h3>{pack.size} per delivery</h3>
+            <div class="plan-options">
+              {options.map(({ id, label, quote, url }) => quote.totalPaise !== null && quote.pricePaise !== null && <div class="plan-option">
+                <h4>{label}</h4>
+                <p><strong>{formatTrialPrice(quote.totalPaise)}</strong> / 4 weeks</p>
+                <p>{quote.deliveries} planned deliveries · {formatTrialPrice(quote.pricePaise)} milk + {formatTrialPrice(quote.deliveryPaise)} delivery</p>
+                <a class="button button-primary button-arrow" href={url} target="_blank" rel="noopener" data-analytics-location="subscription_plan" data-analytics-label={`Ask about ${pack.size} ${label.toLowerCase()}`}>Ask about {pack.size} {id === "daily" ? "daily" : "on alternate days"}</a>
+              </div>)}
+            </div>
           </article>)}
         </div>
         <p class="plan-note"><strong>No commitment before confirmation.</strong> First share your area and preferred quantity. We will reply with the available route days, current cycle price and terms so you can decide clearly.</p>
@@ -62,4 +70,11 @@ const crumbs = [{ name: "Home", path: "/" }, { name: "Goat Milk Subscription", p
       </div>
     </section>
   </main>
+  <style>
+    .plan-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+    .plan-card { min-height: 0; }
+    .plan-options { display: grid; gap: 1rem; margin-top: 1rem; }
+    .plan-option { border-top: 1px solid var(--line); padding-top: 1rem; }
+    .plan-option p { margin: .3rem 0 .7rem; }
+  </style>
 </BaseLayout>

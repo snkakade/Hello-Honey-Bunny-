@@ -3,6 +3,8 @@ import { Picture } from "astro:assets";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Breadcrumbs from "../components/Breadcrumbs.astro";
 import { getProduct, statusLabels } from "../data/products";
+import { oneOffDeliveryRule } from "../data/deliveryPricing";
+import { oneOffMilkPrices } from "../data/trial";
 import { breadcrumbSchema } from "../utils/schema";
 import { whatsappUrl, withBase } from "../config/site";
 
@@ -35,8 +37,9 @@ const milkWhatsapp = whatsappUrl("Hello, I am enquiring from the Fresh Goat Milk
     <section class="section section-cream">
       <div class="container feature-grid">
         <article class="feature">
-          <h2>What sizes can I request?</h2>
-          <p>Ask about {packSizes} packs. We confirm the available pack sizes and quantity for the current batch.</p>
+          <h2>Pack sizes and prices</h2>
+          <p><strong>{oneOffMilkPrices}</strong></p>
+          <p>{oneOffDeliveryRule}</p>
         </article>
         <article class="feature">
           <h2>Can I get goat milk in my area?</h2>
@@ -65,7 +68,7 @@ const milkWhatsapp = whatsappUrl("Hello, I am enquiring from the Fresh Goat Milk
           </article>
           <article>
             <h3>Can I request goat milk every week?</h3>
-            <p>See our <a href={withBase("/goat-milk-subscription")}>weekly goat milk plans</a> if you need a regular quantity. We confirm the quantity, price and route before starting a plan.</p>
+            <p>See our <a href={withBase("/goat-milk-subscription")}>daily and alternate-day goat milk plans</a> if you need a regular quantity. We confirm the quantity, price and route before starting a plan.</p>
           </article>
           <article>
             <h3>Is bakri ka doodh the same as goat milk?</h3>
