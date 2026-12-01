@@ -216,13 +216,13 @@ test("the four-hour cutoff follows IST and confirmed stock expires", async ({ pa
   await pin.fill("411008");
   await expect(page.locator("#trial-delivery-estimate")).toBeVisible();
   const stock = page.locator("#trial-stock");
-  await expect(stock).toHaveText("Check batch availability");
+  await expect(stock).toBeHidden();
   await stock.evaluate(el => { el.dataset.stockUntil = "2026-12-01T00:00:00+05:30"; });
   await page.clock.fastForward(15_000);
-  await expect(stock).toHaveText("In stock");
+  await expect(stock).toBeVisible();
   await expect(page.locator("#trial-timing-detail")).toContainText("Order within 2 min");
   await page.clock.fastForward(120_000);
-  await expect(stock).toHaveText("Check batch availability");
+  await expect(stock).toBeHidden();
   await expect(page.locator("#trial-timing-title")).toHaveText("Tomorrow, 2 December · estimated delivery");
   await pin.clear();
   await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
@@ -250,13 +250,15 @@ test("subscription choices show a four-week comparison and hand off for a quote"
   ]) {
     await size.selectOption(pack);
     await frequency.selectOption(cadence);
-    await expect(subtotal).toHaveText("Confirm on WhatsApp");
+    await expect(subtotal).toBeHidden();
     await expect(comparison).toContainText(`${count} planned deliveries`);
     await expect(comparison).toContainText(baseline ?? "A one-off price for this size is also confirmed on WhatsApp.");
   }
 
   await page.getByLabel("Delivery PIN code").fill("411008");
+  await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
   await page.getByRole("radio", { name: "500 ml", exact: true }).check();
+  await expect(page.locator("#trial-delivery-estimate")).toBeVisible();
   await expect(size).toBeHidden();
   await expect(subtotal).toHaveText("₹265");
   await page.getByRole("radio", { name: "Subscription" }).check();
