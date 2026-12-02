@@ -46,7 +46,7 @@ const schemas = (Array.isArray(schema) ? schema : [schema]).filter(Boolean);
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <Header activePage={activePage} batchCtaHref={batchCtaHref} compactMobile={compactMobileHeader} />
+    <Header activePage={activePage} batchCtaHref={batchCtaHref} />
     <slot />
     <Footer><Analytics slot="analytics" /></Footer>
     <script>import "../scripts/navigation.js";</script>

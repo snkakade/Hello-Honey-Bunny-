@@ -1,10 +1,11 @@
 .site-header { position: sticky; z-index: 200; top: 0; min-height: var(--header); background: rgba(255, 250, 240, 0.88); border-bottom: 1px solid rgba(24, 61, 43, 0.12); backdrop-filter: blur(16px); }
 .site-header::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--honey), transparent); opacity: 0.4; content: ""; }
 .header-inner { display: flex; min-height: var(--header); align-items: center; justify-content: space-between; gap: 1.25rem; }
-.wordmark { display: block; flex: 0 0 auto; text-decoration: none; }
-.wordmark-name { display: none; }
-.wordmark img { display: block; width: clamp(64px, 6vw, 74px); height: auto; transition: transform 350ms var(--ease), filter 350ms ease; }
-.wordmark:hover img { filter: drop-shadow(0 7px 12px rgba(24,61,43,.12)); transform: translateY(-2px); }
+.wordmark { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .25rem; text-decoration: none; }
+.wordmark img { display: block; height: auto; }
+.wordmark-mark { width: clamp(64px, 6vw, 74px); transition: transform 350ms var(--ease), filter 350ms ease; }
+.wordmark-name { width: clamp(128px, calc(10vw + 96px), 192px); }
+.wordmark:hover .wordmark-mark { filter: drop-shadow(0 7px 12px rgba(24,61,43,.12)); transform: translateY(-2px); }
 .site-nav { display: flex; align-items: center; gap: clamp(0.8rem, 1.6vw, 1.35rem); }
 .site-nav > a { position: relative; font-size: 0.79rem; font-weight: 700; text-decoration: none; }
 .site-nav > a:not(.button)::after { position: absolute; right: 0; bottom: -0.45rem; left: 0; height: 2px; background: var(--honey-dark); content: ""; transform: scaleX(0); transform-origin: right; transition: transform 260ms var(--ease); }
@@ -110,12 +111,13 @@
   .js .site-nav.open > a { animation: none; }
 }
 
-@media (max-width: 520px) { .wordmark img { width: 62px; } }
+@media (max-width: 520px) {
+  .header-inner { gap: .75rem; }
+  .wordmark-mark { width: clamp(54px, calc(5vw + 38px), 64px); }
+}
 
 @media (max-width: 739px) {
   .compact-mobile-header { --header: 60px; }
   .compact-mobile-header .header-inner { align-items: center; gap: .5rem; padding-block: .25rem; }
-  .compact-mobile-header .wordmark { display: flex; min-width: 0; min-height: 44px; flex: 1 1 0; align-items: center; gap: .35rem; }
-  .compact-mobile-header .wordmark img { width: 44px; flex: none; }
-  .compact-mobile-header .wordmark-name { display: block; color: var(--forest); font-family: var(--font-display); font-size: clamp(.9rem, 4.1vw, 1.13rem); font-weight: 600; line-height: 1.1; }
+  .compact-mobile-header .wordmark-mark { width: 44px; }
 }
