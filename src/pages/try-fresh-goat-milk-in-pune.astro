@@ -13,7 +13,6 @@ import { trialConfirmations, trialDelivery, trialPacks } from "../data/trial";
 const milk = getProduct("fresh-goat-milk");
 const [smallPack, largePack] = trialPacks;
 const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`).join(" and ");
-const priceDifference = largePack.price - smallPack.price;
 const twoPackSavings = smallPack.price * 2 - largePack.price;
 const faqs = [
   {
@@ -71,14 +70,7 @@ const faqs = [
           <h1 id="trial-title">Buy goat milk in Pune</h1>
           <a class="trial-rating" href="#trial-reviews"><strong>5.0</strong><span aria-hidden="true">★★★★★</span> Preview</a>
           <p class="trial-intro-copy">Try one pack. No subscription required.</p>
-          <div class="trial-intro-buy">
-            <p class="trial-pack-prices">
-              <span>{smallPack.size} <strong>₹{smallPack.price}</strong></span>
-              <span aria-hidden="true">·</span>
-              <span>{largePack.size} <strong>₹{largePack.price}</strong></span>
-            </p>
-            <a class="text-link trial-context-link trial-intro-action" href="#trial-request" data-trial-focus-pack data-analytics-location="trial_intro" data-analytics-label="Choose a pack from the product introduction">Choose a pack <span aria-hidden="true">↓</span></a>
-          </div>
+          <a class="text-link trial-context-link trial-intro-action" href="#trial-request" data-trial-focus-pack data-analytics-location="trial_intro" data-analytics-label="Choose a pack from the product introduction">Choose a pack <span aria-hidden="true">↓</span></a>
         </div>
         <div class="trial-gallery-slot"><TrialProductGallery /></div>
         <div class="trial-order-slot">
@@ -99,11 +91,12 @@ const faqs = [
             <div><dt>Storage</dt><dd>Keep refrigerated and follow the guidance for your batch.</dd></div>
           </dl>
           <details class="trial-disclosure trial-offers">
-            <summary><span><strong>Pack offers</strong><small>Twice the milk for ₹{priceDifference} more</small></span></summary>
+            <summary><span><strong>Pack offers</strong><small>Pack savings and bottle return credit</small></span></summary>
             <div class="trial-disclosure-body">
               <dl class="trial-option-list">
                 <div><dt>Try {smallPack.size} for ₹{smallPack.price}</dt><dd>Start with one pack. No subscription required.</dd></div>
                 <div><dt>Get {largePack.size} for ₹{largePack.price}</dt><dd>₹{twoPackSavings} less than two {smallPack.size} packs at the listed prices.</dd></div>
+                <div><dt>Glass bottle return</dt><dd>Return your glass bottle to get the delivery fee back as credit for your next purchase.</dd></div>
               </dl>
               <a class="text-link trial-context-link" href="#trial-request" data-trial-pack={largePack.size} data-analytics-location="trial_pack_offer" data-analytics-label="Select 1 litre from pack offers">Select 1 litre <span aria-hidden="true">→</span></a>
             </div>
@@ -229,7 +222,6 @@ const faqs = [
   .trial-origin { margin: 0 0 .45rem; font-size: .7rem; }
   .trial-origin::before { width: 16px; }
   .trial-intro-copy { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
-  .trial-intro-buy { display: flex; flex-wrap: wrap; align-items: center; column-gap: .7rem; margin-top: .3rem; }
   .trial-intro-action { font-size: .82rem; }
   .trial-rating { display: flex; width: fit-content; min-height: 44px; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; margin: 0 0 .25rem; color: var(--muted); font-size: .8rem; line-height: 1.4; }
   .trial-rating strong { color: var(--forest); }
@@ -241,9 +233,6 @@ const faqs = [
   .trial-at-a-glance div { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: .6rem; padding-block: .45rem; border-top: 1px solid var(--line); }
   .trial-at-a-glance dt { color: var(--forest); font-weight: 750; }
   .trial-at-a-glance dd { margin: 0; color: var(--muted); }
-  .trial-pack-prices { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; color: var(--forest); font-size: .86rem; font-variant-numeric: tabular-nums; }
-  .trial-pack-prices span { display: inline-flex; gap: .25rem; }
-  .trial-pack-prices span[aria-hidden] { color: var(--honey-dark); }
   .trial-disclosure { border-top: 1px solid var(--line); }
   .trial-disclosure summary {
     display: flex;
@@ -376,8 +365,7 @@ const faqs = [
     }
 
     .trial-intro h1 { font-size: clamp(2.05rem, 3.4vw, 3.2rem); }
-    .trial-intro-buy { margin-top: .65rem; }
-    .trial-intro-action { display: none; }
+    .trial-intro .trial-intro-action { display: none; }
     .trial-guide-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; }
   }
 
