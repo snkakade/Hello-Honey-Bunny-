@@ -72,7 +72,7 @@ export async function claimOrderBrowserPurchase(db: CommerceDb, id: string) {
 
 export async function deliverCheckoutConversions(db: CommerceDb, env: CheckoutMeasurementEnv) {
   const config = measurementConfig(env);
-  if (!config) return { delivered: 0 };
+  if (!config) return { configured: false, delivered: 0 };
   const now = nowSeconds();
   const recent = now - 70 * 3600;
   const { results } = await statement(db, `WITH conversions AS (
@@ -125,5 +125,5 @@ export async function deliverCheckoutConversions(db: CommerceDb, env: CheckoutMe
     }
   }
   await statement(db, "DELETE FROM checkout_attribution WHERE created_at<?", now - 72 * 3600).run();
-  return { delivered };
+  return { configured: true, delivered };
 }

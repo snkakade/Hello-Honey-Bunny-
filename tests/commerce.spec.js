@@ -500,8 +500,8 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     const identity = { clientId: "123.456", sessionId: 42, advertising: false, personalization: true };
     await storeCheckoutAttribution(binding, analytics, direct.requestId, identity);
     await storeCheckoutAttribution(binding, analytics, mandate.subscriptionId, identity);
-    expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ delivered: 2 });
-    expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ delivered: 0 });
+    expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 2 });
+    expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 0 });
     expect(conversionCalls.map(call => call.events[0].params)).toEqual(expect.arrayContaining([
       expect.objectContaining({ transaction_id: lateOrder.id, currency: "INR", value: 365, shipping: 0 }),
       expect.objectContaining({ transaction_id: `sub-${mandate.subscriptionId}`, currency: "INR", value: 3220, shipping: 210, form_type: "subscription" })
