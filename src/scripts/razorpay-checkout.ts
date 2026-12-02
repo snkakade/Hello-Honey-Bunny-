@@ -4,7 +4,7 @@ type CheckoutProvider = new (options: {
   key: string; name: string; modal: { ondismiss: () => void };
 } & (
   { order_id: string; amount: number; currency: string; handler: (payment: PaymentReply) => Promise<void> }
-  | { subscription_id: string; description: string; prefill: { contact: string }; handler: (payment: SubscriptionReply) => Promise<void> }
+  | { subscription_id: string; description: string; prefill: { contact: string; name: string }; handler: (payment: SubscriptionReply) => Promise<void> }
 )) => { open(): void; on(event: string, handler: () => void): void };
 
 let pendingLoad: Promise<void> | undefined;

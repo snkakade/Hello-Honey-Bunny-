@@ -297,7 +297,7 @@ test("quote status is restricted to its owner and reports expiry", async () => {
 test("guest checkout reserves inventory and sends only the server-approved amount to Razorpay", async () => {
   const { createHash, generateKeyPairSync } = await import("node:crypto");
   const db = new DatabaseSync(":memory:");
-  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock", "0004_subscription_checkout"]) {
+  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock", "0004_subscription_checkout", "0005_subscription_delivery_details"]) {
     db.exec(readFileSync(new URL(`../migrations/${migration}.sql`, import.meta.url), "utf8"));
   }
   const now = Math.floor(Date.now() / 1000);
@@ -452,7 +452,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
 
     const subAccess = "fixture_subscription_session_access_token";
     const sub = { pinCode: "411021", planId: "HHB-500-A14-V1", totalPaise: 343000, cycleCount: 6,
-      accepted: true, phone: "9990000000", address: "Fixture delivery address" };
+      accepted: true, name: "Fixture Customer", phone: "9990000000", address: "Fixture delivery address", mapLocation: "Fixture Building" };
     expect(await (await send("subscription-checkout/options", subAccess, { ...sub, pinCode: "411000" })).json())
       .toEqual({ eligible: false, enabled: false });
     expect(await (await send("subscription-checkout/options", subAccess, { ...sub, verifyPlan: true })).json())
@@ -461,6 +461,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     const mandate = await (await send("subscription-checkout/create", subAccess, sub)).json();
     expect(mandate).toMatchObject({ providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" });
     expect(await (await send("subscription-checkout/create", subAccess, sub)).json()).toEqual(mandate);
+    expect(db.prepare("SELECT contact_name, map_location FROM subscription_checkouts").get()).toMatchObject({ contact_name: sub.name, map_location: sub.mapLocation });
     expect(mandateCalls).toHaveLength(1);
     expect(mandateCalls[0]).toMatchObject({ total_count: 6, quantity: 1, plan_id: "plan_fixture" });
     expect((await send("subscription-checkout/status", other, {})).status).toBe(401);

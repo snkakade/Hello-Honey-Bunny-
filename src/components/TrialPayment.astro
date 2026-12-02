@@ -55,10 +55,16 @@
       <div><dt>Total every four weeks</dt><dd data-subscription-total></dd></div>
     </dl>
     <div class="checkout-fields">
+      <label for="trial-subscription-name">Full name</label>
+      <input id="trial-subscription-name" type="text" autocomplete="name" minlength="2" maxlength="100" required />
       <label for="trial-subscription-phone">Mobile number</label>
       <input id="trial-subscription-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="21" required />
       <label for="trial-subscription-address">Delivery address</label>
       <textarea id="trial-subscription-address" autocomplete="street-address" minlength="8" maxlength="280" rows="2" required></textarea>
+      <label for="trial-subscription-location">Building or landmark</label>
+      <input id="trial-subscription-location" type="text" minlength="3" maxlength="160" placeholder="Name as it appears on Google Maps" aria-describedby="trial-subscription-location-hint" required />
+      <p class="subscription-location-hint" id="trial-subscription-location-hint">Use a searchable building, society, or nearby landmark.</p>
+      <button type="button" class="checkout-back subscription-map-search" data-subscription-map>Check on Google Maps <span aria-hidden="true">↗</span></button>
     </div>
     <label class="checkout-option subscription-consent">
       <input type="checkbox" required />
@@ -87,7 +93,9 @@
   .subscription-consent { margin-top: .65rem; }
   .checkout-fields:not([hidden]) { display: grid; gap: .3rem; margin-top: .55rem; }
   .checkout-fields label { font-size: .83rem; font-weight: 650; }
-  input[type="tel"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; }
+  .subscription-location-hint { margin: 0; font-size: .77rem; line-height: 1.4; }
+  .subscription-map-search { justify-self: start; padding-inline: 0; }
+  input[type="text"], input[type="tel"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; }
   textarea { resize: vertical; }
   .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: .9rem; }
   .checkout-breakdown div { display: flex; justify-content: space-between; gap: .6rem; }

@@ -250,7 +250,7 @@ async function handle(request: Request, env: Env) {
           COALESCE(q.method,'delivery') AS fulfilment_method,q.service_date,q.handover_at,q.product_id,q.phone,q.address,q.pin FROM orders o
           LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id ORDER BY o.rowid DESC LIMIT 100`).all(),
         db.prepare(`SELECT s.id,s.provider_subscription_id,s.agreed_paise,s.mandate_status,
-          a.pin,a.address,q.contact_phone,s.plan_id,q.cycle_count
+          a.pin,a.address,q.contact_phone,q.contact_name,q.map_location,s.plan_id,q.cycle_count
           FROM subscriptions s LEFT JOIN subscription_checkouts q ON q.subscription_id=s.id
           LEFT JOIN customer_addresses a ON a.id=s.address_id ORDER BY s.rowid DESC LIMIT 100`).all(),
         db.prepare("SELECT id,status,attempts FROM sync_jobs WHERE status!='COMPLETE' ORDER BY next_attempt_at LIMIT 100").all()

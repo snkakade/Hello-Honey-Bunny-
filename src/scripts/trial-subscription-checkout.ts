@@ -18,6 +18,8 @@ if (panel && orderForm) {
   const status = panel.querySelector<HTMLElement>("[data-subscription-status]")!;
   const check = panel.querySelector<HTMLButtonElement>("[data-subscription-status-button]")!;
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const name = form.querySelector<HTMLInputElement>("#trial-subscription-name")!;
+  const location = form.querySelector<HTMLInputElement>("#trial-subscription-location")!;
   const phone = form.querySelector<HTMLInputElement>('input[type="tel"]')!;
   const address = form.querySelector<HTMLTextAreaElement>("textarea")!;
   const consent = form.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
@@ -62,6 +64,12 @@ if (panel && orderForm) {
       else sessionStorage.removeItem(storageKey);
     } catch {}
   }
+
+  form.querySelector("[data-subscription-map]")?.addEventListener("click", () => {
+    if (!location.reportValidity()) return;
+    const query = new URLSearchParams({ api: "1", query: `${location.value.trim()}, ${selection.pinCode}, India` });
+    window.open(`https://www.google.com/maps/search/?${query}`, "_blank", "noopener,noreferrer");
+  });
 
   document.addEventListener("hhb-subscription-checkout-open", async event => {
     if (!panel.hidden) return;
@@ -134,7 +142,7 @@ if (panel && orderForm) {
     let verifying = false;
     const checkout = new Razorpay({
       key: mandate.keyId, subscription_id: mandate.providerSubscriptionId, name: "Hello Honey Bunny",
-      description: "Fresh goat milk subscription", prefill: { contact: phone.value.trim() },
+      description: "Fresh goat milk subscription", prefill: { contact: phone.value.trim(), name: name.value.trim() },
       modal: { ondismiss: () => {
         if (verifying) return;
         setBusy(false);
@@ -173,7 +181,7 @@ if (panel && orderForm) {
     submitted = true;
     try {
       const mandate = await post<Mandate>("create", {
-        ...selection, phone: phone.value, address: address.value, accepted: consent.checked,
+        ...selection, name: name.value, phone: phone.value, address: address.value, mapLocation: location.value, accepted: consent.checked,
         totalPaise: options.totalPaise, cycleCount: options.cycleCount
       });
       await openMandate(mandate);

@@ -281,12 +281,13 @@ test("subscription choices show a four-week total and bottle-return credit and h
 });
 
 test("sheet-listed subscription opens a Razorpay mandate with the selected plan", async ({ page }) => {
+  await page.addInitScript(() => { window.open = (url) => { window.fixtureMapSearch = url; return null; }; });
   const options = { eligible: true, enabled: true, mode: "test", cycleCount: 6, drops: 14,
     totalPaise: 343000, subtotalPaise: 322000, deliveryFeePaise: 21000 };
   await page.route("**/api/subscription-checkout/options", route => route.fulfill({ json: options }));
   await page.route("**/api/subscription-checkout/create", route => {
     expect(route.request().postDataJSON()).toMatchObject({
-      planId: "HHB-500-A14-V1", pinCode: "411016", totalPaise: 343000, cycleCount: 6, accepted: true
+      planId: "HHB-500-A14-V1", pinCode: "411016", totalPaise: 343000, cycleCount: 6, accepted: true, name: "Fixture Customer", mapLocation: "Fixture Building"
     });
     return route.fulfill({ json: { subscriptionId: "fixture", providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" } });
   });
@@ -309,8 +310,14 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   const panel = page.getByRole("region", { name: "Subscription checkout" });
   await expect(panel).toContainText("₹3,430");
+  await panel.getByLabel("Full name").fill("Fixture Customer");
   await panel.getByLabel("Mobile number").fill("9990000000");
   await panel.getByLabel("Delivery address").fill("Fixture delivery address in Pune");
+  await panel.getByLabel("Building or landmark").fill("Fixture Building");
+  await panel.getByRole("button", { name: "Check on Google Maps" }).click();
+  const mapSearch = new URL(await page.evaluate(() => window.fixtureMapSearch));
+  expect(mapSearch.origin + mapSearch.pathname).toBe("https://www.google.com/maps/search/");
+  expect(mapSearch.searchParams.get("query")).toBe("Fixture Building, 411016, India");
   await panel.getByRole("checkbox", { name: /6 billing cycles/ }).check();
   await panel.getByRole("button", { name: "Subscribe with Razorpay" }).click();
   await expect(panel.getByRole("status")).toContainText("Payment verified");
