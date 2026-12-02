@@ -90,6 +90,13 @@
   .footer-meta-links { grid-column: 2; grid-row: 1; }
 }
 
+@media (max-width: 739px) {
+  .cookie-banner .cookie-banner-copy, .cookie-manager { font-size: .77rem; }
+  .cookie-manager-heading h2 { font-size: 1.25rem; }
+  .cookie-choice small, .cookie-always { font-size: .72rem; }
+  .cookie-banner .button { font-size: .8rem; }
+}
+
 @media (max-width: 420px) {
   .cookie-banner:not([data-footer-preferences]) { left: max(.5rem, env(safe-area-inset-left)); right: max(.5rem, env(safe-area-inset-right)); bottom: max(.5rem, env(safe-area-inset-bottom)); width: auto; padding: .6rem; }
   .footer-grid { grid-template-columns: 1fr; }

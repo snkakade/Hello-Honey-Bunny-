@@ -1,4 +1,5 @@
 ---
+import CheckoutAddressSearch from "./CheckoutAddressSearch.astro";
 import { whatsappUrl } from "../config/site";
 
 const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk subscription.");
@@ -41,10 +42,7 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
       <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
       <div class="checkout-fields" id="trial-checkout-address-field">
         <label for="trial-checkout-address">Delivery address</label>
-        <div class="checkout-address-search" data-address-search hidden>
-          <div data-address-widget></div>
-          <p class="checkout-address-status" data-address-search-status role="status"></p>
-        </div>
+        <CheckoutAddressSearch id="trial-checkout-address-search" />
         <textarea id="trial-checkout-address" autocomplete="street-address" placeholder="Building, street and locality" minlength="8" maxlength="280" rows="2" required></textarea>
         <label for="trial-checkout-house">House name or house/flat number</label>
         <input id="trial-checkout-house" type="text" placeholder="e.g. Flat 202 or Rose Villa" maxlength="80" required />
@@ -84,10 +82,7 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
       <input id="trial-subscription-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
       <div class="checkout-fields">
         <label for="trial-subscription-address">Delivery address</label>
-        <div class="checkout-address-search" data-address-search hidden>
-          <div data-address-widget></div>
-          <p class="checkout-address-status" data-address-search-status role="status"></p>
-        </div>
+        <CheckoutAddressSearch id="trial-subscription-address-search" />
         <textarea id="trial-subscription-address" autocomplete="street-address" placeholder="Building, street and locality" minlength="8" maxlength="280" rows="2" required></textarea>
         <label for="trial-subscription-house">House name or house/flat number</label>
         <input id="trial-subscription-house" type="text" placeholder="e.g. Flat 202 or Rose Villa" maxlength="80" required />
@@ -142,36 +137,6 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
   .checkout-fields:not([hidden]) { display: grid; gap: .4rem; margin-top: .75rem; }
   .checkout-fields label { font-size: var(--checkout-label); font-weight: 650; }
   .checkout-fields label:not(:first-child) { margin-top: .35rem; }
-  .checkout-address-search :global(gmp-place-autocomplete) {
-    display: block;
-    width: 100%;
-    min-height: 46px;
-    color-scheme: light;
-    color: var(--ink);
-    background-color: var(--milk);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    font: inherit;
-    font-size: 1rem;
-  }
-  .checkout-address-search :global(gmp-place-autocomplete::part(input)) { color: var(--ink); font: inherit; }
-  .checkout-address-search :global(gmp-place-autocomplete::part(focus-ring)) { outline: 2px solid var(--honey); }
-  .checkout-address-search :global(gmp-place-autocomplete::part(prediction-list)) { background-color: var(--milk); }
-  .checkout-address-search :global(gmp-place-autocomplete::part(prediction-item)) { color: var(--ink); font: inherit; }
-  .checkout-address-search :global(gmp-place-autocomplete::part(prediction-item-main-text)) { color: var(--forest); }
-  .checkout-address-search :global(gmp-place-autocomplete::part(prediction-item-secondary-text)) { color: var(--muted); }
-  .checkout-address-search :global(gmp-place-autocomplete::part(prediction-item-selected)) { background-color: var(--cream); }
-  .checkout-address-status[data-pin-update] {
-    margin-block: .35rem;
-    padding: .3rem .55rem;
-    font-size: .72rem;
-    color: var(--forest-deep);
-    background: var(--cream);
-    border-inline-start: 3px solid var(--honey);
-    border-radius: var(--radius-sm);
-  }
-  .checkout-address-status { margin: .3rem 0; font-size: var(--checkout-note); }
-  .checkout-address-status:empty { display: none; }
   input[type="text"], input[type="tel"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; font-size: 1rem; }
   textarea { resize: vertical; }
   .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: var(--checkout-label); }

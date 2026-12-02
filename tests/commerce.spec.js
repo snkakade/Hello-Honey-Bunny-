@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { googleAddressFixture } from "./fixtures/address-autocomplete.js";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -222,7 +223,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box).toBeVisible();
   await expect(box).toContainText(/Estimated (tomorrow|within 2 hours)/);
   await expect(box.locator("[data-active-total]")).toHaveText("₹313");
-  await expect(box.getByLabel("Delivery address")).toBeVisible();
+  await expect(box.getByLabel("Delivery address", { exact: true })).toBeVisible();
   await expect(box.getByLabel("House name or house/flat number")).toHaveJSProperty("required", true);
   await expect(box.getByLabel("Mobile number")).toHaveJSProperty("required", true);
   await box.getByRole("radio", { name: /pick it up/i }).check();
@@ -230,7 +231,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box.locator("[data-active-total]")).toHaveText("₹265");
   await box.getByRole("radio", { name: /book your own porter/i }).check();
   await expect(box.locator("[data-active-total]")).toHaveText("₹265");
-  await expect(box.getByLabel("Delivery address")).toBeHidden();
+  await expect(box.getByLabel("Delivery address", { exact: true })).toBeHidden();
   await expect(box.getByLabel("House name or house/flat number")).toBeDisabled();
   await expect(box).not.toContainText("WhatsApp");
   await box.getByLabel("Mobile number").fill("9990000000");
@@ -256,7 +257,7 @@ test("unlisted PIN keeps WhatsApp and a listed PIN can review prices with paymen
   await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: { enabled: false, subtotalPaise: 26500, deliveryFeePaise: 4800 } }));
   await page.goto("/try-fresh-goat-milk-in-pune");
   await page.getByLabel("Delivery PIN code").fill("411021");
-  await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
   await expect(page.locator("#trial-pack-price")).toHaveText("₹265");
   await page.getByLabel("Delivery PIN code").fill("411008");
   await page.getByRole("button", { name: "Continue to checkout" }).click();
@@ -514,6 +515,24 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
   }
 });
 
+test("temporary delivery lookup errors can be retried without a WhatsApp handoff", async ({ page }) => {
+  let attempts = 0;
+  await page.route("**/api/delivery-estimate?pin=411016", route => {
+    attempts++;
+    return route.fulfill(attempts === 1 ? { status: 503, json: {} } : { json: { feePaise: 12000 } });
+  });
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  await page.getByLabel("Delivery PIN code").fill("411016");
+  const form = page.locator("#trial-form");
+  const retry = form.getByRole("button", { name: "Retry delivery check" });
+  await expect(retry).toBeVisible();
+  await expect(form).not.toContainText("Delivery Available");
+  await expect(form.getByRole("button", { name: "Ask on WhatsApp" })).toBeHidden();
+  await retry.click();
+  await expect(form.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
+  await expect(form).toContainText("Delivery Available");
+});
+
 test("delivery repricing failure keeps pickup and Porter usable and allows retry", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
@@ -521,8 +540,7 @@ test("delivery repricing failure keeps pickup and Porter usable and allows retry
   await page.route("**/api/address-search", route => route.fulfill({ json: { key: "fixture" } }));
   await page.route("https://maps.googleapis.com/maps/api/js?*", route => route.fulfill({
     contentType: "application/javascript",
-    body: `class Fixture extends HTMLElement {}; customElements.define("gmp-place-autocomplete", Fixture);
-      window.google = { maps: { importLibrary: async () => ({ PlaceAutocompleteElement: Fixture }) } }; window.hhbMapsReady();`
+    body: googleAddressFixture("", "411016")
   }));
   let reprices = 0;
   await page.route("**/api/checkout/guest-options", route => {
@@ -536,14 +554,17 @@ test("delivery repricing failure keeps pickup and Porter usable and allows retry
   await page.getByLabel("Delivery PIN code").fill("411008");
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   const box = page.locator("#trial-online-payment");
-  await box.locator("gmp-place-autocomplete").evaluate(widget => {
-    const event = new Event("gmp-select");
-    Object.defineProperty(event, "placePrediction", { value: { toPlace: () => ({
-      fetchFields: async () => {},
-      addressComponents: [{ types: ["locality"], longText: "Pune" }, { types: ["postal_code"], longText: "411016" }]
-    }) } });
-    widget.dispatchEvent(event);
-  });
+  const search = box.getByRole("combobox", { name: "Search delivery address" });
+  await search.fill("Pune");
+  const suggestions = box.getByRole("listbox");
+  await expect(suggestions).toBeVisible();
+  await expect(suggestions).toHaveCSS("position", "static");
+  await expect(box.getByRole("img", { name: "Google Maps" })).toBeVisible();
+  const boxBounds = await box.boundingBox();
+  const listBounds = await suggestions.boundingBox();
+  expect(listBounds.height).toBeLessThan(180);
+  expect(listBounds.width).toBeLessThan(boxBounds.width);
+  await suggestions.getByRole("option").click();
   await expect(box.getByText("Couldn’t update delivery fees.", { exact: false })).toBeVisible();
   await expect(box.getByRole("button", { name: "Pay with Razorpay" })).toBeHidden();
   await box.getByRole("radio", { name: /pick it up/i }).check();

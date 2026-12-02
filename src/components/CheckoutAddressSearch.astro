@@ -1,0 +1,57 @@
+---
+import { withBase } from "../config/site";
+interface Props { id: string }
+const { id } = Astro.props;
+const listId = `${id}-suggestions`;
+---
+<div class="checkout-address-search" data-address-search hidden>
+  <input
+    class="checkout-address-input"
+    type="search"
+    id={id}
+    role="combobox"
+    aria-label="Search delivery address"
+    aria-autocomplete="list"
+    aria-expanded="false"
+    aria-controls={listId}
+    placeholder="Search delivery address"
+    autocomplete="off"
+    maxlength="160"
+    data-address-input
+  />
+  <div class="checkout-address-results" data-address-results hidden>
+    <ul id={listId} role="listbox" aria-label="Address suggestions" data-address-list data-lenis-prevent></ul>
+    <div class="checkout-address-attribution">
+      <img src={withBase("/assets/brand/maps/google-maps-dark-gray.svg")} alt="Google Maps" width="98" height="18" />
+    </div>
+  </div>
+  <p class="checkout-address-status" data-address-search-status role="status"></p>
+</div>
+
+<style>
+  .checkout-address-input {
+    width: 100%; min-width: 0; min-height: 46px; padding: .55rem .7rem;
+    border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink);
+    background: var(--milk); font: inherit; font-size: 1rem;
+  }
+  .checkout-address-results {
+    margin-top: .3rem; overflow: hidden; border: 1px solid var(--line);
+    border-radius: var(--radius-sm); color: var(--forest); background: var(--milk);
+  }
+  ul { max-height: min(10rem, 34dvh); margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+  :global([data-address-list] > li) {
+    min-height: 44px; padding: .45rem .7rem; border-bottom: 1px solid var(--line);
+    font: inherit; font-size: .85rem; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; cursor: pointer;
+  }
+  :global([data-address-list] > li:hover), :global([data-address-list] > li[aria-selected="true"]) { background: var(--cream); }
+  :global([data-address-list] small) { display: block; color: var(--muted); font-size: .76rem; font-weight: 400; }
+  .checkout-address-attribution { display: flex; justify-content: flex-end; padding: 10px 10px 5px; }
+  .checkout-address-attribution img { width: auto; height: 18px; }
+  .checkout-address-status { margin: .3rem 0; font-size: var(--checkout-note, .8125rem); }
+  .checkout-address-status:empty { display: none; }
+  .checkout-address-status[data-pin-update] {
+    margin-block: .35rem; padding: .3rem .55rem; font-size: .72rem;
+    color: var(--forest-deep); background: var(--cream); border-inline-start: 3px solid var(--honey);
+    border-radius: var(--radius-sm);
+  }
+</style>

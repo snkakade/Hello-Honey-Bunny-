@@ -15,7 +15,7 @@ gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
     syncTouch: navigator.maxTouchPoints > 0,
     syncTouchLerp: .12,
     touchInertiaExponent: 1.5,
-    prevent: node => node.matches("textarea, select, gmp-place-autocomplete, .razorpay-container")
+    prevent: node => node.matches("textarea, select, .razorpay-container")
   });
   const detachPageScroll = attachPageScroll(lenis);
   const updateFrame = time => lenis.raf(time * 1000);

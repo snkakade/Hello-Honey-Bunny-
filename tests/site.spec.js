@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { googleAddressFixture } from "./fixtures/address-autocomplete.js";
 import AxeBuilder from "@axe-core/playwright";
 import { readFile } from "node:fs/promises";
 import { subscriptionQuote, trialDeliveryWindow } from "../src/data/trial.ts";
@@ -66,6 +67,7 @@ test("sitemap and robots expose canonical production URLs only", async ({ reques
 });
 
 test("paid trial page is noindex and prepares a qualified milk enquiry", async ({ page }) => {
+  await page.route("**/api/delivery-estimate?pin=*", route => route.fulfill({ json: { feePaise: null } }));
   await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
   await page.route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp handoff" }));
   const response = await page.goto("/try-fresh-goat-milk-in-pune"); expect(response.status()).toBe(200);
@@ -139,23 +141,23 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 
   await pin.fill("400001");
-  await expect(result).toContainText("check this PIN code personally");
+  await expect(result).toContainText("Online checkout isn’t available");
   await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
 
-  await pin.fill("411057");
-  await expect(result).toContainText("Delivery Available");
-  await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
+  await pin.fill("411555");
+  await expect(result).toContainText("Online checkout isn’t available");
+  await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
 
   await pin.fill("41103");
   await expect(result).toBeEmpty();
   await expect(checkDelivery).toBeVisible();
   await pin.fill("411038");
-  await expect(result).toContainText("Delivery Available");
+  await expect(result).toContainText("Online checkout isn’t available");
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 
   await pin.fill("412201");
-  await expect(result).toContainText("Delivery Available");
-  await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
+  await expect(result).toContainText("Online checkout isn’t available");
+  await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
 
   await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 7050 } }));
   await pin.fill("411008");
@@ -181,7 +183,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page.locator("#trial-pack-price")).toHaveText("₹365");
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
   await pin.fill("411038");
-  await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  await page.getByRole("button", { name: "Ask on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
   const message = new URL(page.url()).searchParams.get("text");
   expect(message).toBe([
@@ -199,7 +201,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
     pack_size: "1 litre",
     cta_location: "trial_order",
     contact_method: "whatsapp",
-    service_area_context: "possible_route"
+    service_area_context: "manual_check"
   }]);
 });
 
@@ -262,7 +264,7 @@ test("subscription choices show a four-week total and bottle-return credit and h
   await page.getByRole("radio", { name: "Subscription" }).check();
   await expect(size).toHaveValue("1000");
   await expect(frequency).toHaveValue("alternate_days");
-  await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  await page.getByRole("button", { name: "Ask on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
   const message = new URL(page.url()).searchParams.get("text");
   expect(message).toContain("Pack per delivery: 1,000 ml");
@@ -276,10 +278,7 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
   await page.route("**/api/address-search", route => route.fulfill({ json: { key: "fixture" } }));
   await page.route("https://maps.googleapis.com/maps/api/js?**", route => route.fulfill({
     contentType: "application/javascript",
-    body: `customElements.define("gmp-place-autocomplete", class extends HTMLElement {});
-      window.google = { maps: { importLibrary: async () =>
-        ({ PlaceAutocompleteElement: customElements.get("gmp-place-autocomplete") }) } };
-      window.hhbMapsReady();`
+    body: googleAddressFixture("Fixture Building", "411005")
   }));
   const options = { eligible: true, enabled: true, mode: "test", cycleCount: 6, drops: 14,
     totalPaise: 343000, subtotalPaise: 322000, deliveryFeePaise: 21000 };
@@ -311,18 +310,13 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
   await expect(panel).toContainText("₹3,430");
   await panel.getByLabel("Full name").fill("Fixture Customer");
   await panel.getByLabel("Mobile number").fill("9990000000");
-  await panel.locator("gmp-place-autocomplete").evaluate(widget => {
-    const event = Object.assign(new Event("gmp-select"), { placePrediction: { toPlace: () => ({
-      fetchFields: async () => {},
-      addressComponents: [
-        { types: ["premise"], longText: "Fixture Building" },
-        { types: ["locality"], longText: "Pune" },
-        { types: ["postal_code"], longText: "411005" }
-      ]
-    }) } });
-    widget.dispatchEvent(event);
-  });
-  await expect(panel.getByLabel("Delivery address")).toHaveValue("Fixture Building, Pune, 411005");
+  const search = panel.getByRole("combobox", { name: "Search delivery address" });
+  await search.fill("Fixture");
+  await expect(panel.getByRole("listbox")).toBeVisible();
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(panel.getByRole("listbox")).toBeHidden();
+  await expect(panel.getByLabel("Delivery address", { exact: true })).toHaveValue("Fixture Building, Pune, 411005");
   await expect(panel.locator("[data-address-search-status]")).toHaveText("PIN updated to 411005");
   await expect(panel.getByLabel("Building or landmark")).toHaveValue("Fixture Building");
   await panel.getByLabel("House name or house/flat number").fill("Flat 2");
@@ -451,6 +445,7 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
 });
 
 test("landing analytics reports funnel steps without leaking entered PINs or URL fields", async ({ page }) => {
+  await page.route("**/api/delivery-estimate?pin=*", route => route.fulfill({ json: { feePaise: null } }));
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 7050 } }));
   await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp handoff" }));
@@ -488,10 +483,10 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   });
   expect(JSON.stringify(events)).not.toMatch(/411008|hidden@example.com/);
   await page.getByLabel("Delivery PIN code").fill("411038");
-  await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  await page.getByRole("button", { name: "Ask on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
   await expect.poll(() => handoffs).toEqual([expect.objectContaining({
-    content_group: "buying_landing", pack_size: "500 ml", service_area_context: "possible_route", contact_method: "whatsapp"
+    content_group: "buying_landing", pack_size: "500 ml", service_area_context: "manual_check", contact_method: "whatsapp"
   })]);
   expect(JSON.stringify(handoffs)).not.toMatch(/411008|hidden@example.com/);
 });

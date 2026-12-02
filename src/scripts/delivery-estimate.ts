@@ -19,20 +19,22 @@ export function bindDeliveryEstimate(output: HTMLElement | null, onFee: (feePais
       output.hidden = !eligible;
       output.textContent = eligible ? "Checking estimated delivery fee…" : "";
     }
-    if (!eligible) return;
+    if (!eligible) return "idle";
 
     const controller = new AbortController();
     request = controller;
+    let availability: "unlisted" | "unavailable" = "unavailable";
     try {
       const response = await fetch(`/api/delivery-estimate?pin=${pin}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]) });
       if (response.ok) {
         const { feePaise } = await response.json();
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) return "idle";
+        if (feePaise === null) availability = "unlisted";
         if (Number.isSafeInteger(feePaise) && feePaise >= oneOffBasePaise) {
           if (output) output.textContent = `Estimated delivery to ${pin}: ${formatTrialPrice(feePaise)}. Final fee confirmed on WhatsApp.`;
           onFee(feePaise);
           report("estimated");
-          return;
+          return "estimated";
         }
       }
     } catch {
@@ -42,5 +44,6 @@ export function bindDeliveryEstimate(output: HTMLElement | null, onFee: (feePais
       if (output) output.textContent = "Delivery fee confirmed on WhatsApp.";
       report("manual_confirmation");
     }
+    return controller.signal.aborted ? "idle" : availability;
   };
 }

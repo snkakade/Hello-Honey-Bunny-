@@ -68,7 +68,6 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   import { whatsappUrl } from "../config/site";
   import { bindDeliveryEstimate } from "../scripts/delivery-estimate";
   import { scrollToSection } from "../scripts/page-scroll";
-  import { possibleDeliveryCorridors } from "../data/deliveryPins";
   import {
     formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks,
     type TrialSelection
@@ -91,72 +90,76 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
 
   if (form && pinInput && fallback && price && packTotal && priceLabel && planSummary && planDeliveries && subscription && sizeSelect && frequencySelect && stock && result && button) {
     const pinPattern = /^[1-9][0-9]{5}$/;
-    let checkedPin = "";
-    let quotedPin = "";
-    let checkingDelivery = false;
+    type DeliveryState = "idle" | "checking" | "eligible" | "manual" | "error";
+    let deliveryState: DeliveryState = "idle";
     let lookupRevision = 0;
     let measuredEligibility = "";
+    const reassurance = document.querySelector<HTMLElement>(".trial-reassurance");
     const track = (name: string, data: Record<string, string | undefined>) => Reflect.get(window, "hhbTrack")?.(name, { placement: "trial_order", ...data });
-    let coverage: "possible_route" | "manual_check" = "manual_check";
     const labelButton = (label: string) => {
       button.textContent = label;
       button.dataset.analyticsLabel = label;
     };
-    const resetCheck = () => {
-      checkedPin = "";
+    const renderDeliveryCheck = () => {
+      pinInput.removeAttribute("aria-invalid");
+      button.disabled = deliveryState === "checking";
+      if (reassurance && !form.hidden) reassurance.hidden = deliveryState === "manual" || deliveryState === "error";
       result.textContent = "";
       delete result.dataset.state;
-      pinInput.removeAttribute("aria-invalid");
-      labelButton("Check delivery PIN code");
-    };
-
-    const showDeliveryCheck = (pin: string, measure = true) => {
-      const corridors = possibleDeliveryCorridors(pin);
-      const online = quotedPin === pin;
-      const matched = online || pin.startsWith("411") || corridors.length > 0;
-      checkedPin = pin;
-      coverage = matched ? "possible_route" : "manual_check";
-      pinInput.removeAttribute("aria-invalid");
-      result.dataset.state = coverage;
-      if (matched) {
-        const available = document.createElement("strong");
-        const check = document.createElement("span");
-        check.setAttribute("aria-hidden", "true");
-        check.textContent = "✓";
-        available.append(check, " Delivery Available");
-        result.replaceChildren(available);
-      } else {
-        result.textContent = "We’ll need to check this PIN code personally. Ask us on WhatsApp about delivery or pickup.";
+      switch (deliveryState) {
+        case "checking":
+          result.textContent = "Checking delivery…";
+          labelButton("Checking delivery…");
+          break;
+        case "eligible": {
+          const available = document.createElement("strong");
+          const check = document.createElement("span");
+          check.setAttribute("aria-hidden", "true");
+          check.textContent = "✓";
+          available.append(check, " Delivery Available");
+          result.replaceChildren(available);
+          result.dataset.state = "possible_route";
+          labelButton("Continue to checkout");
+          break;
+        }
+        case "manual":
+          result.textContent = "Online checkout isn’t available for this PIN. Ask us about delivery or pickup.";
+          result.dataset.state = "manual_check";
+          labelButton("Ask on WhatsApp");
+          break;
+        case "error":
+          result.textContent = "We couldn’t check delivery right now. Please try again.";
+          result.dataset.state = "manual_check";
+          labelButton("Retry delivery check");
+          break;
+        default:
+          labelButton("Check delivery PIN code");
       }
-      const waitingForPlan = selectedPack()?.value === "subscription" && checkedPlan === null;
-      labelButton(checkingDelivery ? "Checking delivery…" : online ? "Continue to checkout" :
-        waitingForPlan ? "Check delivery PIN code" : matched ? "Continue on WhatsApp" : "Ask on WhatsApp");
-      if (measure) track("delivery_check_result", { service_area_context: coverage });
     };
 
     const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
-    let checkedPlan: { pinCode: string; planId: string; eligible: boolean } | null = null;
     let planLookup: AbortController | undefined;
     const planIdFor = (order: Extract<TrialSelection, { kind: "subscription" }>) =>
       `HHB-${order.sizeMl}-${order.frequency === "daily" ? "D28" : "A14"}-V1`;
-    const estimateDelivery = bindDeliveryEstimate(null, feePaise => {
-      quotedPin = feePaise !== null ? pinInput.value.trim() : "";
-    }, pin => pinPattern.test(pin));
+    const estimateDelivery = bindDeliveryEstimate(null, () => {}, pin => pinPattern.test(pin));
     const updateDeliveryEligibility = async () => {
       const pin = pinInput.value.trim();
       const revision = ++lookupRevision;
       const order = selection();
       const planId = order?.kind === "subscription" ? planIdFor(order) : "";
       planLookup?.abort();
-      checkedPlan = null;
-      checkingDelivery = pinPattern.test(pin);
-      button.disabled = checkingDelivery;
-      if (checkingDelivery && checkedPin === pin) labelButton("Checking delivery…");
-      if (!planId) await estimateDelivery(pin);
-      else {
+      deliveryState = pinPattern.test(pin) ? "checking" : "idle";
+      renderDeliveryCheck();
+      const isValid = deliveryState === "checking";
+      let next: DeliveryState = "idle";
+      if (!planId) {
+        const estimate = await estimateDelivery(pin);
+        if (isValid) next = estimate === "estimated" ? "eligible" : estimate === "unlisted" ? "manual" : "error";
+      } else {
         void estimateDelivery("");
-        if (pinPattern.test(pin)) {
+        if (isValid) {
           const controller = planLookup = new AbortController();
+          next = "error";
           try {
             const response = await fetch("/api/subscription-checkout/options", {
               method: "POST", headers: { "Content-Type": "application/json" },
@@ -164,27 +167,25 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
             });
             if (response.ok) {
-              const responseBody = await response.json();
-              if (revision === lookupRevision && typeof responseBody.eligible === "boolean") {
-                checkedPlan = { pinCode: pin, planId, eligible: responseBody.eligible };
-                quotedPin = responseBody.eligible ? pin : "";
-              }
+              const options = await response.json();
+              if (options.eligible === false) next = "manual";
+              if (options.eligible === true && options.enabled === true) next = "eligible";
             }
-          } catch { /* A failed check can be retried without redirecting the customer. */ }
+          } catch { /* The retry stays on the buying page. */ }
         }
       }
       if (revision !== lookupRevision) return;
-      checkingDelivery = false;
-      button.disabled = false;
-      if (pinPattern.test(pin)) {
-        const result = quotedPin === pin ? "eligible" : "not_quoted";
-        const measurement = `${pin}:${result}`;
+      deliveryState = next;
+      renderDeliveryCheck();
+      if (isValid) {
+        const outcome = next === "manual" ? "not_quoted" : next === "error" ? "lookup_unavailable" : next;
+        const measurement = `${pin}:${outcome}`;
         if (measuredEligibility !== measurement) {
           measuredEligibility = measurement;
-          track("checkout_eligibility", { checkout_result: result });
+          track("checkout_eligibility", { checkout_result: outcome });
+          if (next !== "error") track("delivery_check_result", { service_area_context: next === "eligible" ? "possible_route" : "manual_check" });
         }
       }
-      if (checkedPin === pin && pinPattern.test(pin)) showDeliveryCheck(pin, false);
       updateStockBadge();
     };
     const updateStockBadge = () => {
@@ -215,7 +216,6 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       const order = selection();
       if (!order) return;
       const isPlan = order.kind === "subscription";
-      const reassurance = document.querySelector(".trial-reassurance");
       if (reassurance) reassurance.textContent = isPlan ? "We’ll confirm your first delivery date and window." : "Choose delivery, pickup or your own Porter at checkout.";
       subscription.hidden = !isPlan;
       subscription.disabled = !isPlan;
@@ -242,14 +242,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       trackSelection();
     });
     window.addEventListener("pageshow", syncPrice);
-    pinInput.addEventListener("input", () => {
-      const pin = pinInput.value.trim();
-      void updateDeliveryEligibility();
-      updateStockBadge();
-      if (pin === checkedPin) return;
-      if (pinPattern.test(pin)) showDeliveryCheck(pin);
-      else resetCheck();
-    });
+    pinInput.addEventListener("input", () => { void updateDeliveryEligibility(); });
     const initialPlan = new URLSearchParams(window.location.search);
     if (initialPlan.get("subscription") === "1") {
       form.querySelector<HTMLInputElement>("#trial-subscription")!.checked = true;
@@ -290,7 +283,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       updateStockBadge();
 
       if (!pinPattern.test(pin)) {
-        resetCheck();
+        renderDeliveryCheck();
         pinInput.setAttribute("aria-invalid", "true");
         result.dataset.state = "invalid";
         result.textContent = "Enter a valid delivery PIN code.";
@@ -299,29 +292,21 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         return;
       }
 
-      if (pin !== checkedPin) {
-        showDeliveryCheck(pin);
-        button.focus();
+      if (deliveryState === "idle" || deliveryState === "error") {
+        void updateDeliveryEligibility();
         return;
       }
-      if (checkingDelivery) return;
-      if (order.kind === "subscription") {
-        const planId = planIdFor(order);
-        if (checkedPlan?.pinCode !== pin || checkedPlan.planId !== planId) {
-          void updateDeliveryEligibility();
-          return;
-        }
-        if (checkedPlan.eligible) {
+      if (deliveryState === "checking") return;
+      if (deliveryState === "eligible") {
+        if (order.kind === "subscription") {
           document.dispatchEvent(new CustomEvent("hhb-subscription-checkout-open", {
-            detail: { pinCode: pin, planId, sizeMl: order.sizeMl, frequency: order.frequency }
+            detail: { pinCode: pin, planId: planIdFor(order), sizeMl: order.sizeMl, frequency: order.frequency }
           }));
-          return;
+        } else {
+          document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
+            detail: { pinCode: pin, productId: order.size === "500 ml" ? "MILK-500" : "MILK-1L" }
+          }));
         }
-      }
-      if (order.kind === "one_off" && quotedPin === pin) {
-        document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
-          detail: { pinCode: pin, productId: order.size === "500 ml" ? "MILK-500" : "MILK-1L" }
-        }));
         return;
       }
 
@@ -335,7 +320,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         ...(order.kind === "subscription" ? { subscription_frequency: order.frequency } : {}),
         cta_location: "trial_order",
         contact_method: "whatsapp",
-        service_area_context: coverage
+        service_area_context: "manual_check"
       };
       Reflect.get(window, "hhbTrack")?.("batch_request_handoff", handoff);
       track(order.kind === "one_off" ? "order_enquiry_handoff" : "subscription_enquiry_handoff", {
