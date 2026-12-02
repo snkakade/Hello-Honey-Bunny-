@@ -1,4 +1,4 @@
-<section class="trial-checkout" id="trial-online-payment" aria-labelledby="trial-checkout-title" hidden>
+<section class="trial-checkout checkout-panel" id="trial-online-payment" aria-labelledby="trial-checkout-title" hidden>
   <div class="checkout-heading">
     <h3 id="trial-checkout-title" tabindex="-1">Checkout</h3>
     <button type="button" class="checkout-back" id="trial-payment-back">Back to pack</button>
@@ -47,7 +47,7 @@
   <p class="checkout-status" id="trial-payment-status" role="status"></p>
 </section>
 
-<section id="trial-subscription-checkout" aria-labelledby="trial-subscription-checkout-title" hidden>
+<section class="checkout-panel" id="trial-subscription-checkout" aria-labelledby="trial-subscription-checkout-title" hidden>
   <div class="checkout-heading">
     <h3 id="trial-subscription-checkout-title" tabindex="-1">Subscription checkout</h3>
     <button type="button" class="checkout-back" data-subscription-back>Back to plan</button>
@@ -93,19 +93,27 @@
 <script>import "../scripts/trial-subscription-checkout";</script>
 
 <style>
-  .checkout-heading { display: flex; align-items: center; justify-content: space-between; gap: .65rem; margin-bottom: .25rem; }
-  h3 { margin: 0; color: inherit; font-size: 1.5rem; }
-  .checkout-back { min-height: 44px; padding: .25rem; color: inherit; background: transparent; border: 0; font: inherit; font-size: .8rem; text-decoration: underline; cursor: pointer; }
+  .checkout-panel {
+    --checkout-label: .875rem;
+    --checkout-note: .8125rem;
+    font-family: var(--font-sans);
+    font-size: var(--checkout-label);
+    line-height: 1.45;
+  }
+  .checkout-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; }
+  h3 { margin: 0; color: inherit; font-family: var(--font-display); font-size: 1.625rem; line-height: 1.12; }
+  .checkout-back { min-height: 44px; padding: .25rem; color: inherit; background: transparent; border: 0; font: inherit; font-size: var(--checkout-note); white-space: nowrap; text-decoration: underline; cursor: pointer; }
   fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-  legend { margin-bottom: .5rem; font-size: .85rem; font-weight: 650; }
+  legend { margin-bottom: .5rem; font-size: var(--checkout-label); font-weight: 650; }
   .checkout-option { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: .5rem; padding: .65rem; margin-bottom: .4rem; min-height: 44px; border: 1px solid rgba(255, 250, 240, .36); border-radius: var(--radius-sm); cursor: pointer; }
   .checkout-option:has(input:checked) { border-color: var(--milk); background: var(--milk); color: var(--forest-deep); }
   .checkout-option input { margin: .25em 0 0; accent-color: var(--forest-deep); }
-  .checkout-option strong { font-size: .84rem; }
-  .checkout-option small { display: block; margin-top: .08rem; font-size: .77rem; line-height: 1.4; }
+  .checkout-option strong { font-size: var(--checkout-label); }
+  .checkout-option small { display: block; margin-top: .08rem; font-size: var(--checkout-note); line-height: 1.4; }
   .subscription-consent { margin-top: .65rem; }
-  .checkout-fields:not([hidden]) { display: grid; gap: .3rem; margin-top: .55rem; }
-  .checkout-fields label { font-size: .83rem; font-weight: 650; }
+  .checkout-fields:not([hidden]) { display: grid; gap: .4rem; margin-top: .75rem; }
+  .checkout-fields label { font-size: var(--checkout-label); font-weight: 650; }
+  .checkout-fields label:not(:first-child) { margin-top: .35rem; }
   .checkout-address-search :global(gmp-place-autocomplete) {
     display: block;
     width: 100%;
@@ -116,6 +124,7 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     font: inherit;
+    font-size: 1rem;
   }
   .checkout-address-search :global(gmp-place-autocomplete::part(input)) { color: var(--ink); font: inherit; }
   .checkout-address-search :global(gmp-place-autocomplete::part(focus-ring)) { outline: 2px solid var(--honey); }
@@ -133,17 +142,17 @@
     border-inline-start: 3px solid var(--honey);
     border-radius: var(--radius-sm);
   }
-  .checkout-address-status { margin: .3rem 0; font-size: .8rem; }
+  .checkout-address-status { margin: .3rem 0; font-size: var(--checkout-note); }
   .checkout-address-status:empty { display: none; }
-  .subscription-location-hint { margin: 0; font-size: .77rem; line-height: 1.4; }
-  input[type="text"], input[type="tel"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; }
+  .subscription-location-hint { margin: 0; font-size: var(--checkout-note); line-height: 1.4; }
+  input[type="text"], input[type="tel"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; font-size: 1rem; }
   textarea { resize: vertical; }
-  .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: .9rem; }
+  .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: var(--checkout-label); }
   .checkout-breakdown div { display: flex; justify-content: space-between; gap: .6rem; }
   .checkout-breakdown div:last-child { padding-top: .4rem; border-top: 1px solid rgba(255, 250, 240, .3); font-weight: 700; }
   .checkout-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
   .button:not([hidden]) { width: 100%; min-height: 44px; margin-top: .45rem; }
   .button[hidden] { display: none; }
-  .checkout-status { margin: .65rem 0 0; font-size: .83rem; line-height: 1.45; overflow-wrap: anywhere; }
+  .checkout-status { margin: .65rem 0 0; font-size: var(--checkout-note); line-height: 1.45; overflow-wrap: anywhere; }
   .checkout-status:empty { margin: 0; }
 </style>

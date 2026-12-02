@@ -442,6 +442,15 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .trial-reassurance { margin: .65rem 0 0; font-size: .8rem; line-height: 1.45; }
   .trial-subscription-fallback { display: inline-flex; align-items: center; min-height: 44px; font-size: .8rem; }
 
+  .trial-order:has(> :global(.checkout-panel:not([hidden]))) > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   @media (max-width: 739px) {
     .trial-order h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .trial-order { border-radius: var(--radius-sm); }
