@@ -1,6 +1,6 @@
 import { enableAddressSearch } from "./address-autocomplete";
 import { formatTrialPrice } from "../data/trial";
-import { loadCheckout, track, type SubscriptionReply } from "./razorpay-checkout";
+import { analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, track, type SubscriptionReply } from "./razorpay-checkout";
 
 type Selection = { pinCode: string; planId: string; sizeMl: number; frequency: "daily" | "alternate_days" };
 type Options = {
@@ -8,7 +8,7 @@ type Options = {
   totalPaise: number; cycleCount: number; drops: number; mode: "test" | "live";
 };
 type Mandate = { subscriptionId: string; providerSubscriptionId: string; keyId: string };
-type Status = { mandateStatus: string; funded: boolean; checkout?: Mandate };
+type Status = { mandateStatus: string; funded: boolean; checkout?: Mandate; purchase?: object };
 
 const panel = document.querySelector<HTMLElement>("#trial-subscription-checkout");
 const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
@@ -149,6 +149,7 @@ if (panel && orderForm) {
 
   function render(result: Status) {
     if (result.funded) {
+      if (result.purchase) track("purchase", result.purchase);
       form.hidden = true;
       check.hidden = true;
       status.textContent = "Payment verified. We’ll confirm your first delivery date and window.";
@@ -196,7 +197,7 @@ if (panel && orderForm) {
         form.hidden = true;
         status.textContent = "Verifying your subscription…";
         try {
-          render(await post<Status>("verify", payment));
+          render(await post<Status>("verify", { ...payment, analyticsConsent: analyticsConsent() }));
           outcome("subscription_verification", "verified");
         } catch {
           check.hidden = false;
@@ -223,7 +224,7 @@ if (panel && orderForm) {
     try {
       const mandate = await post<Mandate>("create", {
         ...selection, name: name.value, phone: phone.value, address: address.value, house: house.value, mapLocation: location.value, accepted: consent.checked,
-        totalPaise: options.totalPaise, cycleCount: options.cycleCount
+        totalPaise: options.totalPaise, cycleCount: options.cycleCount, analyticsClient: await checkoutAnalyticsIdentity()
       });
       await openMandate(mandate);
     } catch (error) {
@@ -238,7 +239,7 @@ if (panel && orderForm) {
     if (!access || busy) return;
     setBusy(true);
     try {
-      const next = await post<Status>("status", {});
+      const next = await post<Status>("status", { analyticsConsent: analyticsConsent() });
       if (next.checkout) {
         await openMandate(next.checkout);
         return;
@@ -255,7 +256,7 @@ if (panel && orderForm) {
     setOpen(false);
   });
   try { access = sessionStorage.getItem(storageKey) ?? ""; } catch {}
-  if (access) void post<Status>("status", {}).then(result => {
+  if (access) void post<Status>("status", { analyticsConsent: analyticsConsent() }).then(result => {
     if (!orderForm.hidden && !submitted) {
       submitted = true;
       setOpen(true);

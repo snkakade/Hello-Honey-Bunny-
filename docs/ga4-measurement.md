@@ -11,7 +11,7 @@ The production Google Analytics property is `553590749`. The web stream is **Hel
 | `business_enquiry_handoff` | Valid business enquiry continues to WhatsApp or email |
 | `contact_intent` | Direct WhatsApp, phone or email link clicked across the site, excluding specific subscription plan links already counted as subscription intent |
 
-Each is configured in GA4 to count once per session, with no default monetary value. These events measure enquiry intent. Captured Live Razorpay payments send the standard GA4 `purchase` event after server verification and with Analytics consent. The internal transaction ID prevents duplicate revenue. Checkout starts, payment attempts and WhatsApp enquiries measure intent. The existing `batch_request_handoff` and `form_submit` remain available for historical comparisons.
+Each is configured in GA4 to count once per session, with no default monetary value. These events measure enquiry intent. Captured Live Razorpay one-off payments and first paid subscription cycles send the standard GA4 `purchase` event after provider verification and with Analytics consent. When `GA4_MEASUREMENT_ID` and `GA4_MEASUREMENT_PROTOCOL_SECRET` are configured as server bindings, the server sends purchases for consented checkouts with a Google client ID. Webhooks and checkout recovery retry using the same transaction ID. For consented checkouts without server attribution, the browser can record a purchase from verification or checkout status. Subscription renewals are excluded from acquisition revenue. Checkout starts, payment attempts and WhatsApp enquiries measure intent. The existing `batch_request_handoff` and `form_submit` remain available for historical comparisons.
 
 ## Behaviour events
 
@@ -33,3 +33,7 @@ GA4 has event-scoped custom dimensions for `subscription_frequency`, `service_ar
 ## Data safeguards
 
 The website sends custom events only after Analytics consent. It sends a curated set of URL campaign parameters, strips arbitrary query strings and limits referrer detail. It sends fixed coverage and quote outcomes rather than PIN codes, and never includes enquiry text, names, addresses, email addresses, telephone numbers or raw WhatsApp URLs. The Google web stream uses the site’s consent-aware versions of scrolls, outbound clicks, form interactions and download clicks. Automatic site search is off because the website has no search field. Page and video measurement remain enabled at the stream level. The website disables the automatic configuration page view and sends one consented page view per document.
+
+## Checkout reconciliation schedule
+
+The Cloudflare Worker in `scripts/checkout-maintenance` calls the private maintenance endpoint every five minutes. Configure `CHECKOUT_MAINTENANCE_TOKEN` on the Worker and the SHA-256 hex digest of that token as the Pages `CHECKOUT_MAINTENANCE_TOKEN_HASH` binding. Apply commerce migrations `0006_checkout_recovery.sql` and `0007_subscription_delivery_measurement.sql` before releasing the Pages functions. The maintenance endpoint reconciles expired unpaid stock holds and retries verified purchase delivery. An order captured after its hold was released must reacquire stock before fulfilment confirmation. Orders that cannot reacquire stock appear as captured and requested in staff reconciliation.

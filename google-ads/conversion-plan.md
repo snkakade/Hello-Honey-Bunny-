@@ -1,50 +1,19 @@
 # Conversion Plan
 
-## Campaign primary conversions
+## Bidding goals
 
-- Campaigns 1-3: `batch_request_handoff`
-- Campaign 4: `b2b_enquiry_handoff`
+| Campaign | Primary goal | Secondary signals |
+| --- | --- | --- |
+| Fresh Goat Milk and Delivery Near Me when they use the online buying page | GA4 `purchase` for captured one-off orders and the first paid subscription cycle | Checkout start, fulfilment selection, Razorpay open, confirmed WhatsApp enquiry |
+| Goat Milk Paneer | Validated paneer enquiry while paneer orders use WhatsApp | Generic contact clicks |
+| B2B Dairy Supply | `business_enquiry_handoff` | Generic contact clicks |
 
-These should be configured as primary Google Ads conversions only after the website events are implemented and verified.
+Import the GA4 `purchase` key event once. Check for an existing Google Ads purchase action before importing and use one primary purchase source per campaign. Use a campaign-specific Sales goal for the milk checkout. Keep existing enquiries in reporting. First paid subscription cycles and one-off purchases both use `purchase` and carry `form_type`. Mandate authorizations and subscription renewals stay outside acquisition bidding.
 
-## Secondary measurement events
+## Release checks
 
-- `whatsapp_click`
-- `tel_click`
-- `batch_request_started`
-- `farm_visit_interest`
-
-Generic WhatsApp clicks must remain secondary and must not be treated as qualified leads.
-
-## Required event parameters
-
-Use only non-personal context:
-
-- `page_path`
-- `page_type`
-- `product_id`
-- `product_name`
-- `cta_name`
-- `cta_location`
-- `contact_method`
-- `lead_type`
-- `service_area_context`
-- `form_type`
-
-Never send names, phone numbers, email addresses, full addresses, medical information, WhatsApp message text or free-text notes to GA4.
-
-## Tracking audit finding
-
-The current site fires `whatsapp_click` for generic WhatsApp links and then also fires `generate_lead` for the same generic click. This overstates qualified leads. The batch request form calls `generate_lead` after successful validation, but does not yet emit the requested `batch_request_handoff` event. The B2B form does not yet expose a verified `b2b_enquiry_handoff` event in the central analytics helper.
-
-No tracking code was changed in this task because the user requested campaign drafts only. Before any campaign is enabled:
-
-1. Stop mapping generic WhatsApp clicks to `generate_lead`.
-2. Emit `batch_request_started` once when meaningful interaction begins.
-3. Emit `batch_request_handoff` once after the validated consumer request is prepared and WhatsApp handoff begins.
-4. Emit `b2b_enquiry_handoff` once after the validated business enquiry is prepared and its chosen handoff begins.
-5. Keep `whatsapp_click` and `tel_click` secondary.
-6. Verify one user action produces one event in GA4 DebugView and Tag Assistant.
-7. Import only the two qualified handoff events into Google Ads as primary conversions.
-
-Do not use Maximize conversions or Target CPA until qualified event attribution is reliable.
+- Verify a single consented verified purchase in DebugView and the corresponding Google Ads conversion diagnostics. Compare paid order counts to Razorpay, allowing for consent and reporting lag.
+- Check that Razorpay modal opens, cancelled attempts and WhatsApp handoffs never increment the primary milk purchase conversion.
+- Confirm the ad destination offers eligible online checkout and uses presence-only targeting for the supported Pune and nearby PCMC service area.
+- Send only order amount, currency, fulfilment method, pack, plan frequency and pseudonymous measurement identifiers. Never send contact information, postal codes or address details.
+- Keep draft campaigns paused during import and verify the live goal before changing bidding.

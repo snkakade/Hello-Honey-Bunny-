@@ -1,3 +1,8 @@
+---
+import { whatsappUrl } from "../config/site";
+
+const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk subscription.");
+---
 <section class="trial-checkout checkout-panel" id="trial-online-payment" aria-labelledby="trial-checkout-title" hidden>
   <div class="checkout-heading">
     <h3 id="trial-checkout-title" tabindex="-1">Checkout</h3>
@@ -14,13 +19,23 @@
       </label>
       <label class="checkout-option">
         <input type="radio" name="fulfilment" value="pickup" />
-        <span><strong>Pick it up</strong><small>Collect after payment, until midnight.</small></span>
+        <span><strong>Pick it up</strong><small>Kunjirwadi area · collect until midnight.</small></span>
       </label>
       <label class="checkout-option">
         <input type="radio" name="fulfilment" value="courier" />
         <span><strong>Book your own Porter</strong><small>Pay Porter separately. Handover until midnight.</small></span>
       </label>
     </fieldset>
+    <p class="checkout-status" id="trial-collection-note" hidden>We’ll send handover details after payment.</p>
+    <p class="checkout-status" id="trial-delivery-quote-status" role="status" hidden></p>
+    <button type="button" class="checkout-back" id="trial-delivery-retry" hidden>Retry delivery quote</button>
+    <details class="checkout-price-details" id="trial-active-totals" hidden>
+      <summary><span><span data-active-pack></span> · Total</span><strong data-active-total></strong></summary>
+      <dl class="checkout-breakdown">
+        <div><dt>Milk</dt><dd data-active-subtotal></dd></div>
+        <div><dt>Delivery fee</dt><dd data-active-delivery></dd></div>
+      </dl>
+    </details>
     <div class="checkout-fields" id="trial-checkout-contact-fields" hidden>
       <label for="trial-checkout-phone">Mobile number</label>
       <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
@@ -83,6 +98,10 @@
         </details>
       </div>
     </div>
+    <div class="subscription-terms">
+      <p><strong>First delivery.</strong> We’ll arrange the first drop after your first payment clears.</p>
+      <p><strong>Renewals.</strong> <a href={subscriptionHelp} data-analytics-location="trial_subscription_terms" data-analytics-label="Ask about subscription renewal">Message us</a> before your next charge to request a pause or cancellation.</p>
+    </div>
     <label class="checkout-option subscription-consent">
       <input type="checkbox" required />
       <small data-subscription-terms></small>
@@ -114,6 +133,11 @@
   .checkout-option input { margin: .25em 0 0; accent-color: var(--forest-deep); }
   .checkout-option strong { font-size: var(--checkout-label); }
   .checkout-option small { display: block; margin-top: .08rem; font-size: var(--checkout-note); line-height: 1.4; }
+  .subscription-terms { margin-top: .75rem; font-size: var(--checkout-note); }
+  .subscription-terms p { margin: .35rem 0; }
+  .subscription-terms a { color: inherit; text-decoration: underline; }
+  #trial-delivery-retry { margin-inline-start: -.25rem; }
+  #trial-active-totals[hidden], #trial-delivery-retry[hidden] { display: none; }
   .subscription-consent { margin-top: .65rem; }
   .checkout-fields:not([hidden]) { display: grid; gap: .4rem; margin-top: .75rem; }
   .checkout-fields label { font-size: var(--checkout-label); font-weight: 650; }

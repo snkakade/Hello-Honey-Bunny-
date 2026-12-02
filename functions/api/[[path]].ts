@@ -1,6 +1,8 @@
+import { claimOrderBrowserPurchase, deliverCheckoutConversions, hasServerMeasurement, storeCheckoutAttribution } from "../../src/server/commerce/checkout-measurement";
 import { deliveryRoutes } from "../../src/data/deliveryRoutes";
 import { calculateQuote, pinPattern, productIds } from "../../src/server/commerce/pricing";
 import { guestByHash, guestById, guestPrice, guestStatus, guestTotals, submitGuest } from "../../src/server/commerce/guest-checkout";
+import { recoverExpiredCheckoutStock } from "../../src/server/commerce/checkout-recovery";
 import { releaseUnusedCheckoutStock, reserveGuestCheckout } from "../../src/server/commerce/instant-checkout";
 import { readPricing, type PricingEnv } from "../../src/server/commerce/sheets";
 import { accessHash, razorpay, razorpayConfig, RazorpayApiError, verifySignature, type ProviderPayment } from "../../src/server/commerce/razorpay";
@@ -15,6 +17,7 @@ type Env = OperationsEnv & PricingEnv & SubscriptionCheckoutEnv & {
   CHECKOUT_ENABLED?: string;
   INSTANT_CHECKOUT_ENABLED?: string;
   COMMERCE_ADMIN_TOKEN_HASH?: string;
+  CHECKOUT_MAINTENANCE_TOKEN_HASH?: string;
   QUOTE_VALIDITY_SECONDS?: string;
 };
 
@@ -148,7 +151,12 @@ async function handle(request: Request, env: Env) {
     if (!quote) return json({ enabled: false });
     const pricing = { subtotalPaise: quote.subtotalPaise, deliveryFeePaise: quote.deliveryFeePaise };
     if (env.CHECKOUT_ENABLED === "true" && env.COMMERCE_DB && env.COMMERCE_ADMIN_TOKEN_HASH) {
-      try { return json({ enabled: true, mode: paymentConfig(env).mode, ...(instant ? { instant: true } : {}), ...pricing }); }
+      try {
+        const mode = paymentConfig(env).mode;
+        const stock = instant ? await statement(env.COMMERCE_DB, "SELECT available FROM checkout_stock WHERE product_id=?", String(productId))
+          .first<{ available: number }>() : null;
+        return json({ enabled: true, mode, ...(instant ? { instant: true, stockAvailable: (stock?.available ?? 0) > 0 } : {}), ...pricing });
+      }
       catch { return json({ enabled: false, ...pricing }); }
     }
     return json({ enabled: false, ...pricing });
@@ -181,6 +189,15 @@ async function handle(request: Request, env: Env) {
 
   const db = env.COMMERCE_DB;
   if (!db) return manual();
+
+  if (post && route === "maintenance/checkout") {
+    if (!await requireAdmin({ ...env, COMMERCE_ADMIN_TOKEN_HASH: env.CHECKOUT_MAINTENANCE_TOKEN_HASH }, request)) return unauthorized();
+    await releaseUnusedCheckoutStock(db, nowSeconds()).run();
+    const [stock, conversions] = await Promise.all([
+      recoverExpiredCheckoutStock(db, paymentConfig(env)), deliverCheckoutConversions(db, env)
+    ]);
+    return json({ stock, conversions });
+  }
 
   if (post && route === "webhooks/razorpay") {
     const config = razorpayConfig(env);
@@ -268,7 +285,12 @@ async function handle(request: Request, env: Env) {
     if (env.CHECKOUT_ENABLED !== "true" || !env.COMMERCE_ADMIN_TOKEN_HASH) return manual();
     if (!hash) return unauthorized();
     paymentConfig(env);
-    const submitted = await submitGuest(db, env, (await getBody(request)).body, hash);
+    const { body } = await getBody(request);
+    const submitted = await submitGuest(db, env, body, hash);
+    if (submitted.status === 201 && env.RAZORPAY_MODE === "live" && body.analyticsClient) {
+      const request = await guestByHash(db, hash);
+      if (request) await storeCheckoutAttribution(db, env, request.id, body.analyticsClient).catch(() => {});
+    }
     if (instant && submitted.status === 201) {
       const request = await guestByHash(db, hash);
       if (!request) return conflict();
@@ -280,7 +302,7 @@ async function handle(request: Request, env: Env) {
   }
   if (post && route === "checkout/guest-status") {
     if (!guest) return unauthorized();
-    const { body: { refreshPayment } } = await getBody(request);
+    const { body: { refreshPayment, analyticsConsent } } = await getBody(request);
     if (refreshPayment === true && guest.quote_id) {
       const order = await statement(db, "SELECT * FROM orders WHERE quote_id=?", guest.quote_id).first<Order>();
       if (order?.provider_order_id && !["CAPTURED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(order.payment_status)) {
@@ -288,9 +310,9 @@ async function handle(request: Request, env: Env) {
         const payments = await razorpay<{ items: ProviderPayment[] }>(config, `orders/${order.provider_order_id}/payments`);
         const matches = payments.items.filter(payment => payment.order_id === order.provider_order_id &&
           payment.currency === "INR" && payment.amount === order.total_paise && /^pay_[A-Za-z0-9]+$/.test(payment.id));
-        if (matches.length && matches.every(payment => payment.status === "failed")) {
-          await reconcileOrder(db, order, matches[0]);
-        }
+        const captured = matches.find(payment => payment.captured);
+        if (captured) await reconcileOrder(db, order, captured);
+        else if (matches.length && matches.every(payment => payment.status === "failed")) await reconcileOrder(db, order, matches[0]);
       }
     }
     if (instant && env.CHECKOUT_ENABLED === "true" && !guest.quote_id) {
@@ -299,7 +321,12 @@ async function handle(request: Request, env: Env) {
       if (!reserved) return json({ ...await guestStatus(db, guest), state: "sold_out", mode: env.RAZORPAY_MODE ?? "test", instant: true });
       return json({ ...await guestStatus(db, reserved), mode: env.RAZORPAY_MODE ?? "test", instant: true });
     }
-    return json({ ...await guestStatus(db, guest), mode: env.RAZORPAY_MODE ?? "test", ...(instant ? { instant: true } : {}) });
+    const status = await guestStatus(db, guest);
+    const paidOrder = status.paymentStatus === "CAPTURED" && analyticsConsent === true && env.RAZORPAY_MODE === "live" && guest.quote_id &&
+      !await hasServerMeasurement(db, env, guest.id)
+      ? await statement(db, "SELECT id FROM orders WHERE quote_id=?", guest.quote_id).first<{ id: string }>() : null;
+    const purchase = paidOrder ? await claimOrderBrowserPurchase(db, paidOrder.id).catch(() => undefined) : undefined;
+    return json({ ...status, purchase, mode: env.RAZORPAY_MODE ?? "test", ...(instant ? { instant: true } : {}) });
   }
   const customer = guest
     ? guest.quote_id && await statement(db, "SELECT id FROM customers WHERE id=(SELECT customer_id FROM quotes WHERE id=?)", guest.quote_id)
@@ -434,27 +461,12 @@ async function handle(request: Request, env: Env) {
     const payment = await razorpay<ProviderPayment>(config, `payments/${body.razorpay_payment_id}`);
     if (payment.id !== body.razorpay_payment_id) return unauthorized();
     const status = await reconcileOrder(db, order, payment);
-    let purchase;
     const paymentType = /^(upi|card|netbanking|wallet|emi|paylater|cardless_emi)$/.test(payment.method ?? "") ? payment.method : undefined;
-    if (status === "CAPTURED" && config.mode === "live" && body.analyticsConsent === true) {
-      const items = await statement(db, "SELECT product_id,quantity,unit_paise FROM order_items WHERE order_id=? ORDER BY product_id", order.id)
-        .all<{ product_id: string; quantity: number; unit_paise: number }>();
-      const claim = await statement(db, "INSERT OR IGNORE INTO purchase_measurement VALUES (?,?)", order.id, nowSeconds()).run();
-      const subtotal = items.results.reduce((sum, item) => sum + item.unit_paise * item.quantity, 0);
-      if (claim.meta.changes === 1) purchase = {
-        transaction_id: order.id, currency: "INR",
-        value: subtotal / 100,
-        shipping: (order.total_paise - subtotal) / 100,
-        shipping_tier: guest?.method ?? "delivery",
-        payment_type: paymentType,
-        items: items.results.map(item => ({
-          item_id: item.product_id, item_name: "Fresh Goat Milk",
-          item_variant: item.product_id === "MILK-500" ? "500 ml" : "1 litre",
-          quantity: item.quantity, price: item.unit_paise / 100
-        }))
-      };
-    }
-    return json({ status, purchase, paymentType: purchase ? paymentType : undefined });
+    const purchase = status === "CAPTURED" && config.mode === "live" && body.analyticsConsent === true &&
+      (!guest || !await hasServerMeasurement(db, env, guest.id))
+      ? await claimOrderBrowserPurchase(db, order.id).catch(() => undefined) : undefined;
+    const final = status === "CAPTURED" ? await statement(db, "SELECT fulfilment_status FROM orders WHERE id=?", order.id).first<Order>() : null;
+    return json({ status, purchase: purchase ? { ...purchase, payment_type: paymentType } : undefined, paymentType, fulfilmentReview: final?.fulfilment_status === "REQUESTED" || undefined });
   }
 
   if (route === "subscriptions/check") {
@@ -520,9 +532,15 @@ async function handle(request: Request, env: Env) {
   return json({ error: "Not found." }, 404);
 }
 
-export async function onRequest({ request, env }: { request: Request; env: Env }) {
+export async function onRequest(context: { request: Request; env: Env; waitUntil?: (promise: Promise<unknown>) => void }) {
+  const { request, env } = context;
   try {
-    return await handle(request, env);
+    const response = await handle(request, env);
+    if (response.ok && env.COMMERCE_DB && env.RAZORPAY_MODE === "live" && context.waitUntil &&
+        /^\/api\/(webhooks\/razorpay|checkout\/(verify|guest-status)|subscription-checkout\/(verify|status))$/.test(new URL(request.url).pathname)) {
+      context.waitUntil(deliverCheckoutConversions(env.COMMERCE_DB, env).catch(() => {}));
+    }
+    return response;
   } catch (error) {
     if (error instanceof InvalidBody) return bad();
     if (error instanceof RazorpayApiError) {

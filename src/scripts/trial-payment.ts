@@ -1,7 +1,7 @@
 import { enableAddressSearch } from "./address-autocomplete";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
 import { formatTrialPrice, trialDeliveryEstimate } from "../data/trial";
-import { analyticsConsent, loadCheckout, track, type PaymentReply } from "./razorpay-checkout";
+import { analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, track, type PaymentReply } from "./razorpay-checkout";
 
 type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L" };
 type Quote = {
@@ -13,11 +13,14 @@ type Quote = {
   method: FulfilmentMethod;
   state: "pending" | "approved" | "expired" | "declined" | "recorded" | "sold_out";
   paymentStatus: string;
+  purchase?: object;
   handoverAt: number | null;
+  expiresAt?: number;
+  fulfilmentReview?: boolean;
   mode?: "test" | "live";
   instant?: boolean;
 };
-type Options = { enabled: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean };
+type Options = { enabled: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean; stockAvailable?: boolean };
 
 const panel = document.querySelector<HTMLElement>("#trial-online-payment");
 const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
@@ -46,6 +49,14 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   let poll = 0;
   let checking = false;
   let paymentInProgress = false;
+  let pendingDeliveryPin = "";
+  let repricingDelivery = false;
+  let deliveryMessage = "";
+  const activeTotals = form.querySelector<HTMLDetailsElement>("#trial-active-totals")!;
+  const deliveryQuoteStatus = form.querySelector<HTMLElement>("#trial-delivery-quote-status")!;
+  const retryDelivery = form.querySelector<HTMLButtonElement>("#trial-delivery-retry")!;
+  const deliveryFee = panel.querySelector<HTMLElement>("[data-option-delivery-fee]")!;
+  const packLabel = (id: Selection["productId"] | undefined) => id === "MILK-1L" ? "1 litre" : "500 ml";
   const commerce = (productId: Selection["productId"] | undefined, subtotal: number) => ({
     currency: "INR", value: subtotal / 100,
     items: productId ? [{ item_id: productId, item_name: "Fresh Goat Milk", item_variant: productId === "MILK-500" ? "500 ml" : "1 litre", quantity: 1, price: subtotal / 100 }] : undefined
@@ -89,15 +100,33 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   };
   const updateOptions = () => {
     const delivery = method() === "delivery";
+    form.querySelector<HTMLElement>("#trial-collection-note")!.hidden = delivery;
     addressField.hidden = !delivery;
     address.disabled = !delivery;
     address.required = delivery;
     house.disabled = !delivery;
     house.required = delivery;
     if (!options) return;
-    if (delivery && options.enabled) void enableAddressSearch(form, () => options ? selection?.pinCode : undefined, updateDeliveryPin, () => !submit.disabled);
-    panel.querySelector("#trial-checkout-delivery-date")!.textContent = trialDeliveryEstimate(new Date());
-    showTotals(options.subtotalPaise, delivery ? options.deliveryFeePaise : 0);
+    const soldOut = options.stockAvailable === false;
+    if (delivery && options.enabled && !soldOut) {
+      void enableAddressSearch(form, () => pendingDeliveryPin ? undefined : selection?.pinCode, updateDeliveryPin, () => !paymentInProgress && !repricingDelivery);
+    }
+    const awaitingDelivery = delivery && !!pendingDeliveryPin;
+    deliveryFee.textContent = pendingDeliveryPin ? "" : formatTrialPrice(options.deliveryFeePaise);
+    deliveryQuoteStatus.hidden = !awaitingDelivery || !deliveryMessage;
+    deliveryQuoteStatus.textContent = deliveryMessage;
+    retryDelivery.hidden = !awaitingDelivery || repricingDelivery;
+    panel.querySelector("#trial-checkout-delivery-date")!.textContent = pendingDeliveryPin ? "Confirm the updated delivery quote." : trialDeliveryEstimate(new Date());
+    const fee = delivery ? options.deliveryFeePaise : 0;
+    activeTotals.hidden = awaitingDelivery;
+    activeTotals.querySelector("[data-active-pack]")!.textContent = packLabel(selection?.productId);
+    activeTotals.querySelector("[data-active-subtotal]")!.textContent = formatTrialPrice(options.subtotalPaise);
+    activeTotals.querySelector("[data-active-delivery]")!.textContent = formatTrialPrice(fee);
+    activeTotals.querySelector("[data-active-total]")!.textContent = formatTrialPrice(options.subtotalPaise + fee);
+    contactFields.hidden = !options.enabled || soldOut;
+    retryDelivery.disabled = submit.disabled;
+    back.disabled = repricingDelivery;
+    submit.hidden = !options.enabled || soldOut || awaitingDelivery;
   };
   window.setInterval(() => { if (!form.hidden && !panel.hidden) updateOptions(); }, 15_000);
   form.addEventListener("change", event => {
@@ -112,7 +141,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     checking = true;
     refresh.disabled = true;
     try {
-      const next = await post<Quote>("guest-status", { refreshPayment: !silent });
+      const next = await post<Quote>("guest-status", { refreshPayment: !silent, analyticsConsent: analyticsConsent() });
       renderQuote(next);
     } catch (error) {
       if (!silent) status.textContent = error instanceof Error ? error.message : "Could not check the order. Please try again.";
@@ -126,6 +155,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     if (testMode && next.mode) testMode.hidden = next.mode !== "test";
     const latest = quote?.state !== next.state || quote?.paymentStatus !== next.paymentStatus;
     quote = next;
+    if (next.purchase) track("purchase", next.purchase);
     form.hidden = true;
     submit.hidden = true;
     const active = next.state === "pending" || next.state === "approved";
@@ -149,7 +179,8 @@ if (panel && orderForm && form && phone && address && house && addressField && c
         : `${label} ${when}. Pay with Razorpay to complete your order.`;
     } else if (next.state === "recorded") {
       const handover = next.method === "delivery" ? "Delivery" : "Collection";
-      status.textContent = next.paymentStatus === "CAPTURED"
+      status.textContent = next.fulfilmentReview ? "Payment received. We’ll contact you about availability or a refund." + reference
+        : next.paymentStatus === "CAPTURED"
         ? (next.instant
           ? next.method === "delivery" ? "Payment verified. Your delivery order is confirmed." : "Payment verified. Your order is confirmed. We’ll share pickup details."
           : `Payment verified. ${handover} confirmed for ${when}.`) + reference
@@ -161,20 +192,19 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   };
 
   const updateDeliveryPin = async (pinCode: string) => {
-    if (!selection || submit.disabled) return "Finish the current payment attempt before changing the delivery PIN.";
+    if (!selection || !options || paymentInProgress || repricingDelivery) return "Please wait for the current checkout update.";
     const destination = { ...selection, pinCode };
-    submit.disabled = true;
-    back.disabled = true;
-    options = null;
-    breakdown.hidden = true;
-    panel.querySelector("[data-option-delivery-fee]")!.textContent = "";
-    status.textContent = "";
+    pendingDeliveryPin = pinCode;
+    repricingDelivery = true;
+    deliveryMessage = "Updating delivery quote…";
+    updateOptions();
     try {
       const updated = await post<Options>("guest-options", destination, "");
       if (!Number.isSafeInteger(updated.subtotalPaise) || !Number.isSafeInteger(updated.deliveryFeePaise) || !updated.enabled) {
-        submit.hidden = true;
-        return `Delivery is unavailable for PIN ${pinCode}. Choose another address.`;
+        deliveryMessage = "Delivery is unavailable for this address. Try another address, pickup or your own Porter.";
+        return "";
       }
+      if (submit.disabled || form.hidden || panel.hidden) return "";
       selection = destination;
       const input = document.querySelector<HTMLInputElement>("#trial-pin");
       if (input) {
@@ -184,23 +214,26 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       access = "";
       saveAccess("");
       options = updated;
-      panel.querySelector("[data-option-delivery-fee]")!.textContent = formatTrialPrice(updated.deliveryFeePaise);
-      submit.hidden = false;
-      updateOptions();
+      pendingDeliveryPin = "";
+      deliveryMessage = "";
       return `PIN updated to ${pinCode}`;
     } catch {
-      submit.hidden = true;
-      return "Couldn’t update delivery fees. Select the address again to retry.";
+      deliveryMessage = "Couldn’t update delivery fees. Retry, or choose pickup or your own Porter.";
+      return "";
     } finally {
-      submit.disabled = false;
-      back.disabled = false;
+      repricingDelivery = false;
+      if (!form.hidden && !panel.hidden) updateOptions();
     }
   };
+  retryDelivery.addEventListener("click", () => { if (pendingDeliveryPin) void updateDeliveryPin(pendingDeliveryPin); });
 
   document.addEventListener("hhb-trial-checkout-open", async event => {
     if (!panel.hidden) return;
     selection = (event as CustomEvent<Selection>).detail;
     form.reset();
+    activeTotals.open = false;
+    pendingDeliveryPin = "";
+    deliveryMessage = "";
     setOpen(true);
     back.hidden = true;
     if (testMode) testMode.hidden = true;
@@ -220,7 +253,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       submit.textContent = options.instant ? "Pay with Razorpay" : "Check availability";
       submit.dataset.analyticsLabel = submit.textContent;
       updateOptions();
-      status.textContent = options.enabled ? (options.instant ? "Safe payment through Razorpay." : "We’ll confirm availability and timing before you pay.") :
+      status.textContent = options.stockAvailable === false ? "This pack is sold out. Go back to choose another size." : options.enabled ? (options.instant ? "Safe payment through Razorpay." : "We’ll confirm availability and timing before you pay.") :
         "Online payment is temporarily unavailable. Please check back to place your order.";
       if (options.enabled) track("begin_checkout", commerce(selection.productId, options.subtotalPaise));
       else outcome("options", "payments_unavailable");
@@ -233,6 +266,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   });
 
   back.addEventListener("click", () => {
+    if (repricingDelivery) return;
     window.clearInterval(poll);
     poll = 0;
     quote = null;
@@ -250,8 +284,9 @@ if (panel && orderForm && form && phone && address && house && addressField && c
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!selection || !options?.enabled || submit.disabled || form.dataset.addressPending) return;
     const choice = method();
+    if (!selection || !options?.enabled || options.stockAvailable === false || submit.disabled ||
+        (choice === "delivery" && (pendingDeliveryPin || form.dataset.addressPending))) return;
     access ||= Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
     saveAccess(access);
     submit.disabled = true;
@@ -260,7 +295,8 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     try {
       const next = await post<Quote>("guest-request", {
         ...selection, phone: phone.value, address: choice === "delivery" ? address.value : undefined, house: choice === "delivery" ? house.value : undefined, method: choice,
-        expectedTotalPaise: options.subtotalPaise + (choice === "delivery" ? options.deliveryFeePaise : 0)
+        expectedTotalPaise: options.subtotalPaise + (choice === "delivery" ? options.deliveryFeePaise : 0),
+        analyticsClient: await checkoutAnalyticsIdentity()
       });
       form.reset();
       renderQuote(next);
@@ -293,21 +329,22 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       let verifying = false;
       const checkout = new Razorpay({
         key: order.keyId, order_id: order.providerOrderId, amount: order.amount, currency: order.currency, name: "Hello Honey Bunny",
+        timeout: approved.expiresAt ? Math.max(1, approved.expiresAt - Math.floor(Date.now() / 1000)) : undefined,
         modal: { ondismiss: () => { if (!verifying) { release(); outcome("payment", "dismissed", approved.method); status.textContent = "Payment window closed. You can try again."; } } },
         handler: async (payment: PaymentReply) => {
           verifying = true;
           pay.hidden = true;
           status.textContent = "Verifying payment…";
           try {
-            const result = await post<{ status: string; purchase?: object; paymentType?: string }>("verify", {
+            const result = await post<{ status: string; purchase?: object; paymentType?: string; fulfilmentReview?: boolean }>("verify", {
               ...payment, orderId: order.orderId, analyticsConsent: analyticsConsent()
             }, credential);
-            if (result.purchase) {
+            if (result.status === "CAPTURED" && result.paymentType) {
               track("add_payment_info", { ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise), payment_type: result.paymentType, shipping_tier: approved.method });
-              track("purchase", result.purchase);
             }
+            if (result.purchase) track("purchase", result.purchase);
             if (result.status !== "CAPTURED") outcome("verification", "pending", approved.method);
-            if (result.status === "CAPTURED") renderQuote({ ...approved, state: "recorded", paymentStatus: "CAPTURED" });
+            if (result.status === "CAPTURED") renderQuote({ ...approved, state: "recorded", paymentStatus: "CAPTURED", fulfilmentReview: result.fulfilmentReview });
             else status.textContent = "Payment is awaiting confirmation. Check the status before trying again.";
           } catch {
             outcome("verification", "error", approved.method);
@@ -338,7 +375,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
 
   try { access = sessionStorage.getItem(storageKey) ?? ""; } catch {}
   if (access) {
-    void post<Quote>("guest-status", {}).then(next => { setOpen(true); renderQuote(next); }).catch(() => {
+    void post<Quote>("guest-status", { analyticsConsent: analyticsConsent() }).then(next => { setOpen(true); renderQuote(next); }).catch(() => {
       // Keep the capability after an outage so this tab can recover the request on reload.
       access = "";
     });

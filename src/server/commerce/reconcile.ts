@@ -20,6 +20,11 @@ export async function reconcileOrder(db: CommerceDb, order: Order, payment: Prov
     if (!Number.isSafeInteger(refunded) || refunded < 0 || refunded > payment.amount) throw new Error("Invalid refund amount");
     const status = refunded === payment.amount ? "REFUNDED" : refunded > 0 ? "PARTIALLY_REFUNDED" : "CAPTURED";
     await db.batch([
+      ...(status === "CAPTURED" ? [statement(db, `INSERT OR IGNORE INTO checkout_stock_holds (quote_id,product_id)
+        SELECT r.quote_id,r.product_id FROM released_checkout_holds r
+        JOIN orders o ON o.quote_id=r.quote_id JOIN checkout_stock s ON s.product_id=r.product_id
+        WHERE o.id=? AND o.fulfilment_status='AWAITING_PAYMENT' AND s.available>0
+        AND NOT EXISTS (SELECT 1 FROM checkout_stock_holds WHERE quote_id=r.quote_id)`, order.id)] : []),
       statement(db, "INSERT OR IGNORE INTO payments (id,order_id,amount_paise,captured_at) VALUES (?,?,?,?)",
         payment.id, order.id, payment.amount, payment.created_at),
       ...(status === "CAPTURED" && Number.isSafeInteger(payment.created_at) && payment.created_at > 0 ? [
@@ -31,7 +36,10 @@ export async function reconcileOrder(db: CommerceDb, order: Order, payment: Prov
       ] : []),
       statement(db, `UPDATE orders SET payment_status=CASE
         WHEN payment_status='REFUNDED' OR (payment_status='PARTIALLY_REFUNDED' AND ?='CAPTURED') THEN payment_status ELSE ? END,
-        fulfilment_status=CASE WHEN ?='CAPTURED' AND fulfilment_status='AWAITING_PAYMENT' THEN 'CONFIRMED' ELSE fulfilment_status END
+        fulfilment_status=CASE WHEN ?='CAPTURED' AND fulfilment_status='AWAITING_PAYMENT' THEN
+          CASE WHEN EXISTS (SELECT 1 FROM released_checkout_holds WHERE quote_id=orders.quote_id)
+            AND NOT EXISTS (SELECT 1 FROM checkout_stock_holds WHERE quote_id=orders.quote_id)
+            THEN 'REQUESTED' ELSE 'CONFIRMED' END ELSE fulfilment_status END
         WHERE id=? AND EXISTS (SELECT 1 FROM payments WHERE id=? AND order_id=?)`,
       status, status, status, order.id, payment.id, order.id),
       syncJob(db, "payment", payment.id),

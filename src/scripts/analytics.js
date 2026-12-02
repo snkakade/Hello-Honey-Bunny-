@@ -5,6 +5,7 @@ const analytics = window.hhbAnalytics;
 if (analytics) {
   const banner = document.querySelector("[data-cookie-banner]");
   const manager = document.querySelector("[data-cookie-manager]");
+  document.querySelector("[data-trial-cookie-slot]")?.append(banner);
   const startedForms = new WeakSet();
   const viewedSections = new Set();
   const scrollMarks = new Set();
@@ -64,6 +65,7 @@ if (analytics) {
     manager.showModal();
   }
   banner.querySelector("[data-consent-accept]").addEventListener("click", () => applyChoices({ analytics: true, advertising: true, personalization: true }, "initial_banner"));
+  banner.querySelector("[data-consent-essential]")?.addEventListener("click", () => applyChoices({}, "initial_banner"));
   banner.querySelector("[data-consent-manage]").addEventListener("click", openManager);
   document.querySelector("[data-consent-settings]").addEventListener("click", openManager);
   manager.querySelector("[data-consent-reject]").addEventListener("click", () => applyChoices({}, "cookie_manager"));
@@ -85,7 +87,7 @@ if (analytics) {
   });
   document.addEventListener("click", (event) => {
     const target = event.target.closest("a[href],button,summary");
-    if (choices?.analytics !== true || !target || target.matches("[data-consent-accept],[data-consent-manage],[data-consent-save],[data-consent-reject],[data-consent-settings],.cookie-manager-close")) return;
+    if (choices?.analytics !== true || !target || target.matches("[data-consent-accept],[data-consent-essential],[data-consent-manage],[data-consent-save],[data-consent-reject],[data-consent-settings],.cookie-manager-close")) return;
     const placement = target.dataset.analyticsLocation || (target.closest("header") ? "header" : target.closest("footer") ? "footer" : target.closest("form") ? "form" : "content");
     const base = { placement, link_text: safeText(target.dataset.analyticsLabel || target.textContent || target.getAttribute("aria-label")), element_type: target.tagName.toLowerCase() };
     const detail = target.closest("details");

@@ -1,7 +1,7 @@
 export type PaymentReply = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
 export type SubscriptionReply = { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string };
 type CheckoutProvider = new (options: {
-  key: string; name: string; modal: { ondismiss: () => void };
+  key: string; name: string; timeout?: number; modal: { ondismiss: () => void };
 } & (
   { order_id: string; amount: number; currency: string; handler: (payment: PaymentReply) => Promise<void> }
   | { subscription_id: string; description: string; prefill: { contact: string; name: string }; handler: (payment: SubscriptionReply) => Promise<void> }
@@ -41,3 +41,22 @@ export function analyticsConsent() {
 export const track = (event: string, data: object) => {
   if (analyticsConsent()) Reflect.get(window, "hhbTrack")?.(event, data);
 };
+
+
+export async function checkoutAnalyticsIdentity() {
+  const host = window as Window & { hhbAnalytics?: { measurementId: string }; gtag?: (...args: unknown[]) => void };
+  if (!analyticsConsent() || !host.hhbAnalytics || !host.gtag) return;
+  const get = (field: string) => new Promise<unknown>(resolve => {
+    const deadline = setTimeout(() => resolve(undefined), 250);
+    host.gtag!("get", host.hhbAnalytics!.measurementId, field, (value: unknown) => {
+      clearTimeout(deadline);
+      resolve(value);
+    });
+  });
+  const [clientId, session] = await Promise.all([get("client_id"), get("session_id")]);
+  if (typeof clientId !== "string" || !analyticsConsent()) return;
+  try {
+    const choices = JSON.parse(localStorage.getItem("hhb_consent_v2") ?? "null");
+    return { clientId, sessionId: Number(session), advertising: choices?.advertising === true, personalization: choices?.personalization === true };
+  } catch { return; }
+}

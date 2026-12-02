@@ -56,6 +56,7 @@ export async function guestStatus(db: CommerceDb, request: GuestRequest) {
     requestId: request.id, pinCode: request.pin, productId: request.product_id, method: request.method,
     ...guestTotals(price.subtotalPaise, price.deliveryFeePaise, request.method),
     expiresAt: quote?.expires_at ?? request.expires_at, state, paymentStatus: status,
+    fulfilmentReview: status === "CAPTURED" && order?.fulfilment_status === "REQUESTED",
     serviceDate: request.service_date, handoverAt: request.handover_at
   };
 }

@@ -6,7 +6,7 @@ import TrialProductGallery from "../components/TrialProductGallery.astro";
 import TrialRequestBuilder from "../components/TrialRequestBuilder.astro";
 import packPhoto from "../assets/images/trial-milk-packs.webp";
 import farmIllustration from "../assets/images/illustrated-landscape-v2.webp";
-import { withBase } from "../config/site";
+import { whatsappUrl, withBase } from "../config/site";
 import { getProduct } from "../data/products";
 import { trialConfirmations, trialPacks } from "../data/trial";
 
@@ -70,9 +70,9 @@ const faqs = [
           <h1 id="trial-title">Buy goat milk in Pune</h1>
           <a class="trial-rating" href="#trial-reviews"><strong>5.0</strong><span aria-hidden="true">★★★★★</span> Preview</a>
           <p class="trial-intro-copy">Try one pack. No subscription required.</p>
-          <a class="text-link trial-context-link trial-intro-action" href="#trial-request" data-trial-focus-pack data-analytics-location="trial_intro" data-analytics-label="Choose a pack from the product introduction">Choose a pack <span aria-hidden="true">↓</span></a>
+          <a class="button button-primary trial-intro-action" href="#trial-request" data-trial-focus-pack data-analytics-location="trial_intro" data-analytics-label="Choose a pack from the product introduction">Choose a pack <span aria-hidden="true">↓</span></a>
+          <div data-trial-cookie-slot></div>
         </div>
-        <div class="trial-gallery-slot"><TrialProductGallery /></div>
         <div class="trial-order-slot">
           <TrialRequestBuilder />
           <section class="trial-payment" aria-labelledby="trial-payment-title">
@@ -85,6 +85,7 @@ const faqs = [
             </ul>
           </section>
         </div>
+        <div class="trial-gallery-slot"><TrialProductGallery /></div>
         <div class="trial-shopping-details">
           <dl class="trial-at-a-glance">
             <div><dt>Delivery</dt><dd>Pune and nearby PCMC. Check your PIN for delivery and collection options.</dd></div>
@@ -95,7 +96,7 @@ const faqs = [
             <div class="trial-disclosure-body">
               <dl class="trial-option-list">
                 <div><dt>Get {largePack.size} for ₹{largePack.price}</dt><dd>₹{twoPackSavings} less than two {smallPack.size} packs at the listed prices.</dd></div>
-                <div><dt>Glass bottle return</dt><dd>Return your glass bottle to get the delivery fee back as credit for your next purchase.</dd></div>
+                <div><dt>Glass bottle return</dt><dd>Return your empty bottle at your next handover. <a href={whatsappUrl("Hello, I’d like to use my bottle return credit.")} data-analytics-location="trial_bottle_return" data-analytics-label="Request bottle return credit">Message us with your order reference</a> before paying for the next order to use your delivery-fee credit.</dd></div>
               </dl>
               <a class="text-link trial-context-link" href="#trial-request" data-trial-pack={largePack.size} data-analytics-location="trial_pack_offer" data-analytics-label="Select 1 litre from pack offers">Select 1 litre <span aria-hidden="true">→</span></a>
             </div>
@@ -212,7 +213,7 @@ const faqs = [
     display: grid;
     align-items: start;
     gap: .65rem;
-    grid-template-areas: "intro" "gallery" "order" "details" "guide";
+    grid-template-areas: "intro" "order" "gallery" "details" "guide";
   }
 
   .trial-intro { grid-area: intro; min-width: 0; }
@@ -220,7 +221,7 @@ const faqs = [
   .trial-origin { margin: 0 0 .45rem; font-size: .7rem; }
   .trial-origin::before { width: 16px; }
   .trial-intro-copy { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
-  .trial-intro-action { font-size: .82rem; }
+  .trial-intro-action { min-height: 44px; margin-top: .55rem; padding: .4rem .85rem; font-size: .82rem; }
   .trial-rating { display: flex; width: fit-content; min-height: 44px; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; margin: 0 0 .25rem; color: var(--muted); font-size: .8rem; line-height: 1.4; }
   .trial-rating strong { color: var(--forest); }
   .trial-rating span { color: var(--honey-dark); font-size: 1.05rem; letter-spacing: .07em; }

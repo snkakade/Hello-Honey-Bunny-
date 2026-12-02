@@ -12,17 +12,17 @@
 - Confirm presence-only location targeting.
 - Resolve localities only when Google identifies the intended Pune or PCMC place.
 - Reject location suggestions outside the six published delivery corridors.
-- Confirm Campaign 1 uses `/try-fresh-goat-milk-in-pune`.
+- Confirm both Fresh Goat Milk and Delivery Near Me use `/try-fresh-goat-milk-in-pune`.
 - Confirm auto-tagging remains enabled and final URL suffixes contain no PII.
 - Confirm all ads avoid health, certification, guaranteed-delivery and unsupported product claims.
 
 ## Conversion gate
 
-- Verify `batch_request_handoff` in GA4 DebugView.
-- Verify `b2b_enquiry_handoff` in GA4 DebugView.
+- Verify one-off and first paid subscription `purchase` in GA4 DebugView and Ads diagnostics.
+- Verify `business_enquiry_handoff` in GA4 DebugView.
 - Confirm generic `whatsapp_click` is secondary.
 - Confirm a single action produces one event.
-- Import the qualified handoff events to Google Ads.
+- Import or select the GA4 `purchase` action for the online milk campaign. Keep enquiry actions as observation for that campaign.
 - Confirm the correct primary conversion is selected for each campaign.
 
 ## Suggested activation sequence, not authorised by this package

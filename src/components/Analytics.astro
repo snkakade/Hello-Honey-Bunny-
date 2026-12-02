@@ -1,5 +1,6 @@
 ---
 import { withBase } from "../config/site";
+const { inlineFirstChoice = false } = Astro.props;
 const measurementId = (import.meta.env.VITE_GA_MEASUREMENT_ID || "").trim();
 const enabled = /^G-[A-Z0-9]+$/i.test(measurementId);
 ---
@@ -29,6 +30,7 @@ const enabled = /^G-[A-Z0-9]+$/i.test(measurementId);
       <p>We use optional cookies to understand visits and improve our marketing.</p>
       <div class="cookie-banner-actions">
         <button class="button button-primary" type="button" data-consent-accept>Accept Cookies</button>
+        {inlineFirstChoice && <button class="button button-secondary" type="button" data-consent-essential>Essential only</button>}
         <button class="button button-secondary" type="button" data-consent-manage>Manage Cookies</button>
       </div>
       <a class="cookie-details-link" href={withBase("/privacy")}>See details</a>

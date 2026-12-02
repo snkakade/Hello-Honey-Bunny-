@@ -13,7 +13,7 @@ export interface CommerceDb {
 export const nowSeconds = () => Math.floor(Date.now() / 1000);
 export const statement = (db: CommerceDb, sql: string, ...values: Value[]) => db.prepare(sql).bind(...values);
 
-export type Order = { id: string; provider_order_id: string | null; customer_id: string; total_paise: number; payment_status: string };
+export type Order = { id: string; provider_order_id: string | null; customer_id: string; total_paise: number; payment_status: string; fulfilment_status: string };
 export type Quote = { id: string; customer_id: string; pin: string; items: string; subtotal_paise: number; delivery_paise: number; total_paise: number; expires_at: number; approved_at: number | null };
 
 export function audit(db: CommerceDb, actor: string, action: string, id: string) {

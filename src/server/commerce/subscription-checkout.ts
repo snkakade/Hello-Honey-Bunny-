@@ -1,3 +1,4 @@
+import { claimSubscriptionBrowserPurchase, hasServerMeasurement, storeCheckoutAttribution, type CheckoutMeasurementEnv } from "./checkout-measurement";
 import { fullDeliveryAddress } from "./fulfilment";
 import { planIds, pinPattern } from "./pricing";
 import { razorpay, razorpayConfig, verifySignature } from "./razorpay";
@@ -8,7 +9,7 @@ import { nowSeconds, statement, syncJob, type CommerceDb } from "./store";
 const planNames = ["500_DAILY", "500_ALTERNATE", "1000_DAILY", "1000_ALTERNATE"] as const;
 const livePlans = ["plan_U6hppXK3kMniHp", "plan_U6hqG9sXjZSpqD", "plan_U6hqYF5MKVWT8M", "plan_U6hqy8xCHqk783"];
 
-export type SubscriptionCheckoutEnv = PricingEnv & Parameters<typeof razorpayConfig>[0]
+export type SubscriptionCheckoutEnv = CheckoutMeasurementEnv & PricingEnv & Parameters<typeof razorpayConfig>[0]
   & Partial<Record<`RAZORPAY_${"TEST" | "LIVE"}_PLAN_${typeof planNames[number]}`, string>>
   & { CHECKOUT_ENABLED?: string; SUBSCRIPTIONS_ENABLED?: string; SUBSCRIPTION_TOTAL_COUNT?: string };
 
@@ -105,9 +106,10 @@ export async function subscriptionCheckout(route: string, body: Record<string, u
     statement(db, `INSERT INTO subscriptions (id,customer_id,address_id,plan_id,mandate_status,agreed_paise)
       SELECT ?,?,?,id,'CREATING',total_paise FROM subscription_plans WHERE id=? AND provider_plan_id=? AND total_paise=? AND active=1`,
       id, buyer, id, plan.id, providerPlanId, plan.amountPaise),
-    statement(db, `INSERT INTO subscription_checkouts (subscription_id,contact_phone,cycle_count,accepted_at,expires_at,contact_name,map_location)
-      VALUES (?,?,?,?,?,?,?)`, id, "+91" + phone, cycleCount, now, expiresAt, contactName, mapLocation || null)
+    statement(db, `INSERT INTO subscription_checkouts (subscription_id,contact_phone,cycle_count,accepted_at,expires_at,contact_name,map_location,delivery_fee_paise)
+      VALUES (?,?,?,?,?,?,?,?)`, id, "+91" + phone, cycleCount, now, expiresAt, contactName, mapLocation || null, details.deliveryFeePaise)
   ]);
+  if (config.mode === "live") await storeCheckoutAttribution(db, env, id, body.analyticsClient).catch(() => {});
   const provider = await razorpay<{ id: string; status: string; plan_id: string }>(config, "subscriptions", {
     plan_id: providerPlanId, total_count: cycleCount, quantity: 1, customer_notify: false, expire_by: expiresAt,
     notes: { hhb_subscription_id: id, hhb_plan_code: plan.id }
@@ -155,9 +157,12 @@ async function readStatus(db: CommerceDb, env: SubscriptionCheckoutEnv, body: Re
     }
   }
   const funded = await statement(db, "SELECT id FROM subscription_cycles WHERE subscription_id=? LIMIT 1", checkout.id).first();
+  const purchase = funded && env.RAZORPAY_MODE === "live" && body.analyticsConsent === true &&
+    !(await hasServerMeasurement(db, env, checkout.id))
+    ? await claimSubscriptionBrowserPurchase(db, checkout.id).catch(() => undefined) : undefined;
   const checkoutReady = mandateStatus === "created" && !!sub.provider_subscription_id && checkout.expires_at > nowSeconds();
   return reply({
-    mandateStatus: mandateStatus === "created" && !checkoutReady ? "expired" : mandateStatus, funded: Boolean(funded),
+    mandateStatus: mandateStatus === "created" && !checkoutReady ? "expired" : mandateStatus, funded: Boolean(funded), purchase,
     ...(checkoutReady ? { checkout: { subscriptionId: sub.id, providerSubscriptionId: sub.provider_subscription_id, keyId: razorpayConfig(env).keyId } } : {})
   });
 }
