@@ -105,7 +105,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   for (const [label, detail] of [
     ["Pack offers", "₹165 less than two 500 ml packs"],
     ["Quality and storage", "the seal is intact"],
-    ["Why choose goat milk?", "Both goat and cow milk contain protein, calcium and lactose."]
+    ["Goat milk vs cow milk", "Both goat and cow milk contain protein, calcium and lactose."]
   ]) {
     const summary = page.locator("summary").getByText(label, { exact: true });
     const content = page.getByText(detail, { exact: false });
