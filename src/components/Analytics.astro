@@ -1,6 +1,5 @@
 ---
 import { withBase } from "../config/site";
-const { inlineFirstChoice = false } = Astro.props;
 const measurementId = (import.meta.env.VITE_GA_MEASUREMENT_ID || "").trim();
 const enabled = /^G-[A-Z0-9]+$/i.test(measurementId);
 ---
@@ -26,32 +25,32 @@ const enabled = /^G-[A-Z0-9]+$/i.test(measurementId);
       window.gtag("js", new Date());
     </script>
     <script>import "../scripts/analytics.js";</script>
-    <section class="cookie-banner" data-cookie-banner hidden role="region" aria-label="Cookie choices">
-      <p>We use optional cookies to understand visits and improve our marketing.</p>
-      <div class="cookie-banner-actions">
-        <button class="button button-primary" type="button" data-consent-accept>Accept Cookies</button>
-        {inlineFirstChoice && <button class="button button-secondary" type="button" data-consent-essential>Essential only</button>}
-        <button class="button button-secondary" type="button" data-consent-manage>Manage Cookies</button>
+    <section class="cookie-banner" data-cookie-banner hidden aria-label="Cookie choices">
+      <div data-consent-summary>
+        <p class="cookie-banner-copy">Optional cookies for analytics and marketing.</p>
+        <div class="cookie-banner-actions">
+          <button class="button button-primary" type="button" data-consent-accept>Accept All</button>
+          <button class="button button-secondary" type="button" data-consent-manage aria-controls="cookie-preferences">Customise</button>
+        </div>
       </div>
-      <a class="cookie-details-link" href={withBase("/privacy")}>See details</a>
+      <div class="cookie-manager" id="cookie-preferences" data-cookie-manager data-lenis-prevent hidden>
+        <form>
+          <div class="cookie-manager-heading">
+            <h2 id="cookie-manager-title" tabindex="-1">Cookie settings</h2>
+            <button class="cookie-manager-close" type="button" data-consent-close aria-label="Close cookie settings">×</button>
+          </div>
+          <p>Choose which optional cookies to allow. <a href={withBase("/privacy")}>Privacy details</a></p>
+          <div class="cookie-choice"><span><strong>Essential</strong><small>Required for security and remembering your choices.</small></span><span class="cookie-always">Always enabled</span></div>
+          <label class="cookie-choice"><span><strong>Analytics</strong><small>Helps us understand visits and site use through Google Analytics.</small></span><input type="checkbox" name="analytics"></label>
+          <label class="cookie-choice"><span><strong>Advertising measurement</strong><small>Measures whether advertising leads to useful website actions.</small></span><input type="checkbox" name="advertising"></label>
+          <label class="cookie-choice"><span><strong>Personalized marketing</strong><small>Allows personalized advertising signals when supported.</small></span><input type="checkbox" name="personalization"></label>
+          <div class="cookie-manager-actions">
+            <button class="button button-primary" type="submit" data-consent-save>Save choices</button>
+            <button class="button button-secondary" type="button" data-consent-reject>Reject all</button>
+          </div>
+        </form>
+      </div>
     </section>
-    <dialog class="cookie-manager" data-cookie-manager aria-labelledby="cookie-manager-title">
-      <form method="dialog">
-        <div class="cookie-manager-heading">
-          <div><p class="eyebrow">Your privacy</p><h2 id="cookie-manager-title">Cookie settings</h2></div>
-          <button class="cookie-manager-close" value="cancel" aria-label="Close cookie settings">×</button>
-        </div>
-        <p>Choose which optional measurement categories may be used on this device.</p>
-        <div class="cookie-choice"><span><strong>Essential</strong><small>Required for security and remembering your choices.</small></span><span class="cookie-always">Always enabled</span></div>
-        <label class="cookie-choice"><span><strong>Analytics</strong><small>Helps us understand visits and site use through Google Analytics.</small></span><input type="checkbox" name="analytics"></label>
-        <label class="cookie-choice"><span><strong>Advertising measurement</strong><small>Measures whether advertising leads to useful website actions.</small></span><input type="checkbox" name="advertising"></label>
-        <label class="cookie-choice"><span><strong>Personalized marketing</strong><small>Allows personalized advertising signals when supported.</small></span><input type="checkbox" name="personalization"></label>
-        <div class="cookie-manager-actions">
-          <button class="button button-primary" type="submit" value="save" data-consent-save>Save choices</button>
-          <button class="button button-secondary" type="button" data-consent-reject>Reject all</button>
-        </div>
-      </form>
-    </dialog>
-    <button class="analytics-settings" type="button" data-consent-settings>Cookie settings</button>
+    <button class="analytics-settings" type="button" data-consent-settings aria-controls="cookie-preferences" aria-expanded="false">Cookie settings</button>
   </>
 )}

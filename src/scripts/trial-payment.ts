@@ -1,4 +1,5 @@
 import { enableAddressSearch } from "./address-autocomplete";
+import { scrollToSection } from "./page-scroll";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
 import { formatTrialPrice, trialDeliveryEstimate } from "../data/trial";
 import { analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, track, type PaymentReply } from "./razorpay-checkout";
@@ -84,7 +85,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     if (lead) lead.hidden = open;
     if (open) {
       panel.querySelector("h3")?.focus({ preventScroll: true });
-      panel.scrollIntoView({ block: "start" });
+      scrollToSection(panel);
     }
     else orderForm.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
   };

@@ -67,6 +67,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
 <script>
   import { whatsappUrl } from "../config/site";
   import { bindDeliveryEstimate } from "../scripts/delivery-estimate";
+  import { scrollToSection } from "../scripts/page-scroll";
   import { possibleDeliveryCorridors } from "../data/deliveryPins";
   import {
     formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks,
@@ -277,7 +278,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         }
         const focusTarget = link.hasAttribute("data-trial-pin") ? pinInput : selectedPack();
         focusTarget?.focus({ preventScroll: true });
-        orderPanel?.scrollIntoView({ block: "start" });
+        if (orderPanel) scrollToSection(orderPanel);
       });
     });
 

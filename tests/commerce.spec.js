@@ -531,7 +531,8 @@ test("delivery repricing failure keeps pickup and Porter usable and allows retry
     return route.fulfill({ json: { enabled: true, instant: true, subtotalPaise: 26500, deliveryFeePaise: changed ? 12000 : 4800 } });
   });
   await page.goto("/try-fresh-goat-milk-in-pune");
-  await page.getByRole("button", { name: "Essential only" }).click();
+  await page.getByRole("button", { name: "Customise" }).click();
+  await page.getByRole("button", { name: "Reject all" }).click();
   await page.getByLabel("Delivery PIN code").fill("411008");
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   const box = page.locator("#trial-online-payment");

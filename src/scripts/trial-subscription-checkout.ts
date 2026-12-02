@@ -1,4 +1,5 @@
 import { enableAddressSearch } from "./address-autocomplete";
+import { scrollToSection } from "./page-scroll";
 import { formatTrialPrice } from "../data/trial";
 import { analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, track, type SubscriptionReply } from "./razorpay-checkout";
 
@@ -39,7 +40,7 @@ if (panel && orderForm) {
     if (lead) lead.hidden = open;
     if (open) {
       panel.querySelector("h3")?.focus({ preventScroll: true });
-      panel.scrollIntoView({ block: "start" });
+      scrollToSection(panel);
     }
     else orderForm.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
   };

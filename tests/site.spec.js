@@ -399,7 +399,7 @@ test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed 
     expect.arrayContaining(["config", "G-FG3ZSPHSCJ", expect.objectContaining({ send_page_view: false })])
   ]));
   expect(initialCommands.some(entry => entry[0] === "event" && entry[1] === "page_view")).toBeFalsy();
-  await page.getByRole("button", { name: "Manage Cookies" }).click();
+  await page.getByRole("button", { name: "Customise" }).click();
   await page.locator("[data-cookie-manager] input[name=analytics]").check();
   await page.getByRole("button", { name: "Save choices" }).click();
   const whatsapp = page.locator("a[href*='wa.me/']").first();
@@ -457,7 +457,7 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   const handoffs = [];
   await page.exposeFunction("captureOrderIntent", payload => handoffs.push(payload));
   await page.goto("/try-fresh-goat-milk-in-pune?utm_source=example&utm_campaign=launch&email=hidden@example.com&pin=411008");
-  await page.getByRole("button", { name: "Manage Cookies" }).click();
+  await page.getByRole("button", { name: "Customise" }).click();
   await page.getByRole("button", { name: "Reject all" }).click();
   await page.getByRole("radio", { name: "1 litre" }).check();
   expect(await page.evaluate(() => window.dataLayer.some(entry => entry[0] === "event"))).toBe(false);
@@ -529,21 +529,70 @@ test("subscription selection and business enquiries emit distinct events without
   expect(JSON.stringify(events)).not.toMatch(/Private Customer|9876543210|private@example.com|411008|Private order notes/);
 });
 
-test("cookie controls expose four categories and persist denied or accepted choices", async ({ page }) => {
+test("one bottom cookie banner opens inline preferences and saves choices", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
   await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
-  await page.goto("/");
+  await page.goto("/try-fresh-goat-milk-in-pune");
   const banner = page.locator("[data-cookie-banner]");
+  const manager = page.locator("[data-cookie-manager]");
+  const customise = banner.getByRole("button", { name: "Customise", exact: true });
+  const footerSettings = page.getByRole("button", { name: "Cookie settings", exact: true });
+  await expect(banner).toHaveCount(1);
   await expect(banner).toBeVisible();
-  await expect(banner.getByRole("button")).toHaveCount(2);
-  await banner.getByRole("button", { name: "Manage Cookies" }).click();
-  await expect(page.locator("[data-cookie-manager]")).toBeVisible();
-  await expect(page.locator("[data-cookie-manager] .cookie-choice")).toHaveCount(4);
-  await page.getByRole("button", { name: "Reject all" }).click();
+  await expect(banner.getByRole("button")).toHaveText(["Accept All", "Customise"]);
+  await expect(banner).toHaveCSS("position", "fixed");
+  const { y, height } = await banner.boundingBox();
+  expect(700 - y - height).toBeLessThanOrEqual(12);
+  expect(height).toBeLessThan(125);
+  await customise.click();
+  await expect(manager).toBeVisible();
+  await expect(banner.locator(".cookie-choice")).toHaveCount(4);
+  await expect(manager.getByRole("heading", { name: "Cookie settings" })).toBeFocused();
+  await expect(banner).toHaveCSS("position", "fixed");
+  await page.keyboard.press("Escape");
+  await expect(customise).toBeFocused();
+  await customise.click();
+  await banner.getByRole("button", { name: "Reject all" }).click();
+  await expect(banner).toBeHidden();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("hhb_consent_v2")))).toEqual({ analytics: false, advertising: false, personalization: false });
-  await page.getByRole("button", { name: "Cookie settings" }).click();
+  await footerSettings.click();
+  await expect(banner).toHaveCSS("position", "static");
   await page.getByLabel("Analytics").check();
-  await page.getByRole("button", { name: "Save choices" }).click();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await expect(footerSettings).toBeFocused();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("hhb_consent_v2")))).toEqual({ analytics: true, advertising: false, personalization: false });
+
+  await page.evaluate(() => localStorage.removeItem("hhb_consent_v2"));
+  await page.reload();
+  await banner.getByRole("button", { name: "Accept All" }).click();
+  await expect(banner).toBeHidden();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("hhb_consent_v2")))).toEqual({ analytics: true, advertising: true, personalization: true });
+});
+
+test("Lenis aligns section links below the header and respects reduced motion", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
+  await page.addInitScript(() => localStorage.setItem("hhb_consent_v2", '{"analytics":false,"advertising":false,"personalization":false}'));
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  const root = page.locator("html");
+  const offset = target => page.evaluate(id => {
+    const element = document.getElementById(id);
+    return Math.abs(element.getBoundingClientRect().top - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
+  }, target);
+  await expect(root).toHaveClass(/\blenis\b/);
+  await expect(root).toHaveCSS("scroll-behavior", "auto");
+  await page.locator("a.trial-rating").click();
+  await page.evaluate(() => history.back());
+  await expect(page).not.toHaveURL(/#trial-reviews$/);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(2);
+  await page.locator("a.trial-rating").click();
+  await expect(page).toHaveURL(/#trial-reviews$/);
+  await expect.poll(() => offset("trial-reviews")).toBeLessThan(2);
+  await expect(page.locator("#trial-reviews")).toBeFocused();
+  await page.locator(".trial-intro-action").click();
+  await expect.poll(() => offset("trial-request")).toBeLessThan(2);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(root).not.toHaveClass(/\blenis\b/);
 });
 
 test("mobile menu supports keyboard, Escape and focus return", async ({ page }) => {

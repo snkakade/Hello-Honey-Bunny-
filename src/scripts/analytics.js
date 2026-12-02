@@ -5,7 +5,10 @@ const analytics = window.hhbAnalytics;
 if (analytics) {
   const banner = document.querySelector("[data-cookie-banner]");
   const manager = document.querySelector("[data-cookie-manager]");
-  document.querySelector("[data-trial-cookie-slot]")?.append(banner);
+  const summary = banner.querySelector("[data-consent-summary]");
+  const settings = document.querySelector("[data-consent-settings]");
+  const preferences = manager.querySelector("form");
+  let managerTrigger;
   const startedForms = new WeakSet();
   const viewedSections = new Set();
   const scrollMarks = new Set();
@@ -53,30 +56,51 @@ if (analytics) {
     choices = normalized;
     syncMeasurement();
     track("consent_update", { element_type: "consent_control", placement: source, analytics_consent: normalized.analytics ? "granted" : "denied", advertising_consent: normalized.advertising ? "granted" : "denied", personalization_consent: normalized.personalization ? "granted" : "denied" });
-    banner.hidden = true;
-    if (manager.open) manager.close();
+    if (!manager.hidden) closeManager();
+    else banner.hidden = true;
   }
-  function openManager() {
+  function openManager(event) {
+    managerTrigger = event.currentTarget;
+    const inFooter = managerTrigger === settings;
     const saved = choices || {};
-    const fields = manager.querySelector("form").elements;
+    const fields = preferences.elements;
     fields.analytics.checked = !!saved.analytics;
     fields.advertising.checked = !!saved.advertising;
     fields.personalization.checked = !!saved.personalization;
-    manager.showModal();
+    banner.toggleAttribute("data-footer-preferences", inFooter);
+    settings.setAttribute("aria-expanded", String(inFooter));
+    summary.hidden = true;
+    manager.hidden = false;
+    banner.hidden = false;
+    manager.scrollTop = 0;
+    manager.querySelector("h2").focus({ preventScroll: !inFooter });
+  }
+  function closeManager() {
+    manager.hidden = true;
+    summary.hidden = false;
+    banner.removeAttribute("data-footer-preferences");
+    settings.setAttribute("aria-expanded", "false");
+    banner.hidden = !!choices;
+    if (managerTrigger === settings || !banner.hidden) managerTrigger?.focus({ preventScroll: true });
+    managerTrigger = undefined;
   }
   banner.querySelector("[data-consent-accept]").addEventListener("click", () => applyChoices({ analytics: true, advertising: true, personalization: true }, "initial_banner"));
-  banner.querySelector("[data-consent-essential]")?.addEventListener("click", () => applyChoices({}, "initial_banner"));
   banner.querySelector("[data-consent-manage]").addEventListener("click", openManager);
-  document.querySelector("[data-consent-settings]").addEventListener("click", openManager);
+  settings.addEventListener("click", event => {
+    if (settings.getAttribute("aria-expanded") === "true") closeManager();
+    else openManager(event);
+  });
   manager.querySelector("[data-consent-reject]").addEventListener("click", () => applyChoices({}, "cookie_manager"));
-  manager.addEventListener("close", () => { if (!readChoices()) banner.hidden = false; });
-  manager.querySelector("form").addEventListener("submit", (event) => {
-    if (event.submitter?.value !== "save") return;
+  manager.querySelector("[data-consent-close]").addEventListener("click", closeManager);
+  manager.addEventListener("keydown", event => {
+    if (event.key === "Escape") { event.preventDefault(); closeManager(); }
+  });
+  preferences.addEventListener("submit", event => {
     event.preventDefault();
-    const fields = manager.querySelector("form").elements;
+    const fields = preferences.elements;
     applyChoices({ analytics: fields.analytics.checked, advertising: fields.advertising.checked, personalization: fields.personalization.checked }, "cookie_manager");
   });
-  if (!readChoices()) banner.hidden = false;
+  if (!choices) banner.hidden = false;
 
   let pageRecorded = false;
   document.addEventListener("focusin", (event) => {
@@ -87,7 +111,7 @@ if (analytics) {
   });
   document.addEventListener("click", (event) => {
     const target = event.target.closest("a[href],button,summary");
-    if (choices?.analytics !== true || !target || target.matches("[data-consent-accept],[data-consent-essential],[data-consent-manage],[data-consent-save],[data-consent-reject],[data-consent-settings],.cookie-manager-close")) return;
+    if (choices?.analytics !== true || !target || target.matches("[data-cookie-banner] *,[data-consent-settings]")) return;
     const placement = target.dataset.analyticsLocation || (target.closest("header") ? "header" : target.closest("footer") ? "footer" : target.closest("form") ? "form" : "content");
     const base = { placement, link_text: safeText(target.dataset.analyticsLabel || target.textContent || target.getAttribute("aria-label")), element_type: target.tagName.toLowerCase() };
     const detail = target.closest("details");
