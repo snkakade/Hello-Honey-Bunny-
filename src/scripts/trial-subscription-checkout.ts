@@ -66,6 +66,51 @@ if (panel && orderForm) {
     } catch {}
   }
 
+  const updateDeliveryPin = async (pinCode: string) => {
+    if (busy || submitted) return "Finish the current subscription attempt before changing the delivery PIN.";
+    setBusy(true);
+    options = null;
+    consent.checked = false;
+    const destination = { ...selection, pinCode };
+    const totals = form.querySelector<HTMLElement>(".checkout-breakdown")!;
+    totals.hidden = true;
+    show("summary", `Checking delivery for PIN ${pinCode}…`);
+    try {
+      const updated = await post<Options>("options", { ...destination, verifyPlan: true }, "");
+      if (!updated.eligible || !updated.enabled) {
+        show("summary", `PIN ${pinCode}`);
+        submit.hidden = true;
+        return `Subscription delivery is unavailable for PIN ${pinCode}. Choose another address.`;
+      }
+      selection = destination;
+      const input = document.querySelector<HTMLInputElement>("#trial-pin");
+      if (input) {
+        input.value = pinCode;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      options = updated;
+      renderOptions(updated);
+      totals.hidden = false;
+      submit.hidden = false;
+      return `PIN updated to ${pinCode} from Google Maps. Delivery fee ${formatTrialPrice(updated.deliveryFeePaise)} every four weeks.`;
+    } catch {
+      submit.hidden = true;
+      return "Couldn’t update delivery fees. Select the address again to retry.";
+    } finally { setBusy(false); }
+  };
+
+  const renderOptions = (available: Options) => {
+    panel.querySelector<HTMLElement>("[data-subscription-test]")!.hidden = available.mode !== "test";
+    const pack = selection.sizeMl === 1000 ? "1 litre" : "500 ml";
+    const total = formatTrialPrice(available.totalPaise);
+    show("summary", `${pack} · ${available.drops} deliveries every four weeks · PIN code ${selection.pinCode}`);
+    show("milk", formatTrialPrice(available.subtotalPaise));
+    show("delivery", formatTrialPrice(available.deliveryFeePaise));
+    show("total", total);
+    show("terms", `I authorize ${total} every four weeks for up to ${available.cycleCount} billing cycles through Razorpay.`);
+    return pack;
+  };
+
   document.addEventListener("hhb-subscription-checkout-open", async event => {
     if (!panel.hidden) return;
     selection = (event as CustomEvent<Selection>).detail;
@@ -83,17 +128,12 @@ if (panel && orderForm) {
         status.textContent = "Online subscription checkout is unavailable right now. Please try again later.";
         return;
       }
-      panel.querySelector<HTMLElement>("[data-subscription-test]")!.hidden = options.mode !== "test";
-      const total = formatTrialPrice(options.totalPaise);
-      const pack = selection.sizeMl === 1000 ? "1 litre" : "500 ml";
-      show("summary", `${pack} · ${options.drops} deliveries every four weeks · PIN code ${selection.pinCode}`);
-      show("milk", formatTrialPrice(options.subtotalPaise));
-      show("delivery", formatTrialPrice(options.deliveryFeePaise));
-      show("total", total);
-      show("terms", `I authorize ${total} every four weeks for up to ${options.cycleCount} billing cycles through Razorpay.`);
+      const pack = renderOptions(options);
+      form.querySelector<HTMLElement>(".checkout-breakdown")!.hidden = false;
+      submit.hidden = false;
       status.textContent = "We’ll confirm your first delivery date and window.";
       form.hidden = false;
-      void enableAddressSearch(form, () => selection?.pinCode);
+      void enableAddressSearch(form, () => options ? selection?.pinCode : undefined, updateDeliveryPin, () => !busy && !submitted);
       track("begin_checkout", { currency: "INR", value: options.subtotalPaise / 100, form_type: "subscription",
         pack_size: pack, subscription_frequency: selection.frequency });
     } catch {
@@ -170,7 +210,7 @@ if (panel && orderForm) {
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!options?.enabled || busy) return;
+    if (!options?.enabled || busy || form.dataset.addressPending) return;
     if (!access) saveAccess(Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join(""));
     setBusy(true);
     status.textContent = "Opening Razorpay…";

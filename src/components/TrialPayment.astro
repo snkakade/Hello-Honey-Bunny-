@@ -100,7 +100,32 @@
   .subscription-consent { margin-top: .65rem; }
   .checkout-fields:not([hidden]) { display: grid; gap: .3rem; margin-top: .55rem; }
   .checkout-fields label { font-size: .83rem; font-weight: 650; }
-  .checkout-address-search gmp-place-autocomplete { display: block; width: 100%; color-scheme: light; }
+  .checkout-address-search :global(gmp-place-autocomplete) {
+    display: block;
+    width: 100%;
+    min-height: 46px;
+    color-scheme: light;
+    color: var(--ink);
+    background-color: var(--milk);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font: inherit;
+  }
+  .checkout-address-search :global(gmp-place-autocomplete::part(input)) { color: var(--ink); font: inherit; }
+  .checkout-address-search :global(gmp-place-autocomplete::part(focus-ring)) { outline: 2px solid var(--honey); }
+  .checkout-address-search :global(gmp-place-autocomplete::part(prediction-list)) { background-color: var(--milk); }
+  .checkout-address-search :global(gmp-place-autocomplete::part(prediction-item)) { color: var(--ink); font: inherit; }
+  .checkout-address-search :global(gmp-place-autocomplete::part(prediction-item-main-text)) { color: var(--forest); }
+  .checkout-address-search :global(gmp-place-autocomplete::part(prediction-item-secondary-text)) { color: var(--muted); }
+  .checkout-address-search :global(gmp-place-autocomplete::part(prediction-item-selected)) { background-color: var(--cream); }
+  .checkout-address-status[data-pin-update] {
+    margin-block: .5rem;
+    padding: .55rem .7rem;
+    color: var(--forest-deep);
+    background: var(--cream);
+    border-inline-start: 3px solid var(--honey);
+    border-radius: var(--radius-sm);
+  }
   .checkout-address-status { margin: .3rem 0; font-size: .8rem; }
   .checkout-address-status:empty { display: none; }
   .subscription-location-hint { margin: 0; font-size: .77rem; line-height: 1.4; }

@@ -84,12 +84,12 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     breakdown.querySelector("[data-payment-total]")!.textContent = formatTrialPrice(subtotalPaise + feePaise);
   };
   const updateOptions = () => {
-    if (!options) return;
     const delivery = method() === "delivery";
     addressField.hidden = !delivery;
     address.disabled = !delivery;
     address.required = delivery;
-    if (delivery && options.enabled) void enableAddressSearch(form, () => selection?.pinCode);
+    if (!options) return;
+    if (delivery && options.enabled) void enableAddressSearch(form, () => options ? selection?.pinCode : undefined, updateDeliveryPin, () => !submit.disabled);
     panel.querySelector("#trial-checkout-delivery-date")!.textContent = trialDeliveryEstimate(new Date());
     showTotals(options.subtotalPaise, delivery ? options.deliveryFeePaise : 0);
   };
@@ -154,6 +154,43 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     }
   };
 
+  const updateDeliveryPin = async (pinCode: string) => {
+    if (!selection || submit.disabled) return "Finish the current payment attempt before changing the delivery PIN.";
+    const destination = { ...selection, pinCode };
+    submit.disabled = true;
+    back.disabled = true;
+    options = null;
+    breakdown.hidden = true;
+    panel.querySelector("[data-option-delivery-fee]")!.textContent = "";
+    status.textContent = "";
+    try {
+      const updated = await post<Options>("guest-options", destination, "");
+      if (!Number.isSafeInteger(updated.subtotalPaise) || !Number.isSafeInteger(updated.deliveryFeePaise) || !updated.enabled) {
+        submit.hidden = true;
+        return `Delivery is unavailable for PIN ${pinCode}. Choose another address.`;
+      }
+      selection = destination;
+      const input = document.querySelector<HTMLInputElement>("#trial-pin");
+      if (input) {
+        input.value = pinCode;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      access = "";
+      saveAccess("");
+      options = updated;
+      panel.querySelector("[data-option-delivery-fee]")!.textContent = formatTrialPrice(updated.deliveryFeePaise);
+      submit.hidden = false;
+      updateOptions();
+      return `PIN updated to ${pinCode} from Google Maps. Delivery fee ${formatTrialPrice(updated.deliveryFeePaise)}.`;
+    } catch {
+      submit.hidden = true;
+      return "Couldn’t update delivery fees. Select the address again to retry.";
+    } finally {
+      submit.disabled = false;
+      back.disabled = false;
+    }
+  };
+
   document.addEventListener("hhb-trial-checkout-open", async event => {
     if (!panel.hidden) return;
     selection = (event as CustomEvent<Selection>).detail;
@@ -207,7 +244,7 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!selection || !options?.enabled || submit.disabled) return;
+    if (!selection || !options?.enabled || submit.disabled || form.dataset.addressPending) return;
     const choice = method();
     access ||= Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
     saveAccess(access);

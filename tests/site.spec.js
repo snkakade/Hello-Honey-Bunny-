@@ -286,7 +286,7 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
   await page.route("**/api/subscription-checkout/options", route => route.fulfill({ json: options }));
   await page.route("**/api/subscription-checkout/create", route => {
     expect(route.request().postDataJSON()).toMatchObject({
-      planId: "HHB-500-A14-V1", pinCode: "411016", totalPaise: 343000, cycleCount: 6, accepted: true, name: "Fixture Customer", mapLocation: "Fixture Building"
+      planId: "HHB-500-A14-V1", pinCode: "411005", totalPaise: 343000, cycleCount: 6, accepted: true, name: "Fixture Customer", mapLocation: "Fixture Building"
     });
     return route.fulfill({ json: { subscriptionId: "fixture", providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" } });
   });
@@ -317,14 +317,15 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
       addressComponents: [
         { types: ["premise"], longText: "Fixture Building" },
         { types: ["locality"], longText: "Pune" },
-        { types: ["postal_code"], longText: "411016" }
+        { types: ["postal_code"], longText: "411005" }
       ]
     }) } });
     widget.dispatchEvent(event);
   });
-  await expect(panel.getByLabel("Delivery address")).toHaveValue("Fixture Building, Pune, 411016");
+  await expect(panel.getByLabel("Delivery address")).toHaveValue("Fixture Building, Pune, 411005");
+  await expect(panel.locator("[data-address-search-status]")).toContainText("PIN updated to 411005");
   await expect(panel.getByLabel("Building or landmark")).toHaveValue("Fixture Building");
-  await panel.getByLabel("Delivery address").fill("Flat 2, Fixture Building, Pune, 411016");
+  await panel.getByLabel("Delivery address").fill("Flat 2, Fixture Building, Pune, 411005");
   await panel.getByRole("checkbox", { name: /6 billing cycles/ }).check();
   await panel.getByRole("button", { name: "Subscribe with Razorpay" }).click();
   await expect(panel.locator("[data-subscription-status]")).toContainText("Payment verified");
