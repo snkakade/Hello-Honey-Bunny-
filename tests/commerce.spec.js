@@ -95,7 +95,9 @@ test("approved D1 pricing is usable for checkout review without enabling product
 
 test("reconciliation stores one captured payment and survives a late failed event", async () => {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(readFileSync(new URL("../migrations/0001_commerce.sql", import.meta.url), "utf8"));
+  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock"]) {
+    sqlite.exec(readFileSync(new URL(`../migrations/${migration}.sql`, import.meta.url), "utf8"));
+  }
   sqlite.exec(`
     INSERT INTO customers(id,verified_contact) VALUES ('c','fixture');
     INSERT INTO pricing_versions VALUES ('v','{}',1);
@@ -216,11 +218,11 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   const box = page.locator("#trial-online-payment");
   await expect(box).toBeVisible();
-  await expect(box).toContainText("Estimated tomorrow");
+  await expect(box).toContainText(/Estimated (tomorrow|within 2 hours)/);
   await expect(box.locator("[data-payment-total]")).toHaveText("₹313");
   await expect(box.getByLabel("Delivery address")).toBeVisible();
   await box.getByRole("radio", { name: /pick it up/i }).check();
-  await expect(box).toContainText("within 1 hour");
+  await expect(box).toContainText("until midnight IST");
   await expect(box.locator("[data-payment-total]")).toHaveText("₹265");
   await box.getByRole("radio", { name: /book your own porter/i }).check();
   await expect(box.locator("[data-payment-total]")).toHaveText("₹265");

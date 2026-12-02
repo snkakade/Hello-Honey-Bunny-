@@ -1,3 +1,4 @@
+import { trialDeliveryWindow } from "../../data/trial";
 import { guestById, guestPrice, type GuestRequest } from "./guest-checkout";
 import { nowSeconds, statement, type CommerceDb } from "./store";
 
@@ -14,7 +15,8 @@ export async function reserveGuestCheckout(db: CommerceDb, request: GuestRequest
 
   const price = guestPrice(request);
   const buyer = `guest-${request.id}`;
-  const date = new Date((now + 19800 + (request.method === "delivery" ? 86400 : 0)) * 1000).toISOString().slice(0, 10);
+  const date = request.method === "delivery" ? trialDeliveryWindow(new Date(now * 1000)).serviceDate
+    : new Date((now + 19800) * 1000).toISOString().slice(0, 10);
   const eligible = "id=? AND quote_id IS NULL AND declined_at IS NULL AND expires_at>?";
   try {
     await db.batch([

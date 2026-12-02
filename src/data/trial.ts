@@ -93,25 +93,24 @@ export function trialOrderMessage({ pack, price, pin }: { pack: string; price: s
   ].join("\n");
 }
 
-export const trialDelivery = "Next-day delivery may be available for 411xxx PIN codes when you order by midnight IST. We confirm stock, your address and the delivery window on WhatsApp before accepting the order.";
+export const trialDelivery = "For eligible PIN codes, in-stock orders paid before 8 pm IST may arrive within 2 hours. Orders paid from 8 pm are scheduled for the next day. Pickup and your own Porter are available until midnight IST.";
 
-const minuteMs = 60_000;
-const dayMs = 24 * 60 * minuteMs;
-const indiaOffsetMs = (5 * 60 + 30) * minuteMs;
+const dayMs = 86_400_000;
+const indiaOffsetMs = 19_800_000;
 const deliveryDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata", day: "numeric", month: "long"
 });
 
 export function trialDeliveryWindow(now: Date) {
-  const nowMs = now.getTime();
-  const midnight = (Math.floor((nowMs + indiaOffsetMs) / dayMs) + 1) * dayMs - indiaOffsetMs;
-  const minutesLeft = Math.ceil((midnight - nowMs) / minuteMs);
-  const hours = Math.floor(minutesLeft / 60);
-  const minutes = minutesLeft % 60;
-  const countdown = minutesLeft <= 240
-    ? [hours && `${hours} hr`, minutes && `${minutes} min`].filter(Boolean).join(" ")
-    : null;
-  return { date: deliveryDate.format(midnight), countdown };
+  const localTime = now.getTime() + indiaOffsetMs;
+  const sameDay = localTime % dayMs < 20 * 3_600_000;
+  const serviceDay = new Date(now.getTime() + (sameDay ? 0 : dayMs));
+  return { sameDay, date: deliveryDate.format(serviceDay), serviceDate: new Date(serviceDay.getTime() + indiaOffsetMs).toISOString().slice(0, 10) };
+}
+
+export function trialDeliveryEstimate(now: Date) {
+  const { sameDay, date } = trialDeliveryWindow(now);
+  return sameDay ? "Estimated within 2 hours of payment, subject to stock." : `Estimated tomorrow, ${date}.`;
 }
 
 export const trialConfirmations = [

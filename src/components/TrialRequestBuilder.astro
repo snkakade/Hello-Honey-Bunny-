@@ -70,7 +70,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   import { bindDeliveryEstimate } from "../scripts/delivery-estimate";
   import { possibleDeliveryCorridors } from "../data/deliveryPins";
   import {
-    formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialDeliveryWindow, trialPacks,
+    formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialDeliveryEstimate, trialPacks,
     type TrialSelection
   } from "../data/trial";
 
@@ -208,10 +208,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         return;
       }
 
-      const { date, countdown } = trialDeliveryWindow(now);
-      timingTitle.textContent = `Tomorrow, ${date} · estimated delivery`;
-      const cutoff = countdown ? `Order within ${countdown}. ` : "";
-      timingDetail.textContent = `${cutoff}Estimated timing for PIN code ${pin}.`;
+      timingTitle.textContent = trialDeliveryEstimate(now);
+      timingDetail.textContent = `Delivery estimate for PIN code ${pin}.`;
     };
     const selection = (): TrialSelection | null => {
       const selected = selectedPack()?.value;

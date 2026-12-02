@@ -164,7 +164,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
   await expect(page.locator("#trial-form")).not.toContainText("₹70.50");
   await expect(page.locator("#trial-timing-title")).toBeVisible();
-  await expect(page.locator("#trial-timing-title")).toHaveText(/^Tomorrow, .+ · estimated delivery$/);
+  await expect(page.locator("#trial-timing-title")).toHaveText(/^Estimated (tomorrow|within 2 hours)/);
   await expect(page.locator("#trial-timing-detail")).toContainText("PIN code 411008");
   await expect(result.getByText("Delivery Available", { exact: false })).toBeVisible();
   await expect(result).toHaveText("✓ Delivery Available");
@@ -208,10 +208,10 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   }]);
 });
 
-test("the four-hour cutoff follows IST and confirmed stock expires", async ({ page }) => {
-  expect(trialDeliveryWindow(new Date("2026-11-30T19:59:59+05:30"))).toEqual({ date: "1 December", countdown: null });
-  expect(trialDeliveryWindow(new Date("2026-11-30T20:00:00+05:30"))).toEqual({ date: "1 December", countdown: "4 hr" });
-  expect(trialDeliveryWindow(new Date("2026-12-01T00:00:00+05:30"))).toEqual({ date: "2 December", countdown: null });
+test("the 8 pm delivery cutoff follows IST and confirmed stock expires", async ({ page }) => {
+  expect(trialDeliveryWindow(new Date("2026-11-30T19:59:59+05:30"))).toMatchObject({ date: "30 November", sameDay: true });
+  expect(trialDeliveryWindow(new Date("2026-11-30T20:00:00+05:30"))).toMatchObject({ date: "1 December", sameDay: false });
+  expect(trialDeliveryWindow(new Date("2026-12-01T00:00:00+05:30"))).toMatchObject({ date: "1 December", sameDay: true });
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.clock.install({ time: new Date("2026-11-30T23:58:00+05:30") });
   await page.goto("/try-fresh-goat-milk-in-pune");
@@ -226,10 +226,10 @@ test("the four-hour cutoff follows IST and confirmed stock expires", async ({ pa
   await stock.evaluate(el => { el.dataset.stockUntil = "2026-12-01T00:00:00+05:30"; });
   await page.clock.fastForward(15_000);
   await expect(stock).toBeVisible();
-  await expect(page.locator("#trial-timing-detail")).toContainText("Order within 2 min");
+  await expect(page.locator("#trial-timing-title")).toHaveText("Estimated tomorrow, 1 December.");
   await page.clock.fastForward(120_000);
   await expect(stock).toBeHidden();
-  await expect(page.locator("#trial-timing-title")).toHaveText("Tomorrow, 2 December · estimated delivery");
+  await expect(page.locator("#trial-timing-title")).toHaveText("Estimated within 2 hours of payment, subject to stock.");
   await pin.clear();
   await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
 });

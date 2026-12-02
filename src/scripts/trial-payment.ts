@@ -1,5 +1,5 @@
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
-import { formatTrialPrice, trialDeliveryWindow } from "../data/trial";
+import { formatTrialPrice, trialDeliveryEstimate } from "../data/trial";
 import { analyticsConsent, loadCheckout, track, type PaymentReply } from "./razorpay-checkout";
 
 type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L" };
@@ -88,8 +88,10 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     addressField.hidden = !delivery;
     address.disabled = !delivery;
     address.required = delivery;
+    panel.querySelector("#trial-checkout-delivery-date")!.textContent = trialDeliveryEstimate(new Date());
     showTotals(options.subtotalPaise, delivery ? options.deliveryFeePaise : 0);
   };
+  window.setInterval(() => { if (!form.hidden && !panel.hidden) updateOptions(); }, 15_000);
   form.addEventListener("change", event => {
     updateOptions();
     if (event.target instanceof HTMLInputElement && event.target.name === "fulfilment") {
@@ -167,8 +169,6 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
       }
       if (testMode) testMode.hidden = options.mode !== "test";
       panel.querySelector("[data-option-delivery-fee]")!.textContent = formatTrialPrice(options.deliveryFeePaise);
-      panel.querySelector("#trial-checkout-delivery-date")!.textContent =
-        `Estimated tomorrow, ${trialDeliveryWindow(new Date()).date}.`;
       form.hidden = false;
       contactFields.hidden = !options.enabled;
       submit.hidden = !options.enabled;

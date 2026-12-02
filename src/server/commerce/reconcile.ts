@@ -1,3 +1,4 @@
+import { trialDeliveryWindow } from "../../data/trial";
 import { cycleDates } from "./fulfilment";
 import { capturedPayment, razorpay, razorpayConfig, type ProviderPayment } from "./razorpay";
 import { audit, nowSeconds, statement, syncJob, type CommerceDb, type Order } from "./store";
@@ -21,6 +22,13 @@ export async function reconcileOrder(db: CommerceDb, order: Order, payment: Prov
     await db.batch([
       statement(db, "INSERT OR IGNORE INTO payments (id,order_id,amount_paise,captured_at) VALUES (?,?,?,?)",
         payment.id, order.id, payment.amount, payment.created_at),
+      ...(status === "CAPTURED" && Number.isSafeInteger(payment.created_at) && payment.created_at > 0 ? [
+        statement(db, `UPDATE checkout_requests SET service_date=CASE WHEN method='delivery' THEN ? ELSE ? END
+          WHERE quote_id=(SELECT quote_id FROM orders WHERE id=?)
+          AND EXISTS (SELECT 1 FROM checkout_stock_holds WHERE quote_id=checkout_requests.quote_id)
+          AND EXISTS (SELECT 1 FROM orders WHERE id=? AND fulfilment_status='AWAITING_PAYMENT')`,
+          trialDeliveryWindow(new Date(payment.created_at * 1000)).serviceDate, indiaDate(payment.created_at), order.id, order.id)
+      ] : []),
       statement(db, `UPDATE orders SET payment_status=CASE
         WHEN payment_status='REFUNDED' OR (payment_status='PARTIALLY_REFUNDED' AND ?='CAPTURED') THEN payment_status ELSE ? END,
         fulfilment_status=CASE WHEN ?='CAPTURED' AND fulfilment_status='AWAITING_PAYMENT' THEN 'CONFIRMED' ELSE fulfilment_status END
