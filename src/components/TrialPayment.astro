@@ -75,8 +75,7 @@
         <label for="trial-subscription-house">House name or house/flat number</label>
         <input id="trial-subscription-house" type="text" placeholder="e.g. Flat 202 or Rose Villa" maxlength="80" required />
         <label for="trial-subscription-location">Building or landmark</label>
-        <input id="trial-subscription-location" type="text" minlength="3" maxlength="160" placeholder="e.g. your housing society" aria-describedby="trial-subscription-location-hint" required />
-        <p class="subscription-location-hint" id="trial-subscription-location-hint">Add a building, society or landmark to help us find you.</p>
+        <input id="trial-subscription-location" type="text" minlength="3" maxlength="160" placeholder="e.g. your housing society" required />
       </div>
     </div>
     <label class="checkout-option subscription-consent">
@@ -144,7 +143,6 @@
   }
   .checkout-address-status { margin: .3rem 0; font-size: var(--checkout-note); }
   .checkout-address-status:empty { display: none; }
-  .subscription-location-hint { margin: 0; font-size: var(--checkout-note); line-height: 1.4; }
   input[type="text"], input[type="tel"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; font-size: 1rem; }
   textarea { resize: vertical; }
   .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: var(--checkout-label); }
