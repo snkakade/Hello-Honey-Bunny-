@@ -210,6 +210,9 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await page.goto("/try-fresh-goat-milk-in-pune");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
   await page.getByLabel("Delivery PIN code").fill("411008");
+  await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
+  await expect(page.locator("#trial-pack-price")).toHaveText("₹265");
+  await expect(page.locator("#trial-form")).not.toContainText(/₹48|₹313/);
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   const box = page.locator("#trial-online-payment");
   await expect(box).toBeVisible();

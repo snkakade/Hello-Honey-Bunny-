@@ -161,7 +161,8 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
 
   await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 7050 } }));
   await pin.fill("411008");
-  await expect(page.locator("#trial-delivery-fee")).toContainText("Estimated delivery to 411008: ₹70.50");
+  await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
+  await expect(page.locator("#trial-form")).not.toContainText("₹70.50");
   await expect(page.locator("#trial-timing-title")).toBeVisible();
   await expect(page.locator("#trial-timing-title")).toHaveText(/^Tomorrow, .+ · estimated delivery$/);
   await expect(page.locator("#trial-timing-detail")).toContainText("PIN code 411008");
@@ -182,7 +183,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   });
 
   await page.getByRole("radio", { name: "1 litre" }).check();
-  await expect(page.locator("#trial-pack-price")).toHaveText("₹435.50");
+  await expect(page.locator("#trial-pack-price")).toHaveText("₹365");
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
   await pin.fill("411038");
   await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
@@ -422,7 +423,7 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   await page.locator(".faq-list summary").first().click();
   await page.getByRole("button", { name: "Next product image" }).click();
   await page.getByLabel("Delivery PIN code").fill("411008");
-  await expect(page.locator("#trial-delivery-fee")).toContainText("₹70.50");
+  await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.dataLayer.some(entry => entry[1] === "gallery_image_view"))).toBe(true);
   const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
   expect(events.filter(entry => entry[1] === "page_view")).toHaveLength(1);
