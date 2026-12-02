@@ -64,7 +64,7 @@ export async function subscriptionCheckout(route: string, body: Record<string, u
   const contactName = typeof body.name === "string" ? body.name.trim() : "";
   const mapLocation = typeof body.mapLocation === "string" ? body.mapLocation.trim() : "";
   if (contactName.length < 2 || contactName.length > 100 || mapLocation.length < 3 || mapLocation.length > 160) {
-    return invalid("Enter your name and a building or landmark that can be found on Google Maps.");
+    return invalid("Enter your name and a building or landmark.");
   }
   const phone = typeof body.phone === "string" ? body.phone.trim().replace(/[\s-]/g, "").replace(/^(?:\+91|0091)/, "") : "";
   const address = typeof body.address === "string" ? body.address.trim() : "";

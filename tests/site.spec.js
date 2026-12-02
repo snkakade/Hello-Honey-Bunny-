@@ -273,7 +273,14 @@ test("subscription choices show a four-week total and bottle-return credit and h
 });
 
 test("sheet-listed subscription opens a Razorpay mandate with the selected plan", async ({ page }) => {
-  await page.addInitScript(() => { window.open = (url) => { window.fixtureMapSearch = url; return null; }; });
+  await page.route("**/api/address-search", route => route.fulfill({ json: { key: "fixture" } }));
+  await page.route("https://maps.googleapis.com/maps/api/js?**", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `customElements.define("gmp-place-autocomplete", class extends HTMLElement {});
+      window.google = { maps: { importLibrary: async () =>
+        ({ PlaceAutocompleteElement: customElements.get("gmp-place-autocomplete") }) } };
+      window.hhbMapsReady();`
+  }));
   const options = { eligible: true, enabled: true, mode: "test", cycleCount: 6, drops: 14,
     totalPaise: 343000, subtotalPaise: 322000, deliveryFeePaise: 21000 };
   await page.route("**/api/subscription-checkout/options", route => route.fulfill({ json: options }));
@@ -304,12 +311,20 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
   await expect(panel).toContainText("₹3,430");
   await panel.getByLabel("Full name").fill("Fixture Customer");
   await panel.getByLabel("Mobile number").fill("9990000000");
-  await panel.getByLabel("Delivery address").fill("Fixture delivery address in Pune");
-  await panel.getByLabel("Building or landmark").fill("Fixture Building");
-  await panel.getByRole("button", { name: "Check on Google Maps" }).click();
-  const mapSearch = new URL(await page.evaluate(() => window.fixtureMapSearch));
-  expect(mapSearch.origin + mapSearch.pathname).toBe("https://www.google.com/maps/search/");
-  expect(mapSearch.searchParams.get("query")).toBe("Fixture Building, 411016, India");
+  await panel.locator("gmp-place-autocomplete").evaluate(widget => {
+    const event = Object.assign(new Event("gmp-select"), { placePrediction: { toPlace: () => ({
+      fetchFields: async () => {},
+      addressComponents: [
+        { types: ["premise"], longText: "Fixture Building" },
+        { types: ["locality"], longText: "Pune" },
+        { types: ["postal_code"], longText: "411016" }
+      ]
+    }) } });
+    widget.dispatchEvent(event);
+  });
+  await expect(panel.getByLabel("Delivery address")).toHaveValue("Fixture Building, Pune, 411016");
+  await expect(panel.getByLabel("Building or landmark")).toHaveValue("Fixture Building");
+  await panel.getByLabel("Delivery address").fill("Flat 2, Fixture Building, Pune, 411016");
   await panel.getByRole("checkbox", { name: /6 billing cycles/ }).check();
   await panel.getByRole("button", { name: "Subscribe with Razorpay" }).click();
   await expect(panel.getByRole("status")).toContainText("Payment verified");

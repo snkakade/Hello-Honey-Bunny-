@@ -1,3 +1,4 @@
+import { enableAddressSearch } from "./address-autocomplete";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
 import { formatTrialPrice, trialDeliveryEstimate } from "../data/trial";
 import { analyticsConsent, loadCheckout, track, type PaymentReply } from "./razorpay-checkout";
@@ -88,6 +89,7 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     addressField.hidden = !delivery;
     address.disabled = !delivery;
     address.required = delivery;
+    if (delivery && options.enabled) void enableAddressSearch(form, () => selection?.pinCode);
     panel.querySelector("#trial-checkout-delivery-date")!.textContent = trialDeliveryEstimate(new Date());
     showTotals(options.subtotalPaise, delivery ? options.deliveryFeePaise : 0);
   };

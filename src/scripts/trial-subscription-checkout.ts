@@ -1,3 +1,4 @@
+import { enableAddressSearch } from "./address-autocomplete";
 import { formatTrialPrice } from "../data/trial";
 import { loadCheckout, track, type SubscriptionReply } from "./razorpay-checkout";
 
@@ -65,12 +66,6 @@ if (panel && orderForm) {
     } catch {}
   }
 
-  form.querySelector("[data-subscription-map]")?.addEventListener("click", () => {
-    if (!location.reportValidity()) return;
-    const query = new URLSearchParams({ api: "1", query: `${location.value.trim()}, ${selection.pinCode}, India` });
-    window.open(`https://www.google.com/maps/search/?${query}`, "_blank", "noopener,noreferrer");
-  });
-
   document.addEventListener("hhb-subscription-checkout-open", async event => {
     if (!panel.hidden) return;
     selection = (event as CustomEvent<Selection>).detail;
@@ -98,6 +93,7 @@ if (panel && orderForm) {
       show("terms", `I authorize ${total} every four weeks for up to ${options.cycleCount} billing cycles through Razorpay.`);
       status.textContent = "We’ll confirm your first delivery date and window.";
       form.hidden = false;
+      void enableAddressSearch(form, () => selection?.pinCode);
       track("begin_checkout", { currency: "INR", value: options.subtotalPaise / 100, form_type: "subscription",
         pack_size: pack, subscription_frequency: selection.frequency });
     } catch {
