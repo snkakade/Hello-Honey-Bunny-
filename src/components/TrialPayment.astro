@@ -55,11 +55,13 @@
   <p class="checkout-status" data-subscription-test hidden>Razorpay Test Mode. No money will be charged.</p>
   <form data-subscription-form hidden>
     <p class="checkout-status" data-subscription-summary></p>
-    <dl class="checkout-breakdown">
-      <div><dt>Milk</dt><dd data-subscription-milk></dd></div>
-      <div><dt>Delivery fee</dt><dd data-subscription-delivery></dd></div>
-      <div><dt>Total every four weeks</dt><dd data-subscription-total></dd></div>
-    </dl>
+    <details class="checkout-price-details" data-subscription-pricing>
+      <summary><span>Every four weeks</span><strong data-subscription-total></strong></summary>
+      <dl class="checkout-breakdown">
+        <div><dt>Milk</dt><dd data-subscription-milk></dd></div>
+        <div><dt>Delivery fee</dt><dd data-subscription-delivery></dd></div>
+      </dl>
+    </details>
     <div class="checkout-fields">
       <label for="trial-subscription-name">Full name</label>
       <input id="trial-subscription-name" type="text" autocomplete="name" placeholder="Enter your full name" minlength="2" maxlength="100" required />
@@ -74,8 +76,11 @@
         <textarea id="trial-subscription-address" autocomplete="street-address" placeholder="Building, street and locality" minlength="8" maxlength="280" rows="2" required></textarea>
         <label for="trial-subscription-house">House name or house/flat number</label>
         <input id="trial-subscription-house" type="text" placeholder="e.g. Flat 202 or Rose Villa" maxlength="80" required />
-        <label for="trial-subscription-location">Building or landmark</label>
-        <input id="trial-subscription-location" type="text" minlength="3" maxlength="160" placeholder="e.g. your housing society" required />
+        <details class="checkout-optional-details">
+          <summary>Add a landmark <span>(optional)</span></summary>
+          <label for="trial-subscription-location">Building or landmark</label>
+          <input id="trial-subscription-location" type="text" maxlength="160" placeholder="e.g. your housing society" />
+        </details>
       </div>
     </div>
     <label class="checkout-option subscription-consent">
@@ -148,6 +153,32 @@
   .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: var(--checkout-label); }
   .checkout-breakdown div { display: flex; justify-content: space-between; gap: .6rem; }
   .checkout-breakdown div:last-child { padding-top: .4rem; border-top: 1px solid rgba(255, 250, 240, .3); font-weight: 700; }
+  .checkout-price-details { margin-block: .65rem; border-block: 1px solid rgba(255, 250, 240, .3); }
+  :is(.checkout-price-details, .checkout-optional-details) summary {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: .5rem;
+    list-style: none;
+    cursor: pointer;
+  }
+  :is(.checkout-price-details, .checkout-optional-details) summary::-webkit-details-marker { display: none; }
+  :is(.checkout-price-details, .checkout-optional-details) summary::after {
+    width: .4rem;
+    height: .4rem;
+    margin-inline-start: .2rem;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    content: "";
+  }
+  :is(.checkout-price-details, .checkout-optional-details)[open] summary::after { transform: rotate(225deg); }
+  .checkout-price-details strong { margin-inline-start: auto; font-size: 1rem; font-variant-numeric: tabular-nums; }
+  .checkout-price-details .checkout-breakdown { margin: 0 0 .6rem; font-size: var(--checkout-note); }
+  .checkout-price-details .checkout-breakdown div:last-child { border: 0; padding: 0; font-weight: inherit; }
+  .checkout-optional-details { font-size: var(--checkout-note); }
+  .checkout-optional-details:not([open]) > :not(summary) { display: none; }
+  .checkout-optional-details label { display: block; margin-block: 0 .4rem; }
   .checkout-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
   .button:not([hidden]) { width: 100%; min-height: 44px; margin-top: .45rem; }
   .button[hidden] { display: none; }

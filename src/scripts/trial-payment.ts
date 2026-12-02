@@ -71,7 +71,10 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     panel.hidden = !open;
     orderForm.hidden = open;
     if (lead) lead.hidden = open;
-    if (open) panel.querySelector("h3")?.focus();
+    if (open) {
+      panel.querySelector("h3")?.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: "start" });
+    }
     else orderForm.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
   };
   const method = () => {

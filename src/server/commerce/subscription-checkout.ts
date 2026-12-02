@@ -64,8 +64,8 @@ export async function subscriptionCheckout(route: string, body: Record<string, u
 
   const contactName = typeof body.name === "string" ? body.name.trim() : "";
   const mapLocation = typeof body.mapLocation === "string" ? body.mapLocation.trim() : "";
-  if (contactName.length < 2 || contactName.length > 100 || mapLocation.length < 3 || mapLocation.length > 160) {
-    return invalid("Enter your name and a building or landmark.");
+  if (contactName.length < 2 || contactName.length > 100 || mapLocation.length > 160) {
+    return invalid("Enter your full name and check any landmark you provided.");
   }
   const phone = typeof body.phone === "string" ? body.phone.trim().replace(/[\s-]/g, "").replace(/^(?:\+91|0091)/, "") : "";
   const address = fullDeliveryAddress(body.house, body.address);
@@ -106,7 +106,7 @@ export async function subscriptionCheckout(route: string, body: Record<string, u
       SELECT ?,?,?,id,'CREATING',total_paise FROM subscription_plans WHERE id=? AND provider_plan_id=? AND total_paise=? AND active=1`,
       id, buyer, id, plan.id, providerPlanId, plan.amountPaise),
     statement(db, `INSERT INTO subscription_checkouts (subscription_id,contact_phone,cycle_count,accepted_at,expires_at,contact_name,map_location)
-      VALUES (?,?,?,?,?,?,?)`, id, "+91" + phone, cycleCount, now, expiresAt, contactName, mapLocation)
+      VALUES (?,?,?,?,?,?,?)`, id, "+91" + phone, cycleCount, now, expiresAt, contactName, mapLocation || null)
   ]);
   const provider = await razorpay<{ id: string; status: string; plan_id: string }>(config, "subscriptions", {
     plan_id: providerPlanId, total_count: cycleCount, quantity: 1, customer_notify: false, expire_by: expiresAt,

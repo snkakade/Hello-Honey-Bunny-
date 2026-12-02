@@ -37,7 +37,10 @@ if (panel && orderForm) {
     panel.hidden = !open;
     orderForm.hidden = open;
     if (lead) lead.hidden = open;
-    if (open) panel.querySelector("h3")?.focus();
+    if (open) {
+      panel.querySelector("h3")?.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: "start" });
+    }
     else orderForm.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
   };
   const setBusy = (value: boolean) => {
@@ -73,7 +76,7 @@ if (panel && orderForm) {
     options = null;
     consent.checked = false;
     const destination = { ...selection, pinCode };
-    const totals = form.querySelector<HTMLElement>(".checkout-breakdown")!;
+    const totals = form.querySelector<HTMLElement>("[data-subscription-pricing]")!;
     totals.hidden = true;
     show("summary", `Checking delivery for PIN ${pinCode}…`);
     try {
@@ -118,6 +121,7 @@ if (panel && orderForm) {
     options = null;
     submitted = false;
     form.reset();
+    form.querySelectorAll("details").forEach(item => { item.open = false; });
     form.hidden = true;
     check.hidden = true;
     setOpen(true);
@@ -130,7 +134,7 @@ if (panel && orderForm) {
         return;
       }
       const pack = renderOptions(options);
-      form.querySelector<HTMLElement>(".checkout-breakdown")!.hidden = false;
+      form.querySelector<HTMLElement>("[data-subscription-pricing]")!.hidden = false;
       submit.hidden = false;
       status.textContent = "We’ll confirm your first delivery date and window.";
       form.hidden = false;
