@@ -327,7 +327,7 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
   await panel.getByLabel("Delivery address").fill("Flat 2, Fixture Building, Pune, 411016");
   await panel.getByRole("checkbox", { name: /6 billing cycles/ }).check();
   await panel.getByRole("button", { name: "Subscribe with Razorpay" }).click();
-  await expect(panel.getByRole("status")).toContainText("Payment verified");
+  await expect(panel.locator("[data-subscription-status]")).toContainText("Payment verified");
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 });
 
