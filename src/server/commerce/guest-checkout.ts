@@ -1,3 +1,4 @@
+import { fullDeliveryAddress } from "./fulfilment";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../../data/checkout-fulfilment";
 import { calculateQuote, pinPattern, productIds } from "./pricing";
 import { accessHash } from "./razorpay";
@@ -62,10 +63,10 @@ export async function guestStatus(db: CommerceDb, request: GuestRequest) {
 export async function submitGuest(db: CommerceDb, env: PricingEnv, body: Record<string, unknown>, hash: string) {
   const { pinCode, productId, method } = body;
   const phone = typeof body.phone === "string" ? body.phone.trim().replace(/[\s-]/g, "").replace(/^(?:\+91|0091)/, "") : "";
-  const address = typeof body.address === "string" ? body.address.trim() : "";
+  const address = fullDeliveryAddress(body.house, body.address);
   if (typeof pinCode !== "string" || !pinPattern.test(pinCode) || !productIds.some(id => id === productId) ||
-      !isFulfilmentMethod(method) || !/^[6-9]\d{9}$/.test(phone) || (method === "delivery" && (address.length < 8 || address.length > 280))) {
-    return { status: 400, data: { error: "Enter a valid mobile number and, for delivery, the full street address." } };
+      !isFulfilmentMethod(method) || !/^[6-9]\d{9}$/.test(phone) || (method === "delivery" && !address)) {
+    return { status: 400, data: { error: "Enter a valid mobile number and, for delivery, your house or flat and street address." } };
   }
   const savedAddress = method === "delivery" ? address : null;
   const pricing = await readPricing(env);

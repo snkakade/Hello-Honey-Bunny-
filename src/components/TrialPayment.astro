@@ -30,7 +30,9 @@
           <div data-address-widget></div>
           <p class="checkout-address-status" data-address-search-status role="status"></p>
         </div>
-        <textarea id="trial-checkout-address" autocomplete="street-address" placeholder="Flat or house number, building and street" minlength="8" maxlength="280" rows="2" required></textarea>
+        <textarea id="trial-checkout-address" autocomplete="street-address" placeholder="Building, street and locality" minlength="8" maxlength="280" rows="2" required></textarea>
+        <label for="trial-checkout-house">House name or house/flat number</label>
+        <input id="trial-checkout-house" type="text" placeholder="e.g. Flat 202 or Rose Villa" maxlength="80" required />
       </div>
     </div>
   </form>
@@ -69,7 +71,9 @@
           <div data-address-widget></div>
           <p class="checkout-address-status" data-address-search-status role="status"></p>
         </div>
-        <textarea id="trial-subscription-address" autocomplete="street-address" placeholder="Flat or house number, building and street" minlength="8" maxlength="280" rows="2" required></textarea>
+        <textarea id="trial-subscription-address" autocomplete="street-address" placeholder="Building, street and locality" minlength="8" maxlength="280" rows="2" required></textarea>
+        <label for="trial-subscription-house">House name or house/flat number</label>
+        <input id="trial-subscription-house" type="text" placeholder="e.g. Flat 202 or Rose Villa" maxlength="80" required />
         <label for="trial-subscription-location">Building or landmark</label>
         <input id="trial-subscription-location" type="text" minlength="3" maxlength="160" placeholder="e.g. your housing society" aria-describedby="trial-subscription-location-hint" required />
         <p class="subscription-location-hint" id="trial-subscription-location-hint">Add a building, society or landmark to help us find you.</p>
@@ -121,8 +125,9 @@
   .checkout-address-search :global(gmp-place-autocomplete::part(prediction-item-secondary-text)) { color: var(--muted); }
   .checkout-address-search :global(gmp-place-autocomplete::part(prediction-item-selected)) { background-color: var(--cream); }
   .checkout-address-status[data-pin-update] {
-    margin-block: .5rem;
-    padding: .55rem .7rem;
+    margin-block: .35rem;
+    padding: .3rem .55rem;
+    font-size: .72rem;
     color: var(--forest-deep);
     background: var(--cream);
     border-inline-start: 3px solid var(--honey);

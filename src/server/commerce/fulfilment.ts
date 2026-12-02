@@ -8,3 +8,11 @@ export function cycleDates(start: string, frequency: "daily" | "alternate_days")
   const interval = frequency === "daily" ? 1 : 2;
   return { start, endExclusive: dateAt(28), dates: Array.from({ length: 28 / interval }, (_, index) => dateAt(index * interval)) };
 }
+
+export function fullDeliveryAddress(house: unknown, address: unknown) {
+  if (typeof house !== "string" || typeof address !== "string") return null;
+  const unit = house.trim();
+  const street = address.trim();
+  if (!unit || unit.length > 80 || street.length < 8 || street.length > 280) return null;
+  return `${unit}, ${street}`;
+}

@@ -221,12 +221,15 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box).toContainText(/Estimated (tomorrow|within 2 hours)/);
   await expect(box.locator("[data-payment-total]")).toHaveText("₹313");
   await expect(box.getByLabel("Delivery address")).toBeVisible();
+  await expect(box.getByLabel("House name or house/flat number")).toHaveJSProperty("required", true);
+  await expect(box.getByLabel("Mobile number")).toHaveJSProperty("required", true);
   await box.getByRole("radio", { name: /pick it up/i }).check();
   await expect(box).toContainText("until midnight");
   await expect(box.locator("[data-payment-total]")).toHaveText("₹265");
   await box.getByRole("radio", { name: /book your own porter/i }).check();
   await expect(box.locator("[data-payment-total]")).toHaveText("₹265");
   await expect(box.getByLabel("Delivery address")).toBeHidden();
+  await expect(box.getByLabel("House name or house/flat number")).toBeDisabled();
   await expect(box).not.toContainText("WhatsApp");
   await box.getByLabel("Mobile number").fill("9990000000");
   await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
@@ -452,12 +455,13 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
 
     const subAccess = "fixture_subscription_session_access_token";
     const sub = { pinCode: "411021", planId: "HHB-500-A14-V1", totalPaise: 343000, cycleCount: 6,
-      accepted: true, name: "Fixture Customer", phone: "9990000000", address: "Fixture delivery address", mapLocation: "Fixture Building" };
+      accepted: true, name: "Fixture Customer", phone: "9990000000", address: "Fixture delivery address", house: "Flat 2", mapLocation: "Fixture Building" };
     expect(await (await send("subscription-checkout/options", subAccess, { ...sub, pinCode: "411000" })).json())
       .toEqual({ eligible: false, enabled: false });
     expect(await (await send("subscription-checkout/options", subAccess, { ...sub, verifyPlan: true })).json())
       .toMatchObject({ eligible: true, enabled: true, cycleCount: 6, totalPaise: 343000, deliveryFeePaise: 21000 });
     expect((await send("subscription-checkout/create", subAccess, { ...sub, totalPaise: 1 })).status).toBe(409);
+    expect((await send("subscription-checkout/create", subAccess, { ...sub, house: " " })).status).toBe(400);
     const mandate = await (await send("subscription-checkout/create", subAccess, sub)).json();
     expect(mandate).toMatchObject({ providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" });
     expect(await (await send("subscription-checkout/create", subAccess, sub)).json()).toEqual(mandate);

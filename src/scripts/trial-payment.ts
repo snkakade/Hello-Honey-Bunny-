@@ -24,6 +24,7 @@ const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
 const form = document.querySelector<HTMLFormElement>("#trial-payment-form");
 const phone = document.querySelector<HTMLInputElement>("#trial-checkout-phone");
 const address = document.querySelector<HTMLTextAreaElement>("#trial-checkout-address");
+const house = document.querySelector<HTMLInputElement>("#trial-checkout-house");
 const addressField = document.querySelector<HTMLElement>("#trial-checkout-address-field");
 const contactFields = document.querySelector<HTMLElement>("#trial-checkout-contact-fields");
 const breakdown = document.querySelector<HTMLElement>("#trial-payment-quote");
@@ -35,7 +36,7 @@ const status = document.querySelector<HTMLElement>("#trial-payment-status");
 const testMode = document.querySelector<HTMLElement>("#trial-payment-test-mode");
 const lead = document.querySelector<HTMLElement>(".trial-reassurance");
 
-if (panel && orderForm && form && phone && address && addressField && contactFields && breakdown && back && submit && refresh && pay && status) {
+if (panel && orderForm && form && phone && address && house && addressField && contactFields && breakdown && back && submit && refresh && pay && status) {
   const storageKey = "hhb_checkout_session";
   const handoverDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   let selection: Selection | null = null;
@@ -88,6 +89,8 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     addressField.hidden = !delivery;
     address.disabled = !delivery;
     address.required = delivery;
+    house.disabled = !delivery;
+    house.required = delivery;
     if (!options) return;
     if (delivery && options.enabled) void enableAddressSearch(form, () => options ? selection?.pinCode : undefined, updateDeliveryPin, () => !submit.disabled);
     panel.querySelector("#trial-checkout-delivery-date")!.textContent = trialDeliveryEstimate(new Date());
@@ -181,7 +184,7 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
       panel.querySelector("[data-option-delivery-fee]")!.textContent = formatTrialPrice(updated.deliveryFeePaise);
       submit.hidden = false;
       updateOptions();
-      return `PIN updated to ${pinCode} from Google Maps. Delivery fee ${formatTrialPrice(updated.deliveryFeePaise)}.`;
+      return `PIN updated to ${pinCode}`;
     } catch {
       submit.hidden = true;
       return "Couldn’t update delivery fees. Select the address again to retry.";
@@ -253,7 +256,7 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     status.textContent = options.instant ? "Preparing your payment…" : "Sending your request…";
     try {
       const next = await post<Quote>("guest-request", {
-        ...selection, phone: phone.value, address: choice === "delivery" ? address.value : undefined, method: choice,
+        ...selection, phone: phone.value, address: choice === "delivery" ? address.value : undefined, house: choice === "delivery" ? house.value : undefined, method: choice,
         expectedTotalPaise: options.subtotalPaise + (choice === "delivery" ? options.deliveryFeePaise : 0)
       });
       form.reset();

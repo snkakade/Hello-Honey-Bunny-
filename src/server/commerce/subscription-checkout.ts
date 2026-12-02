@@ -1,3 +1,4 @@
+import { fullDeliveryAddress } from "./fulfilment";
 import { planIds, pinPattern } from "./pricing";
 import { razorpay, razorpayConfig, verifySignature } from "./razorpay";
 import { reconcileSubscriptionPayment, subscriptionBy, verifySubscriptionProvider } from "./reconcile";
@@ -67,9 +68,9 @@ export async function subscriptionCheckout(route: string, body: Record<string, u
     return invalid("Enter your name and a building or landmark.");
   }
   const phone = typeof body.phone === "string" ? body.phone.trim().replace(/[\s-]/g, "").replace(/^(?:\+91|0091)/, "") : "";
-  const address = typeof body.address === "string" ? body.address.trim() : "";
-  if (!/^[6-9]\d{9}$/.test(phone) || address.length < 8 || address.length > 280) {
-    return invalid("Enter a valid mobile number and full delivery address.");
+  const address = fullDeliveryAddress(body.house, body.address);
+  if (!/^[6-9]\d{9}$/.test(phone) || !address) {
+    return invalid("Enter a valid mobile number and, for delivery, your house or flat and street address.");
   }
   if (body.totalPaise !== plan.amountPaise || body.cycleCount !== cycleCount || body.accepted !== true) {
     return invalid("Review the current price and billing schedule before continuing.", 409);

@@ -23,6 +23,7 @@ if (panel && orderForm) {
   const location = form.querySelector<HTMLInputElement>("#trial-subscription-location")!;
   const phone = form.querySelector<HTMLInputElement>('input[type="tel"]')!;
   const address = form.querySelector<HTMLTextAreaElement>("textarea")!;
+  const house = form.querySelector<HTMLInputElement>("#trial-subscription-house")!;
   const consent = form.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   const lead = document.querySelector<HTMLElement>(".trial-reassurance");
   const storageKey = "hhb_subscription_checkout";
@@ -92,7 +93,7 @@ if (panel && orderForm) {
       renderOptions(updated);
       totals.hidden = false;
       submit.hidden = false;
-      return `PIN updated to ${pinCode} from Google Maps. Delivery fee ${formatTrialPrice(updated.deliveryFeePaise)} every four weeks.`;
+      return `PIN updated to ${pinCode}`;
     } catch {
       submit.hidden = true;
       return "Couldn’t update delivery fees. Select the address again to retry.";
@@ -217,7 +218,7 @@ if (panel && orderForm) {
     submitted = true;
     try {
       const mandate = await post<Mandate>("create", {
-        ...selection, name: name.value, phone: phone.value, address: address.value, mapLocation: location.value, accepted: consent.checked,
+        ...selection, name: name.value, phone: phone.value, address: address.value, house: house.value, mapLocation: location.value, accepted: consent.checked,
         totalPaise: options.totalPaise, cycleCount: options.cycleCount
       });
       await openMandate(mandate);

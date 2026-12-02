@@ -94,12 +94,12 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
         if (landmark && !landmark.value && result.landmark.length >= 3 && result.landmark.length <= landmark.maxLength) landmark.value = result.landmark;
         if (result.pin && /^[1-9]\d{5}$/.test(result.pin) && result.pin !== pin) {
           status.dataset.pinUpdate = "true";
-          status.textContent = `Updating your PIN to ${result.pin} from Google Maps. Delivery options and fees may change.`;
+          status.textContent = "Updating PIN…";
           widget.disabled = true;
           try { status.textContent = await updatePin(result.pin); }
           finally { widget.disabled = false; }
         } else {
-          status.textContent = "Address added. Include your flat or house number.";
+          status.textContent = "Address added. Add your house or flat below.";
         }
       } catch {
         if (current === revision) status.textContent = "Couldn’t load that address. You can still type it below.";
