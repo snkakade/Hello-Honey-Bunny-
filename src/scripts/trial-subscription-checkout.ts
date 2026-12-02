@@ -107,7 +107,7 @@ if (panel && orderForm) {
     panel.querySelector<HTMLElement>("[data-subscription-test]")!.hidden = available.mode !== "test";
     const pack = selection.sizeMl === 1000 ? "1 litre" : "500 ml";
     const total = formatTrialPrice(available.totalPaise);
-    show("summary", `${pack} · ${available.drops} deliveries every four weeks · PIN code ${selection.pinCode}`);
+    show("summary", `${pack} · ${available.drops} deliveries every four weeks`);
     show("milk", formatTrialPrice(available.subtotalPaise));
     show("delivery", formatTrialPrice(available.deliveryFeePaise));
     show("total", total);
