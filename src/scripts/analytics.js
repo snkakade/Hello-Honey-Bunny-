@@ -107,11 +107,12 @@ if (analytics) {
     }
     let link;
     try { link = new URL(href, location.href); } catch { return; }
+    const plan = target.hasAttribute("data-subscription-plan")
+      ? { placement, pack_size: target.dataset.packSize, subscription_frequency: target.dataset.subscriptionPlan } : null;
+    if (plan) track("subscription_plan_selected", plan);
     if (link.hostname === "wa.me") {
       track("whatsapp_click", { ...base, destination_hostname: "wa.me" });
-      if (target.hasAttribute("data-subscription-plan")) {
-        const plan = { placement, pack_size: target.dataset.packSize, subscription_frequency: target.dataset.subscriptionPlan };
-        track("subscription_plan_selected", plan);
+      if (plan) {
         track("subscription_enquiry_handoff", { ...plan, contact_method: "whatsapp" });
       } else {
         track("contact_intent", { ...base, contact_method: "whatsapp" });

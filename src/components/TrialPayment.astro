@@ -41,7 +41,37 @@
   <p class="checkout-status" id="trial-payment-status" role="status"></p>
 </section>
 
+<section id="trial-subscription-checkout" aria-labelledby="trial-subscription-checkout-title" hidden>
+  <div class="checkout-heading">
+    <h3 id="trial-subscription-checkout-title" tabindex="-1">Subscription checkout</h3>
+    <button type="button" class="checkout-back" data-subscription-back>Back to plan</button>
+  </div>
+  <p class="checkout-status" data-subscription-test hidden>Razorpay Test Mode. No money will be charged.</p>
+  <form data-subscription-form hidden>
+    <p class="checkout-status" data-subscription-summary></p>
+    <dl class="checkout-breakdown">
+      <div><dt>Milk</dt><dd data-subscription-milk></dd></div>
+      <div><dt>Delivery fee</dt><dd data-subscription-delivery></dd></div>
+      <div><dt>Total every four weeks</dt><dd data-subscription-total></dd></div>
+    </dl>
+    <div class="checkout-fields">
+      <label for="trial-subscription-phone">Mobile number</label>
+      <input id="trial-subscription-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="21" required />
+      <label for="trial-subscription-address">Delivery address</label>
+      <textarea id="trial-subscription-address" autocomplete="street-address" minlength="8" maxlength="280" rows="2" required></textarea>
+    </div>
+    <label class="checkout-option subscription-consent">
+      <input type="checkbox" required />
+      <small data-subscription-terms></small>
+    </label>
+    <button class="button button-accent" type="submit" data-analytics-location="trial_subscription_checkout" data-analytics-label="Subscribe with Razorpay">Subscribe with Razorpay</button>
+  </form>
+  <button type="button" class="button button-light" data-subscription-status-button hidden>Check subscription status</button>
+  <p class="checkout-status" data-subscription-status role="status"></p>
+</section>
+
 <script>import "../scripts/trial-payment";</script>
+<script>import "../scripts/trial-subscription-checkout";</script>
 
 <style>
   .checkout-heading { display: flex; align-items: center; justify-content: space-between; gap: .65rem; margin-bottom: .25rem; }
@@ -54,6 +84,7 @@
   .checkout-option input { margin: .25em 0 0; accent-color: var(--forest-deep); }
   .checkout-option strong { font-size: .84rem; }
   .checkout-option small { display: block; margin-top: .08rem; font-size: .77rem; line-height: 1.4; }
+  .subscription-consent { margin-top: .65rem; }
   .checkout-fields:not([hidden]) { display: grid; gap: .3rem; margin-top: .55rem; }
   .checkout-fields label { font-size: .83rem; font-weight: 650; }
   input[type="tel"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; }

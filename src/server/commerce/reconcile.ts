@@ -55,13 +55,31 @@ type ProviderInvoice = {
   subscription_id?: string; payment_id?: string; amount: number; currency: string; status: string;
   billing_start?: number; billing_end?: number;
 };
+type InvoicedPayment = ProviderPayment & { invoice_id?: string };
+
+export async function reconcileSubscriptionPayment(db: CommerceDb, config: Config, subscription: Subscription | null, paymentId: string,
+  verifiedPayment?: InvoicedPayment) {
+  const payment = verifiedPayment ?? await razorpay<InvoicedPayment>(config, `payments/${encodeURIComponent(paymentId)}`);
+  const invoiceId = providerId(payment.invoice_id, "inv");
+  if (payment.id !== paymentId || !invoiceId || payment.status !== "captured" || !payment.captured) return;
+  const invoice = await razorpay<ProviderInvoice>(config, `invoices/${invoiceId}`);
+  const providerSubscriptionId = providerId(invoice.subscription_id, "sub");
+  if (!providerSubscriptionId) return;
+  const local = subscription ?? await subscriptionBy(db, providerSubscriptionId, true);
+  if (!local) return;
+  await recordCycle(db, local, payment, invoice, paymentId, invoiceId);
+}
 
 const indiaDate = (seconds: number) => new Date((seconds + 19800) * 1000).toISOString().slice(0, 10);
 export async function reconcileCycle(db: CommerceDb, config: Config, subscription: Subscription, paymentId: string, invoiceId: string) {
   const [payment, invoice] = await Promise.all([
-    razorpay<ProviderPayment & { invoice_id?: string }>(config, `payments/${encodeURIComponent(paymentId)}`),
+    razorpay<InvoicedPayment>(config, `payments/${encodeURIComponent(paymentId)}`),
     razorpay<ProviderInvoice>(config, `invoices/${encodeURIComponent(invoiceId)}`)
   ]);
+  return recordCycle(db, subscription, payment, invoice, paymentId, invoiceId);
+}
+
+async function recordCycle(db: CommerceDb, subscription: Subscription, payment: InvoicedPayment, invoice: ProviderInvoice, paymentId: string, invoiceId: string) {
   const start = invoice.billing_start ?? 0;
   const end = invoice.billing_end ?? 0;
   if (payment.id !== paymentId || payment.invoice_id !== invoiceId || payment.status !== "captured" || !payment.captured ||
@@ -108,9 +126,10 @@ export async function reconcileEvent(db: CommerceDb, config: Config, id: string,
       ]);
     }
   } else if (paymentId && /^(payment\.(authorized|captured|failed)|order\.paid|refund\.(processed|failed))$/.test(type)) {
-    const actual = await razorpay<ProviderPayment>(config, `payments/${paymentId}`);
+    const actual = await razorpay<InvoicedPayment>(config, `payments/${paymentId}`);
     const order = await statement(db, "SELECT * FROM orders WHERE provider_order_id=?", actual.order_id ?? "").first<Order>();
     if (order && actual.id === paymentId) await reconcileOrder(db, order, actual);
+    if (!order && type === "payment.captured") await reconcileSubscriptionPayment(db, config, null, paymentId, actual);
     const refundId = providerId(payload.refund?.entity?.id, "rfnd");
     if (refundId && await statement(db, "SELECT id FROM payments WHERE id=?", paymentId).first()) {
       const refund = await razorpay<{ id: string; payment_id: string; amount: number; status: string }>(config, `refunds/${refundId}`);

@@ -218,15 +218,15 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box).toBeVisible();
   await expect(box).toContainText("Estimated tomorrow");
   await expect(box.locator("[data-payment-total]")).toHaveText("₹313");
-  await expect(page.getByLabel("Delivery address")).toBeVisible();
+  await expect(box.getByLabel("Delivery address")).toBeVisible();
   await box.getByRole("radio", { name: /pick it up/i }).check();
   await expect(box).toContainText("within 1 hour");
   await expect(box.locator("[data-payment-total]")).toHaveText("₹265");
   await box.getByRole("radio", { name: /book your own porter/i }).check();
   await expect(box.locator("[data-payment-total]")).toHaveText("₹265");
-  await expect(page.getByLabel("Delivery address")).toBeHidden();
+  await expect(box.getByLabel("Delivery address")).toBeHidden();
   await expect(box).not.toContainText("WhatsApp");
-  await page.getByLabel("Mobile number").fill("9990000000");
+  await box.getByLabel("Mobile number").fill("9990000000");
   await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
   await box.getByRole("button", { name: "Pay with Razorpay" }).click();
   await expect(box).toContainText("Payment verified.");
@@ -257,7 +257,7 @@ test("unlisted PIN keeps WhatsApp and a listed PIN can review prices with paymen
   await expect(page.locator("[data-payment-total]")).toHaveText("₹313");
   await page.getByRole("radio", { name: /book your own Porter/i }).check();
   await expect(page.locator("[data-payment-total]")).toHaveText("₹265");
-  await expect(page.getByLabel("Mobile number")).toBeHidden();
+  await expect(page.locator("#trial-online-payment").getByLabel("Mobile number")).toBeHidden();
   await expect(page.getByRole("button", { name: "Pay with Razorpay" })).toBeHidden();
   await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune$/);
 });
@@ -295,7 +295,7 @@ test("quote status is restricted to its owner and reports expiry", async () => {
 test("guest checkout reserves inventory and sends only the server-approved amount to Razorpay", async () => {
   const { createHash, generateKeyPairSync } = await import("node:crypto");
   const db = new DatabaseSync(":memory:");
-  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock"]) {
+  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock", "0004_subscription_checkout"]) {
     db.exec(readFileSync(new URL(`../migrations/${migration}.sql`, import.meta.url), "utf8"));
   }
   const now = Math.floor(Date.now() / 1000);
@@ -329,10 +329,12 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
   const env = {
     COMMERCE_DB: binding, COMMERCE_LIMITER: { limit: async () => ({ success: true }) }, CHECKOUT_ENABLED: "true", COMMERCE_ADMIN_TOKEN_HASH: createHash("sha256").update(admin).digest("hex"),
     GOOGLE_SHEETS_DELIVERY_RATES_ID: "fixture", GOOGLE_PRICING_PRIVATE_KEY: privateKey, GOOGLE_PRICING_CLIENT_EMAIL: "fixture@example.com",
-    RAZORPAY_MODE: "test", RAZORPAY_TEST_KEY_ID: "rzp_test_fixture", RAZORPAY_TEST_KEY_SECRET: "fake-secret", RAZORPAY_TEST_WEBHOOK_SECRET: "fake-hook"
+    RAZORPAY_MODE: "test", RAZORPAY_TEST_KEY_ID: "rzp_test_fixture", RAZORPAY_TEST_KEY_SECRET: "fake-secret", RAZORPAY_TEST_WEBHOOK_SECRET: "fake-hook",
+    RAZORPAY_TEST_PLAN_500_ALTERNATE: "plan_fixture"
   };
   const nativeFetch = globalThis.fetch;
   const providerCalls = [];
+  const mandateCalls = [];
   globalThis.fetch = async (url, init) => {
     if (url.startsWith("https://oauth2.googleapis.com/")) return Response.json({ access_token: "fixture" });
     if (url.startsWith("https://sheets.googleapis.com/")) return Response.json({ valueRanges: [
@@ -348,6 +350,24 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     }
     if (url === "https://api.razorpay.com/v1/orders/order_abc/payments") {
       return Response.json({ items: [{ id: "pay_failed", order_id: "order_abc", amount: 26500, currency: "INR", status: "failed", captured: false, created_at: now }] });
+    }
+    if (url === "https://api.razorpay.com/v1/plans/plan_fixture") {
+      return Response.json({ id: "plan_fixture", period: "weekly", interval: 4, item: { amount: 343000, currency: "INR" } });
+    }
+    if (url === "https://api.razorpay.com/v1/subscriptions") {
+      mandateCalls.push(JSON.parse(init.body));
+      return Response.json({ id: "sub_fixture", status: "created", plan_id: "plan_fixture" });
+    }
+    if (url === "https://api.razorpay.com/v1/subscriptions/sub_fixture") {
+      return Response.json({ id: "sub_fixture", status: "active", plan_id: "plan_fixture" });
+    }
+    if (url === "https://api.razorpay.com/v1/payments/pay_subscription") {
+      return Response.json({ id: "pay_subscription", invoice_id: "inv_fixture", amount: 343000, currency: "INR",
+        status: "captured", captured: true, created_at: now });
+    }
+    if (url === "https://api.razorpay.com/v1/invoices/inv_fixture") {
+      return Response.json({ subscription_id: "sub_fixture", payment_id: "pay_subscription", amount: 343000, currency: "INR",
+        status: "paid", billing_start: now, billing_end: now + 28 * 86400 });
     }
     throw new Error("Unexpected network request");
   };
@@ -427,6 +447,27 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     const directOrder = await send("checkout/create-order", litreAccess, { quoteId: direct.requestId });
     expect(directOrder.status).toBe(201);
     expect(providerCalls[1]).toMatchObject({ amount: 36500, notes: { sku: "MILK-1L", quantity: "1" } });
+
+    const subAccess = "fixture_subscription_session_access_token";
+    const sub = { pinCode: "411021", planId: "HHB-500-A14-V1", totalPaise: 343000, cycleCount: 6,
+      accepted: true, phone: "9990000000", address: "Fixture delivery address" };
+    expect(await (await send("subscription-checkout/options", subAccess, { ...sub, pinCode: "411000" })).json())
+      .toEqual({ eligible: false, enabled: false });
+    expect(await (await send("subscription-checkout/options", subAccess, { ...sub, verifyPlan: true })).json())
+      .toMatchObject({ eligible: true, enabled: true, cycleCount: 6, totalPaise: 343000, deliveryFeePaise: 21000 });
+    expect((await send("subscription-checkout/create", subAccess, { ...sub, totalPaise: 1 })).status).toBe(409);
+    const mandate = await (await send("subscription-checkout/create", subAccess, sub)).json();
+    expect(mandate).toMatchObject({ providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" });
+    expect(await (await send("subscription-checkout/create", subAccess, sub)).json()).toEqual(mandate);
+    expect(mandateCalls).toHaveLength(1);
+    expect(mandateCalls[0]).toMatchObject({ total_count: 6, quantity: 1, plan_id: "plan_fixture" });
+    expect((await send("subscription-checkout/status", other, {})).status).toBe(401);
+    const authorization = { razorpay_payment_id: "pay_subscription", razorpay_subscription_id: "sub_fixture",
+      razorpay_signature: createHmac("sha256", "fake-secret").update("pay_subscription|sub_fixture").digest("hex") };
+    expect((await send("subscription-checkout/verify", subAccess, { ...authorization, razorpay_subscription_id: "sub_wrong" })).status).toBe(401);
+    expect(await (await send("subscription-checkout/verify", subAccess, authorization)).json()).toEqual({ mandateStatus: "active", funded: true });
+    expect(await (await send("subscription-checkout/verify", subAccess, authorization)).json()).toEqual({ mandateStatus: "active", funded: true });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM scheduled_deliveries").get().n).toBe(14);
   } finally {
     globalThis.fetch = nativeFetch;
     db.close();

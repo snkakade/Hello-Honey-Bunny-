@@ -236,6 +236,7 @@ test("the four-hour cutoff follows IST and confirmed stock expires", async ({ pa
 
 test("subscription choices show a four-week total and bottle-return credit and hand off for a quote", async ({ page }) => {
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.route("**/api/subscription-checkout/options", route => route.fulfill({ json: { eligible: false, enabled: false } }));
   await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp handoff" }));
   await page.goto("/try-fresh-goat-milk-in-pune");
   const size = page.getByLabel("Size per delivery");
@@ -277,6 +278,43 @@ test("subscription choices show a four-week total and bottle-return credit and h
   expect(message).toContain("Four-week plan: 14 deliveries");
   expect(message).toContain("Plan price: ₹4,690 including ₹210 delivery");
   expect(message).toContain("Delivery PIN: 411008");
+});
+
+test("sheet-listed subscription opens a Razorpay mandate with the selected plan", async ({ page }) => {
+  const options = { eligible: true, enabled: true, mode: "test", cycleCount: 6, drops: 14,
+    totalPaise: 343000, subtotalPaise: 322000, deliveryFeePaise: 21000 };
+  await page.route("**/api/subscription-checkout/options", route => route.fulfill({ json: options }));
+  await page.route("**/api/subscription-checkout/create", route => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      planId: "HHB-500-A14-V1", pinCode: "411016", totalPaise: 343000, cycleCount: 6, accepted: true
+    });
+    return route.fulfill({ json: { subscriptionId: "fixture", providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" } });
+  });
+  await page.route("**/api/subscription-checkout/verify", route => {
+    expect(route.request().postDataJSON()).toMatchObject({ razorpay_subscription_id: "sub_fixture" });
+    return route.fulfill({ json: { mandateStatus: "active", funded: true } });
+  });
+  await page.route("https://checkout.razorpay.com/v1/checkout.js", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `window.Razorpay = class {
+      constructor(options) { this.options = options; }
+      on() {}
+      open() { this.options.handler({ razorpay_subscription_id: this.options.subscription_id, razorpay_payment_id: "pay_fixture", razorpay_signature: "fixture" }); }
+    };`
+  }));
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  await page.getByRole("radio", { name: "Subscription" }).check();
+  await page.getByLabel("Frequency", { exact: true }).selectOption("alternate_days");
+  await page.getByLabel("Delivery PIN code").fill("411016");
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
+  const panel = page.getByRole("region", { name: "Subscription checkout" });
+  await expect(panel).toContainText("₹3,430");
+  await panel.getByLabel("Mobile number").fill("9990000000");
+  await panel.getByLabel("Delivery address").fill("Fixture delivery address in Pune");
+  await panel.getByRole("checkbox", { name: /6 billing cycles/ }).check();
+  await panel.getByRole("button", { name: "Subscribe with Razorpay" }).click();
+  await expect(panel.getByRole("status")).toContainText("Payment verified");
+  await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 });
 
 test("one-off delivery uses the included kilometre and prorates extra distance", () => {
@@ -443,7 +481,7 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   expect(JSON.stringify(handoffs)).not.toMatch(/411008|hidden@example.com/);
 });
 
-test("subscription and business enquiries emit distinct key events without contact details", async ({ page }) => {
+test("subscription selection and business enquiries emit distinct events without contact details", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("hhb_consent_v2", JSON.stringify({ analytics: true, advertising: false, personalization: false }));
     window.open = () => null;
@@ -453,11 +491,11 @@ test("subscription and business enquiries emit distinct key events without conta
   const plan = page.locator("[data-subscription-plan]").first();
   await plan.evaluate(link => link.addEventListener("click", event => event.preventDefault(), { once: true }));
   await plan.click();
-  expect(await page.evaluate(() => window.dataLayer.find(entry => entry[1] === "subscription_enquiry_handoff")[2])).toMatchObject({
+  expect(await page.evaluate(() => window.dataLayer.find(entry => entry[1] === "subscription_plan_selected")[2])).toMatchObject({
     pack_size: "500 ml", subscription_frequency: "daily", placement: "subscription_plan"
   });
 
-  expect(await page.evaluate(() => window.dataLayer.some(entry => entry[1] === "contact_intent"))).toBe(false);
+  expect(await page.evaluate(() => window.dataLayer.some(entry => ["contact_intent", "subscription_enquiry_handoff"].includes(entry[1])))).toBe(false);
 
   await page.goto("/for-chefs-and-retailers");
   await page.locator("#business-contact").fill("Private Customer");

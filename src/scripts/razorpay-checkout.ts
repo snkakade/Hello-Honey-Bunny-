@@ -1,8 +1,11 @@
 export type PaymentReply = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
+export type SubscriptionReply = { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string };
 type CheckoutProvider = new (options: {
-  key: string; order_id: string; amount: number; currency: string; name: string;
-  handler: (payment: PaymentReply) => Promise<void>; modal: { ondismiss: () => void };
-}) => { open(): void; on(event: string, handler: () => void): void };
+  key: string; name: string; modal: { ondismiss: () => void };
+} & (
+  { order_id: string; amount: number; currency: string; handler: (payment: PaymentReply) => Promise<void> }
+  | { subscription_id: string; description: string; prefill: { contact: string }; handler: (payment: SubscriptionReply) => Promise<void> }
+)) => { open(): void; on(event: string, handler: () => void): void };
 
 let pendingLoad: Promise<void> | undefined;
 

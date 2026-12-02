@@ -6,16 +6,15 @@ import { readPricing, type PricingEnv } from "../../src/server/commerce/sheets";
 import { accessHash, razorpay, razorpayConfig, RazorpayApiError, verifySignature, type ProviderPayment } from "../../src/server/commerce/razorpay";
 import { reconcileEvent, reconcileOrder, subscriptionBy, verifySubscriptionProvider } from "../../src/server/commerce/reconcile";
 import { syncOperations, type OperationsEnv } from "../../src/server/commerce/sync";
+import { subscriptionCheckout, type SubscriptionCheckoutEnv } from "../../src/server/commerce/subscription-checkout";
 import { audit, nowSeconds, statement, syncJob, type CommerceDb, type Order, type Quote } from "../../src/server/commerce/store";
 
-type Env = OperationsEnv & PricingEnv & Parameters<typeof razorpayConfig>[0] & {
+type Env = OperationsEnv & PricingEnv & SubscriptionCheckoutEnv & {
   COMMERCE_DB?: CommerceDb;
   COMMERCE_LIMITER?: { limit(input: { key: string }): Promise<{ success: boolean }> };
   CHECKOUT_ENABLED?: string;
   INSTANT_CHECKOUT_ENABLED?: string;
-  SUBSCRIPTIONS_ENABLED?: string;
   COMMERCE_ADMIN_TOKEN_HASH?: string;
-  SUBSCRIPTION_TOTAL_COUNT?: string;
   QUOTE_VALIDITY_SECONDS?: string;
 };
 
@@ -175,6 +174,11 @@ async function handle(request: Request, env: Env) {
       requiresAddressConfirmation: true, requiresManualConfirmation: deliveryFeePaise === null });
   }
 
+  if (post && /^subscription-checkout\/(options|create|status|verify)$/.test(route)) {
+    const bearer = token(request);
+    return subscriptionCheckout(route.split("/")[1], (await getBody(request)).body, env, bearer ? await accessHash(bearer) : null);
+  }
+
   const db = env.COMMERCE_DB;
   if (!db) return manual();
 
@@ -245,7 +249,10 @@ async function handle(request: Request, env: Env) {
         db.prepare(`SELECT o.id,o.provider_order_id,o.total_paise,o.payment_status,o.fulfilment_status,
           COALESCE(q.method,'delivery') AS fulfilment_method,q.service_date,q.handover_at,q.product_id,q.phone,q.address,q.pin FROM orders o
           LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id ORDER BY o.rowid DESC LIMIT 100`).all(),
-        db.prepare("SELECT id,provider_subscription_id,agreed_paise,mandate_status FROM subscriptions ORDER BY rowid DESC LIMIT 100").all(),
+        db.prepare(`SELECT s.id,s.provider_subscription_id,s.agreed_paise,s.mandate_status,
+          a.pin,a.address,q.contact_phone,s.plan_id,q.cycle_count
+          FROM subscriptions s LEFT JOIN subscription_checkouts q ON q.subscription_id=s.id
+          LEFT JOIN customer_addresses a ON a.id=s.address_id ORDER BY s.rowid DESC LIMIT 100`).all(),
         db.prepare("SELECT id,status,attempts FROM sync_jobs WHERE status!='COMPLETE' ORDER BY next_attempt_at LIMIT 100").all()
       ]);
       return json({ orders: orders.results, subscriptions: subscriptions.results, syncJobs: jobs.results });
