@@ -125,7 +125,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     activeTotals.querySelector("[data-active-total]")!.textContent = formatTrialPrice(options.subtotalPaise + fee);
     contactFields.hidden = !options.enabled || soldOut;
     retryDelivery.disabled = submit.disabled;
-    back.disabled = repricingDelivery;
+    back.disabled = repricingDelivery || submit.disabled;
     submit.hidden = !options.enabled || soldOut || awaitingDelivery;
   };
   window.setInterval(() => { if (!form.hidden && !panel.hidden) updateOptions(); }, 15_000);
@@ -214,6 +214,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       access = "";
       saveAccess("");
       options = updated;
+      if (updated.stockAvailable === false) status.textContent = "This pack is sold out. Go back to choose another size.";
       pendingDeliveryPin = "";
       deliveryMessage = "";
       return `PIN updated to ${pinCode}`;
