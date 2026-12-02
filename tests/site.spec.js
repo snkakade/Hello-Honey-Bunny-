@@ -86,7 +86,6 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(logos).toHaveCount(4);
   await logos.last().scrollIntoViewIfNeeded();
   await expect.poll(() => logos.evaluateAll(images => images.every(image => image.naturalWidth > 0))).toBe(true);
-  await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
   await expect(page.getByRole("radio", { name: "500 ml" })).toBeChecked();
   await expect(page.locator("#trial-pack-price")).toHaveText("₹265");
   await expect(page.getByRole("banner").getByRole("link", { name: "Check Current Batch" })).toHaveAttribute("href", "#trial-request");
@@ -133,39 +132,35 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
 
   await checkDelivery.click();
   await expect(pin).toBeFocused();
-  await expect(result).toHaveText("Enter a valid 6-digit PIN code.");
+  await expect(result).toHaveText("Enter a valid delivery PIN code.");
   await pin.fill("4110387");
   await checkDelivery.click();
-  await expect(result).toHaveText("Enter a valid 6-digit PIN code.");
+  await expect(result).toHaveText("Enter a valid delivery PIN code.");
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 
   await pin.fill("400001");
-  await expect(page.locator("#trial-timing-title")).toHaveText("Check delivery timing on WhatsApp");
   await expect(result).toContainText("check this PIN code personally");
   await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
 
   await pin.fill("411057");
-  await expect(result).toContainText("West Pune & Hinjewadi or PCMC");
+  await expect(result).toContainText("Delivery Available");
   await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
 
   await pin.fill("41103");
   await expect(result).toBeEmpty();
   await expect(checkDelivery).toBeVisible();
   await pin.fill("411038");
-  await expect(result).toContainText("West & Central Pune");
+  await expect(result).toContainText("Delivery Available");
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 
   await pin.fill("412201");
-  await expect(result).toContainText("Hadapsar & Solapur Road");
+  await expect(result).toContainText("Delivery Available");
   await expect(page.getByRole("button", { name: "Continue on WhatsApp" })).toBeVisible();
 
   await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 7050 } }));
   await pin.fill("411008");
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
   await expect(page.locator("#trial-form")).not.toContainText("₹70.50");
-  await expect(page.locator("#trial-timing-title")).toBeVisible();
-  await expect(page.locator("#trial-timing-title")).toHaveText(/^Estimated (tomorrow|within 2 hours)/);
-  await expect(page.locator("#trial-timing-detail")).toContainText("PIN code 411008");
   await expect(result.getByText("Delivery Available", { exact: false })).toBeVisible();
   await expect(result).toHaveText("✓ Delivery Available");
   await expect(result).toHaveAttribute("data-state", "possible_route");
@@ -213,25 +208,24 @@ test("the 8 pm delivery cutoff follows IST and confirmed stock expires", async (
   expect(trialDeliveryWindow(new Date("2026-11-30T20:00:00+05:30"))).toMatchObject({ date: "1 December", sameDay: false });
   expect(trialDeliveryWindow(new Date("2026-12-01T00:00:00+05:30"))).toMatchObject({ date: "1 December", sameDay: true });
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
-  await page.clock.install({ time: new Date("2026-11-30T23:58:00+05:30") });
+  await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 4800 } }));
+  await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: { enabled: false, subtotalPaise: 26500, deliveryFeePaise: 4800 } }));
+  await page.clock.install({ time: new Date("2026-11-30T19:59:00+05:30") });
   await page.goto("/try-fresh-goat-milk-in-pune");
-  const pin = page.getByLabel("Delivery PIN code");
-  await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
-  await pin.fill("41100");
-  await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
-  await pin.fill("411008");
-  await expect(page.locator("#trial-delivery-estimate")).toBeVisible();
   const stock = page.locator("#trial-stock");
   await expect(stock).toBeHidden();
-  await stock.evaluate(el => { el.dataset.stockUntil = "2026-12-01T00:00:00+05:30"; });
+  await stock.evaluate(el => { el.dataset.stockUntil = "2026-11-30T20:00:00+05:30"; });
   await page.clock.fastForward(15_000);
   await expect(stock).toBeVisible();
-  await expect(page.locator("#trial-timing-title")).toHaveText("Estimated tomorrow, 1 December.");
-  await page.clock.fastForward(120_000);
+  await page.getByLabel("Delivery PIN code").fill("411008");
+  await expect(page.locator("#trial-form")).not.toContainText("Estimated");
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
+  const estimate = page.locator("#trial-checkout-delivery-date");
+  await expect(estimate).toHaveText("Estimated within 2 hours of payment, subject to stock.");
+  await page.clock.fastForward(60_000);
+  await expect(estimate).toHaveText("Estimated tomorrow, 1 December.");
+  await page.getByRole("button", { name: "Back to pack" }).click();
   await expect(stock).toBeHidden();
-  await expect(page.locator("#trial-timing-title")).toHaveText("Estimated within 2 hours of payment, subject to stock.");
-  await pin.clear();
-  await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
 });
 
 test("subscription choices show a four-week total and bottle-return credit and hand off for a quote", async ({ page }) => {
@@ -261,9 +255,7 @@ test("subscription choices show a four-week total and bottle-return credit and h
   await expect(summary).toContainText("Return your glass bottles to receive a credit note for the delivery fee.");
 
   await page.getByLabel("Delivery PIN code").fill("411008");
-  await expect(page.locator("#trial-delivery-estimate")).toBeHidden();
   await page.getByRole("radio", { name: "500 ml", exact: true }).check();
-  await expect(page.locator("#trial-delivery-estimate")).toBeVisible();
   await expect(size).toBeHidden();
   await expect(summary).toBeHidden();
   await expect(subtotal).toHaveText("₹265");

@@ -130,7 +130,7 @@ if (panel && orderForm && form && phone && address && addressField && contactFie
     else if (!poll) poll = window.setInterval(() => { if (!document.hidden) void checkStatus(true); }, 10000);
     if (!latest) return;
     const reference = ` Order reference: ${next.requestId}.`;
-    const when = next.handoverAt ? handoverDate.format(next.handoverAt * 1000) + " IST" : "";
+    const when = next.handoverAt ? handoverDate.format(next.handoverAt * 1000) : "";
     if (next.state === "pending") {
       status.textContent = "We’re checking stock and timing. Keep this tab open or return to it to pay once we confirm." + reference;
     } else if (next.state === "approved") {

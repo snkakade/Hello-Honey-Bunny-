@@ -222,7 +222,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box.locator("[data-payment-total]")).toHaveText("₹313");
   await expect(box.getByLabel("Delivery address")).toBeVisible();
   await box.getByRole("radio", { name: /pick it up/i }).check();
-  await expect(box).toContainText("until midnight IST");
+  await expect(box).toContainText("until midnight");
   await expect(box.locator("[data-payment-total]")).toHaveText("₹265");
   await box.getByRole("radio", { name: /book your own porter/i }).check();
   await expect(box.locator("[data-payment-total]")).toHaveText("₹265");

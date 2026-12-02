@@ -44,9 +44,8 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     </fieldset>
     <p class="trial-stock" id="trial-stock" data-stock-until={import.meta.env.PUBLIC_TRIAL_STOCK_UNTIL ?? ""} hidden>In stock</p>
     <label class="area-label" for="trial-pin">Delivery PIN code</label>
-    <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" aria-describedby="trial-pin-result" required />
+    <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" aria-describedby="trial-pin-result" required />
     <p id="trial-pin-result" class="pin-result" role="status"></p>
-    <p class="trial-delivery-timing" id="trial-delivery-estimate" hidden><strong id="trial-timing-title"></strong><span id="trial-timing-detail"></span></p>
     <p class="pack-total" id="trial-pack-total"><span id="trial-pack-total-label">Pack subtotal</span><output id="trial-pack-price" aria-live="polite" aria-labelledby="trial-pack-total-label">₹{trialPacks[0].price}</output></p>
     <div id="trial-plan-summary" class="subscription-summary" hidden>
       <p aria-live="polite" aria-atomic="true"><strong id="trial-plan-deliveries"></strong> · {formatTrialPrice(subscriptionDeliveryPaise)} per delivery, included</p>
@@ -70,7 +69,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   import { bindDeliveryEstimate } from "../scripts/delivery-estimate";
   import { possibleDeliveryCorridors } from "../data/deliveryPins";
   import {
-    formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialDeliveryEstimate, trialPacks,
+    formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks,
     type TrialSelection
   } from "../data/trial";
 
@@ -85,14 +84,11 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const subscription = document.querySelector<HTMLFieldSetElement>("#trial-subscription-options");
   const sizeSelect = document.querySelector<HTMLSelectElement>("#trial-subscription-size");
   const frequencySelect = document.querySelector<HTMLSelectElement>("#trial-subscription-frequency");
-  const timing = document.querySelector<HTMLElement>("#trial-delivery-estimate");
-  const timingTitle = document.querySelector<HTMLElement>("#trial-timing-title");
-  const timingDetail = document.querySelector<HTMLElement>("#trial-timing-detail");
   const stock = document.querySelector<HTMLElement>("#trial-stock");
   const result = document.querySelector<HTMLElement>("#trial-pin-result");
   const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 
-  if (form && pinInput && fallback && price && packTotal && priceLabel && planSummary && planDeliveries && subscription && sizeSelect && frequencySelect && timing && timingTitle && timingDetail && stock && result && button) {
+  if (form && pinInput && fallback && price && packTotal && priceLabel && planSummary && planDeliveries && subscription && sizeSelect && frequencySelect && stock && result && button) {
     const pinPattern = /^[1-9][0-9]{5}$/;
     let checkedPin = "";
     let quotedPin = "";
@@ -117,7 +113,6 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       const corridors = possibleDeliveryCorridors(pin);
       const online = quotedPin === pin;
       const matched = online || pin.startsWith("411") || corridors.length > 0;
-      const routeHint = corridors.length ? `Possible route: ${corridors.join(" or ")}. ` : "";
       checkedPin = pin;
       coverage = matched ? "possible_route" : "manual_check";
       pinInput.removeAttribute("aria-invalid");
@@ -128,7 +123,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         check.setAttribute("aria-hidden", "true");
         check.textContent = "✓";
         available.append(check, " Delivery Available");
-        result.replaceChildren(available, routeHint ? ` ${routeHint}` : "");
+        result.replaceChildren(available);
       } else {
         result.textContent = "We’ll need to check this PIN code personally. Ask us on WhatsApp about delivery or pickup.";
       }
@@ -189,27 +184,14 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         }
       }
       if (checkedPin === pin && pinPattern.test(pin)) showDeliveryCheck(pin, false);
-      updateDeliveryTiming();
+      updateStockBadge();
     };
-    const updateDeliveryTiming = () => {
+    const updateStockBadge = () => {
       const now = new Date();
       const isPlan = selectedPack()?.value === "subscription";
       const expiry = stock.dataset.stockUntil ?? "";
       const confirmed = /T.*(?:Z|[+-][0-9]{2}:[0-9]{2})$/.test(expiry) && Date.parse(expiry) > now.getTime();
       stock.hidden = isPlan || !confirmed;
-
-      const pin = pinInput.value.trim();
-      timing.hidden = isPlan || !pinPattern.test(pin);
-      if (timing.hidden) return;
-
-      if (!pin.startsWith("411") && quotedPin !== pin) {
-        timingTitle.textContent = "Check delivery timing on WhatsApp";
-        timingDetail.textContent = "We’ll confirm what’s available for your address.";
-        return;
-      }
-
-      timingTitle.textContent = trialDeliveryEstimate(now);
-      timingDetail.textContent = `Delivery estimate for PIN code ${pin}.`;
     };
     const selection = (): TrialSelection | null => {
       const selected = selectedPack()?.value;
@@ -237,7 +219,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       subscription.hidden = !isPlan;
       subscription.disabled = !isPlan;
       void updateDeliveryEligibility();
-      updateDeliveryTiming();
+      updateStockBadge();
       priceLabel.textContent = isPlan ? "Four-week total" : "Pack subtotal";
       if (order.kind === "one_off") {
         const pack = trialPacks.find(option => option.size === order.size);
@@ -262,7 +244,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
     pinInput.addEventListener("input", () => {
       const pin = pinInput.value.trim();
       void updateDeliveryEligibility();
-      updateDeliveryTiming();
+      updateStockBadge();
       if (pin === checkedPin) return;
       if (pinPattern.test(pin)) showDeliveryCheck(pin);
       else resetCheck();
@@ -276,9 +258,9 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       if (frequency) frequencySelect.value = frequency.id;
     }
     syncPrice();
-    window.setInterval(updateDeliveryTiming, 15_000);
+    window.setInterval(updateStockBadge, 15_000);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) updateDeliveryTiming();
+      if (!document.hidden) updateStockBadge();
     });
 
     const orderPanel = form.closest("section");
@@ -304,13 +286,13 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       const order = selection();
       if (!order) return;
       const pin = pinInput.value.trim();
-      updateDeliveryTiming();
+      updateStockBadge();
 
       if (!pinPattern.test(pin)) {
         resetCheck();
         pinInput.setAttribute("aria-invalid", "true");
         result.dataset.state = "invalid";
-        result.textContent = "Enter a valid 6-digit PIN code.";
+        result.textContent = "Enter a valid delivery PIN code.";
         track("form_validation_error", { form_name: "trial_order", error_type: "invalid_pin" });
         pinInput.focus();
         return;
@@ -436,8 +418,6 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   .subscription-summary { margin: .55rem 0 0; font-size: .8rem; line-height: 1.45; }
   .subscription-summary p { margin: 0; }
   .subscription-summary .bottle-return-credit { margin-top: .45rem; padding-left: .55rem; border-left: 2px solid var(--honey); }
-  .trial-delivery-timing { margin: .8rem 0; padding-block: .65rem; border-block: 1px solid rgba(255, 250, 240, .26); font-size: .86rem; line-height: 1.4; }
-  .trial-delivery-timing span { display: block; }
   .trial-stock { width: fit-content; margin: .65rem 0; padding: .22rem .6rem; border: 1px solid var(--milk); border-radius: 999px; color: var(--forest-deep); background: var(--milk); font-size: .74rem; font-weight: 600; }
   .area-input {
     width: 100%;
@@ -465,6 +445,5 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   @media (max-width: 739px) {
     .trial-order h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .trial-order { border-radius: var(--radius-sm); }
-    .trial-delivery-timing { margin-block: .65rem; padding-block: .55rem; }
   }
 </style>

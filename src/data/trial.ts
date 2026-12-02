@@ -93,8 +93,6 @@ export function trialOrderMessage({ pack, price, pin }: { pack: string; price: s
   ].join("\n");
 }
 
-export const trialDelivery = "For eligible PIN codes, in-stock orders paid before 8 pm IST may arrive within 2 hours. Orders paid from 8 pm are scheduled for the next day. Pickup and your own Porter are available until midnight IST.";
-
 const dayMs = 86_400_000;
 const indiaOffsetMs = 19_800_000;
 const deliveryDate = new Intl.DateTimeFormat("en-GB", {

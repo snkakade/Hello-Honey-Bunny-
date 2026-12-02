@@ -39,9 +39,8 @@ const routeUrl = (route: (typeof deliveryRoutes)[number]) => whatsappUrl(`Hello,
       ))}
     </div>
 
-    <div class="delivery-route-note">
-      <p><strong>Boundary areas:</strong> Wakad and Shivajinagar may be assigned to either neighbouring corridor after the exact address is reviewed. Once confirmed, regular customers keep the same practical route.</p>
-      {showPlanLink && <a class="button button-primary button-arrow" href={withBase("/goat-milk-subscription")}>Compare weekly milk plans <span aria-hidden="true">→</span></a>}
-    </div>
+    {showPlanLink && <div class="delivery-route-note">
+      <a class="button button-primary button-arrow" href={withBase("/goat-milk-subscription")}>Compare weekly milk plans <span aria-hidden="true">→</span></a>
+    </div>}
   </div>
 </section>

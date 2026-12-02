@@ -8,7 +8,7 @@ import packPhoto from "../assets/images/trial-milk-packs.webp";
 import farmIllustration from "../assets/images/illustrated-landscape-v2.webp";
 import { withBase } from "../config/site";
 import { getProduct } from "../data/products";
-import { trialConfirmations, trialDelivery, trialPacks } from "../data/trial";
+import { trialConfirmations, trialPacks } from "../data/trial";
 
 const milk = getProduct("fresh-goat-milk");
 const [smallPack, largePack] = trialPacks;
@@ -28,7 +28,7 @@ const faqs = [
   {
     category: "Delivery",
     question: "How does delivery work for goat milk in Pune?",
-    answer: "When you order goat milk online, enter your PIN code to see your options. For a one-time order to an eligible PIN code, pay before 8 pm IST for estimated delivery within 2 hours when milk is in stock. Orders paid from 8 pm are scheduled for the next day. Pickup and your own Porter are available until midnight IST. For a subscription, choose daily or alternate-day delivery over four weeks. We confirm your start date and delivery window for your address.",
+    answer: "We deliver across Pune and PCMC. When you order goat milk online, checkout shows your delivery estimate and collection options. For a subscription, choose daily or alternate-day delivery over four weeks. We’ll confirm your first delivery date and window.",
     link: { href: "/delivery-areas", label: "See the listed delivery areas" }
   },
   {
@@ -143,8 +143,7 @@ const faqs = [
                 <summary><strong>Delivery and pickup</strong></summary>
                 <div class="trial-disclosure-body trial-delivery">
                   <h3>Where can I find fresh goat milk near me?</h3>
-                  <p>{trialDelivery}</p>
-                  <p>We accept requests for all six-digit PIN codes starting with 411 and for nearby areas on our delivery routes. Wakad and Shivajinagar require an address review.</p>
+                  <p>We deliver fresh goat milk across Pune and PCMC. Check your delivery PIN code to see your options at checkout.</p>
                   <div class="button-row">
                     <a class="button button-primary" href="#trial-request" data-trial-pin data-analytics-location="trial_delivery" data-analytics-label="Check my delivery PIN code">Check my delivery PIN code</a>
                     <a class="text-link trial-context-link" href={withBase("/delivery-areas")}>View route days and localities <span aria-hidden="true">→</span></a>
