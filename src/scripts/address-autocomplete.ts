@@ -67,7 +67,7 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
     const landmark = form.querySelector<HTMLInputElement>("#trial-subscription-location");
     const widget = new places.PlaceAutocompleteElement();
     widget.includedRegionCodes = ["in"];
-    widget.placeholder = "Search by building, street or landmark";
+    widget.placeholder = "Search delivery address";
     widget.setAttribute("aria-label", "Search for an address");
     mount.append(widget);
     row.hidden = false;

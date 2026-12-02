@@ -23,14 +23,14 @@
     </fieldset>
     <div class="checkout-fields" id="trial-checkout-contact-fields" hidden>
       <label for="trial-checkout-phone">Mobile number</label>
-      <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="21" required />
+      <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
       <div class="checkout-fields" id="trial-checkout-address-field">
+        <label for="trial-checkout-address">Delivery address</label>
         <div class="checkout-address-search" data-address-search hidden>
           <div data-address-widget></div>
           <p class="checkout-address-status" data-address-search-status role="status"></p>
         </div>
-        <label for="trial-checkout-address">Delivery address</label>
-        <textarea id="trial-checkout-address" autocomplete="street-address" minlength="8" maxlength="280" rows="2" required></textarea>
+        <textarea id="trial-checkout-address" autocomplete="street-address" placeholder="Flat or house number, building and street" minlength="8" maxlength="280" rows="2" required></textarea>
       </div>
     </div>
   </form>
@@ -60,18 +60,20 @@
     </dl>
     <div class="checkout-fields">
       <label for="trial-subscription-name">Full name</label>
-      <input id="trial-subscription-name" type="text" autocomplete="name" minlength="2" maxlength="100" required />
+      <input id="trial-subscription-name" type="text" autocomplete="name" placeholder="Enter your full name" minlength="2" maxlength="100" required />
       <label for="trial-subscription-phone">Mobile number</label>
-      <input id="trial-subscription-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="21" required />
-      <div class="checkout-address-search" data-address-search hidden>
-        <div data-address-widget></div>
-        <p class="checkout-address-status" data-address-search-status role="status"></p>
+      <input id="trial-subscription-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
+      <div class="checkout-fields">
+        <label for="trial-subscription-address">Delivery address</label>
+        <div class="checkout-address-search" data-address-search hidden>
+          <div data-address-widget></div>
+          <p class="checkout-address-status" data-address-search-status role="status"></p>
+        </div>
+        <textarea id="trial-subscription-address" autocomplete="street-address" placeholder="Flat or house number, building and street" minlength="8" maxlength="280" rows="2" required></textarea>
+        <label for="trial-subscription-location">Building or landmark</label>
+        <input id="trial-subscription-location" type="text" minlength="3" maxlength="160" placeholder="e.g. your housing society" aria-describedby="trial-subscription-location-hint" required />
+        <p class="subscription-location-hint" id="trial-subscription-location-hint">Add a building, society or landmark to help us find you.</p>
       </div>
-      <label for="trial-subscription-address">Delivery address</label>
-      <textarea id="trial-subscription-address" autocomplete="street-address" minlength="8" maxlength="280" rows="2" required></textarea>
-      <label for="trial-subscription-location">Building or landmark</label>
-      <input id="trial-subscription-location" type="text" minlength="3" maxlength="160" placeholder="e.g. your housing society" aria-describedby="trial-subscription-location-hint" required />
-      <p class="subscription-location-hint" id="trial-subscription-location-hint">Add a building, society or landmark to help us find you.</p>
     </div>
     <label class="checkout-option subscription-consent">
       <input type="checkbox" required />
