@@ -660,8 +660,18 @@ test("public milk checkout quotes delivery on the second step and hands off only
     checkout.getByRole("button", { name: "Continue on WhatsApp" }).click()
   ]);
   const message = new URL(handoff.url()).searchParams.get("text");
-  expect(message).toContain("Estimated total: ₹485");
-  expect(message).toContain("Delivery PIN: 411016");
+  expect(message).toContain("*New website order request*\n\n*Product:* Fresh goat milk");
+  expect(message).toContain("*Fulfilment:* Home delivery\n*Delivery PIN:* 411016");
+  expect(message).toContain("*Milk subtotal:* ₹365\n*Delivery fee:* ₹120 estimated\n*Estimated total:* ₹485");
+  await checkout.getByRole("radio", { name: /Book your own Porter/ }).check();
+  const [porterHandoff] = await Promise.all([
+    page.waitForRequest(request => request.url().startsWith("https://wa.me/")),
+    checkout.getByRole("button", { name: "Continue on WhatsApp" }).click()
+  ]);
+  const porter = new URL(porterHandoff.url()).searchParams.get("text");
+  expect(porter).toContain("*Fulfilment:* Customer-booked Porter\n*Collection area:* Baner, Pune");
+  expect(porter).toContain("*Milk total:* ₹365\n*Porter fee:* Customer pays Porter directly");
+  expect(porter).not.toContain("Delivery PIN");
   const events = await page.evaluate(() => window.dataLayer.map(entry => Array.from(entry)).filter(entry => entry[0] === "event"));
   expect(JSON.stringify(events)).toContain("order_enquiry_handoff");
   expect(JSON.stringify(events)).not.toMatch(/411016|411555|"purchase"/);
@@ -682,7 +692,7 @@ test("public milk checkout supports pickup without a PIN and subscription withou
   await checkout.getByRole("button", { name: "Continue on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
   const pickup = new URL(page.url()).searchParams.get("text");
-  expect(pickup).toContain("Pickup in Baner, Pune");
+  expect(pickup).toContain("*Fulfilment:* Customer pickup\n*Collection area:* Baner, Pune");
   expect(pickup).not.toContain("Delivery PIN");
   await page.goto("/fresh-goat-milk?subscription=1&size=500&frequency=alternate_days");
   await select.getByLabel("Delivery PIN code").fill("411016");
@@ -697,5 +707,7 @@ test("public milk checkout supports pickup without a PIN and subscription withou
   await select.getByRole("button", { name: "Continue to checkout" }).click();
   await checkout.getByRole("button", { name: "Continue on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
-  expect(new URL(page.url()).searchParams.get("text")).toContain("Four-week total: ₹3,430 including delivery");
+  const plan = new URL(page.url()).searchParams.get("text");
+  expect(plan).toContain("*Schedule:* Alternate days, 14 deliveries every four weeks");
+  expect(plan).toContain("*Four-week total:* ₹3,430 including delivery");
 });

@@ -8,7 +8,7 @@ type CheckoutSelection = { order: TrialSelection; pinCode: string };
 const placement = "fresh_milk_checkout";
 const validPin = (pin: string) => /^[1-9]\d{5}$/.test(pin);
 const fulfilmentLabel: Record<FulfilmentMethod, string> = {
-  delivery: "Home delivery", pickup: `Pickup in ${site.collectionArea}`, courier: `My own Porter from ${site.collectionArea}`
+  delivery: "Home delivery", pickup: "Customer pickup", courier: "Customer-booked Porter"
 };
 
 const panel = document.querySelector<HTMLElement>("#fresh-milk-checkout");
@@ -144,18 +144,24 @@ if (panel && orderForm && orderPin) {
     const isPlan = order.kind === "subscription";
     const pack = packSize(order);
     const { milk, fee, total } = orderAmounts(order);
+    const schedule = isPlan ? subscriptionFrequencies.find(option => option.id === order.frequency) : undefined;
     const message = [
-      isPlan ? "Hello, I’d like to arrange a fresh goat milk subscription from your website." : "Hello, I’d like to order fresh goat milk from your website.",
+      isPlan ? "*New website subscription request*" : "*New website order request*",
       "",
-      isPlan ? `Plan: ${selection.textContent}` : `Pack: ${pack} × 1`,
-      `Fulfilment: ${fulfilmentLabel[method]}`,
-      ...(method === "delivery" ? [`Delivery PIN: ${pin}`] : []),
-      ...(isPlan && total !== null ? [`Four-week total: ${formatTrialPrice(total)} including delivery`] : []),
-      ...(!isPlan && milk !== null ? [`Milk subtotal: ${formatTrialPrice(milk)}`] : []),
-      ...(!isPlan && method === "delivery" ? [`Delivery fee: ${fee === null ? "Please confirm" : `${formatTrialPrice(fee)} estimated`}`] : []),
-      ...(!isPlan && method === "delivery" && total !== null ? [`Estimated total: ${formatTrialPrice(total)}`] : []),
+      "*Product:* Fresh goat milk",
+      `*Pack:* ${pack}`,
+      ...(schedule ? [`*Schedule:* ${schedule.label}, ${schedule.deliveries} deliveries every four weeks`] : ["*Quantity:* 1 pack"]),
+      `*Fulfilment:* ${fulfilmentLabel[method]}`,
+      method === "delivery" ? `*Delivery PIN:* ${pin}` : `*Collection area:* ${site.collectionArea}`,
       "",
-      "Please confirm the current batch, final total and timing."
+      ...(isPlan ? [`*Four-week total:* ${total === null ? "To confirm" : `${formatTrialPrice(total)} including delivery`}`] : [
+        `*${method === "delivery" ? "Milk subtotal" : "Milk total"}:* ${milk === null ? "To confirm" : formatTrialPrice(milk)}`,
+        ...(method === "delivery" ? [`*Delivery fee:* ${fee === null ? "To confirm" : `${formatTrialPrice(fee)} estimated`}`] : []),
+        ...(method === "delivery" && total !== null ? [`*Estimated total:* ${formatTrialPrice(total)}`] : []),
+        ...(method === "courier" ? ["*Porter fee:* Customer pays Porter directly"] : [])
+      ]),
+      "",
+      isPlan ? "Please confirm the plan and first delivery date." : "Please confirm stock, the final total and the handover time."
     ].join("\n");
     const intent = {
       product_id: "fresh-goat-milk", contact_method: "whatsapp", pack_size: pack, shipping_tier: method,
