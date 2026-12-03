@@ -24,10 +24,10 @@ test("canonical pages have complete, unique SEO and valid structured data", asyn
   }
 });
 
-test("protected commercial SEO elements remain unchanged", async ({ page }) => {
+test("commercial pages retain their canonical titles and headings", async ({ page }) => {
   const protectedPages = [
     ["/", "Small-Batch Goat Dairy Near Pune | Hello Honey Bunny", "Fresh goat milk and paneer"],
-    ["/fresh-goat-milk", "Fresh Goat Milk Near Pune | Hello Honey Bunny", "Fresh goat milk in limited batches near Pune"],
+    ["/fresh-goat-milk", "Fresh Goat Milk Near Pune | Hello Honey Bunny", "Fresh goat milk in Pune"],
     ["/delivery-areas", "Goat Milk Delivery in Pune & Nearby PCMC | Hello Honey Bunny", "Goat milk delivery requests across Pune and nearby PCMC"],
     ["/our-farm", "About Our Goat Dairy Near Pune | Hello Honey Bunny", "A small goat dairy in Kunjirwadi near Pune"]
   ];

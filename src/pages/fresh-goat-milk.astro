@@ -22,12 +22,13 @@ const description = "Buy fresh goat milk in Pune in 500 ml or 1 litre packs. Che
     <section class="container milk-hero" aria-labelledby="milk-title">
       <div class="milk-product">
         <div class="milk-intro">
-          <h1 id="milk-title">Fresh goat milk in limited batches near Pune</h1>
-          <p class="lede">From our small dairy in Kunjirwadi. Request delivery in Pune or nearby PCMC, or arrange pickup in Baner.</p>
+          <p class="milk-origin">Small-batch dairy in Kunjirwadi</p>
+          <h1 id="milk-title">Fresh goat milk <span>in Pune</span></h1>
+          <p class="lede">Order one pack for delivery in Pune or PCMC, or arrange pickup in Baner.</p>
           <a class="text-link milk-hero-jump" href={orderLink} data-trial-focus-pack data-analytics-location="fresh_milk_intro" data-analytics-label="Choose a pack">Choose a pack <span aria-hidden="true">↓</span></a>
         </div>
         <div class="milk-image">
-          <Picture src={packPhoto} formats={["avif"]} fallbackFormat="webp" widths={[400, 640, 880, 1200]} sizes="(min-width: 900px) min(60vw, 720px), 94vw" alt={packAlt} fetchpriority="high" loading="eager" decoding="async" />
+          <Picture src={packPhoto} formats={["avif"]} fallbackFormat="webp" widths={[240, 400, 640, 880, 1100]} sizes="(min-width: 1180px) 38vw, (min-width: 740px) 52vw, (min-width: 560px) 44vw, 35vw" alt={packAlt} fetchpriority="high" loading="eager" decoding="async" />
         </div>
       </div>
       <div class="milk-order">
@@ -37,16 +38,24 @@ const description = "Buy fresh goat milk in Pune in 500 ml or 1 litre packs. Che
     </section>
 
     <section class="section section-cream" id="milk-delivery" aria-labelledby="milk-delivery-title">
-      <div class="container milk-information">
+      <div class="container milk-information milk-fulfilment">
         <div>
-          <h2 id="milk-delivery-title">Delivery and collection</h2>
-          <p>We consider delivery requests in Hadapsar, Kharadi, Kothrud and Katraj in Pune, and Pimpri, Chinchwad and Pimple Saudagar in PCMC. Our <a href={withBase("/delivery-areas")}>listed localities and scheduled route days</a> can help you plan.</p>
-          <p>Collect in <strong>{site.collectionArea}</strong> by prior arrangement. See our <a href={guide} data-analytics-location="fresh_milk_delivery_guide" data-analytics-label="Read the Pune pickup and delivery guide">goat milk pickup and delivery guide</a> for help choosing.</p>
+          <h2 id="milk-delivery-title">Goat milk delivery and pickup in Pune</h2>
+          <dl class="milk-fulfilment-options">
+            <div>
+              <dt>Delivery in Pune and PCMC</dt>
+              <dd>Check your PIN at checkout. We consider requests in Hadapsar, Kharadi, Kothrud and Katraj, plus Pimpri, Chinchwad and Pimple Saudagar. See the <a href={withBase("/delivery-areas")}>localities and scheduled route days</a>.</dd>
+            </div>
+            <div>
+              <dt>Collection in {site.collectionArea}</dt>
+              <dd>Arrange a pickup or book your own Porter. If you’re deciding between the two, read our <a href={guide} data-analytics-location="fresh_milk_delivery_guide" data-analytics-label="Read the Pune pickup and delivery guide">goat milk pickup and delivery guide</a>.</dd>
+            </div>
+          </dl>
         </div>
-        <div>
-          <h2>How we confirm your order</h2>
-          <p>Choose your pack and share your PIN or collection preference. If you have a date in mind, add it in WhatsApp before you send your request.</p>
-          <p>Checkout shows the milk price and any available delivery estimate. See <a href={withBase("/delivery-areas")}>how delivery fees are calculated</a>. Before accepting an order, we confirm the current batch, pack size, final price and the pickup time or delivery window.</p>
+        <div class="milk-confirmation">
+          <h3>Before we confirm your order</h3>
+          <p>Checkout shows the milk price and any delivery estimate. Add your preferred date to the WhatsApp message if you have one. See <a href={withBase("/delivery-areas")}>how delivery fees are calculated</a>.</p>
+          <p>We confirm the current batch, pack size, final price and pickup time or delivery window before accepting your order.</p>
         </div>
       </div>
     </section>
@@ -54,7 +63,7 @@ const description = "Buy fresh goat milk in Pune in 500 ml or 1 litre packs. Che
     <section class="section" id="milk-faqs" aria-labelledby="milk-faq-title">
       <div class="narrow">
         <div class="section-heading">
-          <h2 id="milk-faq-title">Common questions about ordering goat milk</h2>
+          <h2 id="milk-faq-title">Questions before you order?</h2>
         </div>
         <div class="faq-list milk-faq-list">
           <details>
@@ -87,7 +96,15 @@ const description = "Buy fresh goat milk in Pune in 500 ml or 1 litre packs. Che
           </details>
           <details>
             <summary>Is bakri ka doodh the same as goat milk?</summary>
-            <div><p>Yes. <em>Bakri ka doodh</em> is the Hindi name for goat milk.</p></div>
+            <div><p>Yes. <em>Bakri ka doodh</em> (<span lang="hi">बकरी का दूध</span>) is the Hindi name for goat milk. In Marathi it’s called <em>sheliche doodh</em> (<span lang="mr">शेळीचे दूध</span>).</p></div>
+          </details>
+          <details>
+            <summary lang="hi">पुणे में ताज़ा बकरी का दूध कहाँ मिलेगा?</summary>
+            <div><p lang="hi">पुणे और पिंपरी-चिंचवड़ में डिलीवरी का अनुरोध करें या समय तय करके बानेर, पुणे से दूध लें। उपलब्धता, अंतिम कीमत और समय व्हाट्सऐप पर बताएँगे।</p></div>
+          </details>
+          <details>
+            <summary lang="mr">पुण्यात ताजे शेळीचे दूध कुठे मिळेल?</summary>
+            <div><p lang="mr">पुणे आणि पिंपरी-चिंचवडमध्ये घरपोच डिलिव्हरीसाठी विनंती करा किंवा वेळ ठरवून बाणेर, पुणे येथून दूध घ्या. उपलब्धता, अंतिम किंमत आणि वेळ व्हॉट्सअॅपवर कळवतो.</p></div>
           </details>
         </div>
       </div>
@@ -117,32 +134,78 @@ const description = "Buy fresh goat milk in Pune in 500 ml or 1 litre packs. Che
 </BaseLayout>
 
 <style>
-  .milk-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-block: .75rem 2rem; align-items: start; }
-  .milk-product { display: grid; min-width: 0; gap: 1rem; }
-  .milk-intro h1 { max-width: none; margin: 0 0 .65rem; font-size: clamp(1.85rem, 5.5vw, 3.35rem); line-height: 1.06; }
-  .milk-intro p { margin: 0; max-width: 56ch; font-size: clamp(.98rem, 1.5vw, 1.13rem); line-height: 1.55; }
-  .milk-hero-jump { display: inline-flex; min-height: 44px; align-items: center; gap: .4rem; }
-  .milk-image { overflow: hidden; background: var(--cream); border-radius: var(--radius-md); border: 1px solid var(--line); }
-  .milk-image :global(img) { display: block; width: 100%; height: auto; aspect-ratio: 1.85; object-fit: cover; object-position: center; }
+  .fresh-milk :global(.breadcrumbs) { padding-top: .75rem; }
+  .milk-hero { display: grid; gap: 1rem; align-items: start; padding-block: .85rem 1.9rem; }
+  .milk-product {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: .75rem;
+    min-width: 0;
+  }
+  .milk-intro { align-self: center; padding-block: .25rem; }
+  .milk-origin { margin: 0 0 .45rem; color: var(--honey-dark); font-size: .8rem; font-weight: 700; line-height: 1.4; }
+  .milk-intro h1 { margin: 0 0 .55rem; font-size: clamp(1.9rem, 6vw, 3.45rem); line-height: 1.03; }
+  .milk-intro h1 span { display: inline-block; }
+  .milk-intro .lede { margin: 0; max-width: 37ch; font-size: clamp(.875rem, 2.9vw, 1.0625rem); line-height: 1.5; }
+  .milk-hero-jump { display: inline-flex; min-height: 44px; align-items: center; gap: .35rem; font-size: .85rem; }
+  .milk-image { align-self: center; height: 100%; min-height: 0; max-height: 12.75rem; overflow: hidden; background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .milk-image :global(picture) { height: 100%; }
+  .milk-image :global(img) { width: 100%; height: 100%; object-fit: cover; object-position: 49% center; }
   .milk-order { min-width: 0; }
-  .milk-extras { margin: .3rem 0 0; font-size: .9rem; }
+  .milk-extras { margin: .2rem 0 0; font-size: .875rem; }
   .milk-extras a { display: inline-flex; align-items: center; min-height: 44px; gap: .35rem; }
-  .fresh-milk .section { padding-block: clamp(1.9rem, 4vw, 3.35rem); }
+  .fresh-milk .section { padding-block: clamp(1.8rem, 4vw, 3.35rem); }
   .milk-information { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.45rem; }
-  .fresh-milk .section h2 { font-size: clamp(1.6rem, 3vw, 2.55rem); margin: 0 0 .55rem; }
+  .fresh-milk .section h2 { font-size: clamp(1.65rem, 3.3vw, 2.55rem); line-height: 1.08; margin: 0 0 .65rem; text-wrap: pretty; }
   .milk-information p:last-child { margin-bottom: 0; }
+  .milk-fulfilment-options { margin: .75rem 0 0; }
+  .milk-fulfilment-options div { padding: .7rem 0; border-top: 1px solid var(--line); }
+  .milk-fulfilment-options div:last-child { padding-bottom: 0; }
+  .milk-fulfilment-options dt { color: var(--forest); font-weight: 750; }
+  .milk-fulfilment-options dd { margin: .2rem 0 0; }
+  .milk-confirmation { align-self: start; padding: 1rem 1.2rem; border-inline-start: 2px solid var(--honey-dark); background: var(--milk); }
+  .milk-confirmation h3 { margin-bottom: .55rem; font-size: clamp(1.35rem, 2.3vw, 1.85rem); line-height: 1.15; }
+  .milk-confirmation p { margin-bottom: .65rem; }
+  .fresh-milk .section-heading { margin-bottom: .9rem; }
   .milk-faq-list { gap: .45rem; }
   .milk-faq-list summary { min-height: 44px; padding-block: .8rem; }
   .milk-faq-list details:hover { transform: none; }
+  .milk-faq-list [lang] { font-family: "Kohinoor Devanagari", "Nirmala UI", "Noto Sans Devanagari", var(--font-sans); }
   .milk-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--cream); }
   .fresh-milk .milk-bottom h2 { margin: 0; }
-  @media (min-width: 700px) {
-    .milk-information { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.5rem, 5vw, 4.5rem); }
+  @media (min-width: 560px) {
+    .milk-product { grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: 1.25rem; }
+    .milk-image { max-height: 16rem; border-radius: var(--radius-md); }
   }
-  @media (min-width: 760px) {
-    .milk-hero { grid-template-columns: minmax(0, 1fr) minmax(19rem, .68fr); gap: 1.1rem clamp(1.25rem, 3vw, 2.5rem); padding-block: 1rem 2.75rem; }
-    .milk-intro h1 { font-size: clamp(2.05rem, 4vw, 3.35rem); }
+  @media (min-width: 740px) {
+    .fresh-milk :global(.breadcrumbs) { padding-top: 1rem; }
+    .milk-hero { grid-template-columns: minmax(0, 1.3fr) minmax(18.5rem, 1fr); gap: clamp(1rem, 2.4vw, 2rem); padding-block: 1rem 2.5rem; }
+    .milk-product { grid-template-columns: minmax(0, 1fr); gap: .95rem; }
+    .milk-intro h1 { font-size: clamp(2.25rem, 4.1vw, 3.45rem); }
+    .milk-intro .lede { font-size: 1rem; }
+    .milk-image { aspect-ratio: 1.45; max-height: none; }
     .milk-hero-jump { display: none; }
-    .milk-image :global(img) { aspect-ratio: 1.64; }
+    .milk-information { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.5rem, 5vw, 4.5rem); }
+    .milk-fulfilment { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+    .milk-confirmation { margin-top: .2rem; padding: 1.25rem 1.5rem; }
+  }
+  @media (min-width: 1180px) {
+    .milk-hero { grid-template-columns: minmax(0, 2fr) minmax(21rem, 1fr); padding-block: 1.05rem 2.4rem; }
+    .milk-product {
+      grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+      gap: 0;
+      min-height: 29rem;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: var(--cream);
+    }
+    .milk-intro { padding: clamp(1.35rem, 2.4vw, 2.3rem); }
+    .milk-intro h1 { font-size: clamp(2.5rem, 3.25vw, 3.2rem); text-wrap: wrap; }
+    .milk-intro h1 span { display: block; color: var(--honey-dark); }
+    .milk-intro .lede { max-width: 28ch; }
+    .milk-origin { margin-bottom: .85rem; }
+    .milk-image { aspect-ratio: auto; border: 0; border-inline-start: 1px solid var(--line); border-radius: 0; }
   }
 </style>

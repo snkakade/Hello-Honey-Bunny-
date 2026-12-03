@@ -4,7 +4,8 @@
 .wordmark { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .25rem; text-decoration: none; }
 .wordmark img { display: block; height: auto; }
 .wordmark-mark { width: clamp(64px, 6vw, 74px); transition: transform 350ms var(--ease), filter 350ms ease; }
-.wordmark-name { width: clamp(128px, calc(10vw + 96px), 192px); }
+/* Align the visible lettering with the mark’s optical centre. */
+.wordmark-name { width: clamp(128px, calc(10vw + 96px), 192px); transform: translateY(2px); }
 .wordmark:hover .wordmark-mark { filter: drop-shadow(0 7px 12px rgba(24,61,43,.12)); transform: translateY(-2px); }
 .site-nav { display: flex; align-items: center; gap: clamp(0.8rem, 1.6vw, 1.35rem); }
 .site-nav > a { position: relative; font-size: 0.79rem; font-weight: 700; text-decoration: none; }
@@ -114,6 +115,7 @@
 @media (max-width: 520px) {
   .header-inner { gap: .75rem; }
   .wordmark-mark { width: clamp(54px, calc(5vw + 38px), 64px); }
+  .wordmark-name { transform: translateY(1px); }
 }
 
 @media (max-width: 739px) {
