@@ -618,3 +618,84 @@ test("delivery repricing failure keeps pickup and Porter usable and allows retry
   await expect(box.getByRole("button", { name: "Pay with Razorpay" })).toBeVisible();
   expect(await box.locator("#trial-active-totals").evaluate(el => el.compareDocumentPosition(document.querySelector("#trial-checkout-phone")) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
 });
+
+test("public milk checkout quotes delivery on the second step and hands off only to WhatsApp", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("hhb_consent_v2", '{"analytics":true,"advertising":false,"personalization":false}'); });
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  const quotePins = [];
+  await page.route("**/api/delivery-estimate?pin=*", route => {
+    const pin = new URL(route.request().url()).searchParams.get("pin");
+    quotePins.push(pin);
+    return route.fulfill({ json: { feePaise: pin === "411016" ? 12000 : null } });
+  });
+  const paymentRequests = [];
+  await page.route(/razorpay\.com|\/api\/(checkout|subscription-checkout)\//, route => {
+    paymentRequests.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto("/fresh-goat-milk");
+  await expect(page).toHaveURL(/\/fresh-goat-milk$/);
+  await expect(page.locator("meta[name=robots]")).toHaveAttribute("content", "index, follow");
+  const select = page.locator("#trial-form");
+  await select.getByRole("radio", { name: "1 litre" }).check();
+  await select.getByLabel("Delivery PIN code").fill("411016");
+  expect(quotePins).toEqual([]);
+  await select.getByRole("button", { name: "Continue to checkout" }).click();
+  const checkout = page.locator("#fresh-milk-checkout");
+  await expect(checkout.getByRole("heading", { name: "Checkout" })).toBeFocused();
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹485");
+  await checkout.getByLabel("Delivery PIN code").fill("411555");
+  await expect(checkout.locator("[data-checkout-fee]")).toHaveText("To confirm on WhatsApp");
+  await expect(checkout.locator("[data-checkout-total-row]")).toBeHidden();
+  await checkout.getByLabel("Delivery PIN code").fill("411016");
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹485");
+  await checkout.getByRole("radio", { name: /Book your own Porter/ }).check();
+  await expect(checkout.getByLabel("Delivery PIN code")).toBeHidden();
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹365");
+  await checkout.getByRole("radio", { name: /Deliver to me/ }).check();
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹485");
+  await page.route("https://wa.me/**", route => route.fulfill({ status: 204 }));
+  const [handoff] = await Promise.all([
+    page.waitForRequest(request => request.url().startsWith("https://wa.me/")),
+    checkout.getByRole("button", { name: "Continue on WhatsApp" }).click()
+  ]);
+  const message = new URL(handoff.url()).searchParams.get("text");
+  expect(message).toContain("Estimated total: ₹485");
+  expect(message).toContain("Delivery PIN: 411016");
+  const events = await page.evaluate(() => window.dataLayer.map(entry => Array.from(entry)).filter(entry => entry[0] === "event"));
+  expect(JSON.stringify(events)).toContain("order_enquiry_handoff");
+  expect(JSON.stringify(events)).not.toMatch(/411016|411555|"purchase"/);
+  expect(paymentRequests).toEqual([]);
+});
+
+test("public milk checkout supports pickup without a PIN and subscription without card details", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hhb_consent_v2", '{"analytics":false,"advertising":false,"personalization":false}'));
+  await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp fixture" }));
+  await page.goto("/fresh-goat-milk");
+  const select = page.locator("#trial-form");
+  const checkout = page.locator("#fresh-milk-checkout");
+  await select.getByRole("button", { name: "Continue to checkout" }).click();
+  await checkout.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  await expect(checkout.getByLabel("Delivery PIN code")).toBeFocused();
+  await checkout.getByRole("radio", { name: /Pick it up.*Baner, Pune/ }).check();
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹265");
+  await checkout.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
+  const pickup = new URL(page.url()).searchParams.get("text");
+  expect(pickup).toContain("Pickup in Baner, Pune");
+  expect(pickup).not.toContain("Delivery PIN");
+  await page.goto("/fresh-goat-milk?subscription=1&size=500&frequency=alternate_days");
+  await select.getByLabel("Delivery PIN code").fill("411016");
+  await select.getByRole("button", { name: "Continue to checkout" }).click();
+  await expect(checkout.locator("[data-checkout-selection]")).toHaveText("500 ml per delivery · Alternate days");
+  await expect(checkout.locator("[data-checkout-fee]")).toHaveText("₹210");
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹3,430");
+  await expect(checkout.getByRole("radio", { name: /Pick it up/ })).toBeHidden();
+  await checkout.getByRole("button", { name: "Back to packs" }).click();
+  await expect(select.getByRole("radio", { name: "Subscription" })).toBeChecked();
+  await expect(select.getByLabel("Delivery PIN code")).toHaveValue("411016");
+  await select.getByRole("button", { name: "Continue to checkout" }).click();
+  await checkout.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
+  expect(new URL(page.url()).searchParams.get("text")).toContain("Four-week total: ₹3,430 including delivery");
+});

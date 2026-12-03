@@ -5,7 +5,7 @@ import { getArticle } from "../../data/articles";
 import { withBase } from "../../config/site";
 
 const article = getArticle("/journal/goat-milk-near-me-pune");
-const buyUrl = withBase("/try-fresh-goat-milk-in-pune#trial-request");
+const buyUrl = withBase("/fresh-goat-milk#trial-request");
 ---
 <ArticleLayout article={article} h1="How to plan goat milk pickup or delivery in Pune">
   <a slot="hero-actions" class="button button-primary journal-hero-action" href={buyUrl} data-analytics-location="journal_pickup_delivery_hero" data-analytics-label="Try one pack from the Pune guide">Try one pack <span aria-hidden="true">→</span></a>

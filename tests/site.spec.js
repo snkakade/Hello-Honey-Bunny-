@@ -421,26 +421,26 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
   }
 
   await page.goto(guide + "?utm_source=fixture&utm_medium=organic&private=discarded");
-  const checkout = "/try-fresh-goat-milk-in-pune#trial-request";
+  const checkout = "/fresh-goat-milk#trial-request";
   const checkoutLinks = page.locator(`main a[href="${checkout}"]`);
   await expect(checkoutLinks).toHaveCount(3);
   await expect(checkoutLinks).toHaveText([/Try one pack/, /Browse pack options/, /Buy Now/]);
   await expect(page.locator("main")).not.toContainText(/₹265|₹365|Choose a pack and check your delivery PIN code/);
   const buyNow = page.getByRole("link", { name: "Buy Now", exact: true });
-  await expect(buyNow).toHaveAttribute("href", "/try-fresh-goat-milk-in-pune#trial-request");
+  await expect(buyNow).toHaveAttribute("href", "/fresh-goat-milk#trial-request");
   await buyNow.evaluate(el => el.addEventListener("click", event => event.preventDefault(), { once: true }));
   await buyNow.click();
   const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
   for (const name of ["internal_link_click", "order_flow_enter"]) {
     expect(events.find(entry => entry[1] === name)[2]).toMatchObject({
       placement: "journal_pickup_delivery_buy", content_group: "journal",
-      destination_path: "/try-fresh-goat-milk-in-pune",
+      destination_path: "/fresh-goat-milk",
       page_location: expect.stringContaining("utm_source=fixture&utm_medium=organic")
     });
   }
   expect(JSON.stringify(events)).not.toContain("private=discarded");
   await buyNow.click();
-  await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune#trial-request$/);
+  await expect(page).toHaveURL(/fresh-goat-milk#trial-request$/);
   await expect(page.getByRole("heading", { name: "Order fresh goat milk" })).toBeAttached();
 });
 

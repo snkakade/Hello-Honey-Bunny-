@@ -1,17 +1,26 @@
 ---
 import TrialPayment from "./TrialPayment.astro";
+import WhatsAppMilkCheckout from "./WhatsAppMilkCheckout.astro";
 import { getProduct } from "../data/products";
 import { whatsappUrl, withBase } from "../config/site";
 import { subscriptionDeliveryPaise } from "../data/deliveryPricing";
 import { formatTrialPrice, subscriptionFrequencies, subscriptionSizes, trialOrderMessage, trialPacks } from "../data/trial";
 
+interface Props { mode?: "razorpay" | "whatsapp" }
+const { mode = "razorpay" } = Astro.props;
+const whatsAppOnly = mode === "whatsapp";
+const placement = whatsAppOnly ? "fresh_milk_order" : "trial_order";
+const initialAction = whatsAppOnly ? "Continue to checkout" : "Check delivery PIN code";
+
 const milk = getProduct("fresh-goat-milk");
 const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`).join(" or ");
-const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices, pin: "____" }));
+const fallback = whatsappUrl(whatsAppOnly
+  ? "Hello, I’d like to order fresh goat milk from your website. I can share my preferred pack (500 ml or 1 litre) and delivery PIN or collection preference. Please confirm availability and the final total."
+  : trialOrderMessage({ pack: "____", price: packPrices, pin: "____" }));
 ---
-<section class="trial-order" id="trial-request" aria-labelledby="trial-order-title">
+<section class="trial-order" id="trial-request" data-order-mode={mode} aria-labelledby="trial-order-title">
   <h2 id="trial-order-title">Order fresh goat milk</h2>
-  <form id="trial-form" data-trial-product={milk.id} novalidate hidden>
+  <form id="trial-form" data-trial-product={milk.id} data-analytics-location={placement} novalidate hidden>
     <fieldset>
       <legend>Pack size</legend>
       <div class="pack-options">
@@ -42,26 +51,27 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
         </select>
       </div>
     </fieldset>
-    <p class="trial-stock" id="trial-stock" data-stock-until={import.meta.env.PUBLIC_TRIAL_STOCK_UNTIL ?? ""} hidden>In stock</p>
+    {!whatsAppOnly && <p class="trial-stock" id="trial-stock" data-stock-until={import.meta.env.PUBLIC_TRIAL_STOCK_UNTIL ?? ""} hidden>In stock</p>}
     <label class="area-label" for="trial-pin">Delivery PIN code</label>
-    <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" aria-describedby="trial-pin-result" required />
+    <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder={whatsAppOnly ? "e.g. 411038" : undefined} maxlength={whatsAppOnly ? 6 : undefined} aria-describedby={whatsAppOnly ? "trial-pin-result fresh-milk-pin-hint" : "trial-pin-result"} required={!whatsAppOnly} />
+    {whatsAppOnly && <p id="fresh-milk-pin-hint" class="pin-hint">For delivery, enter your PIN. For collection, leave it blank.</p>}
     <p id="trial-pin-result" class="pin-result" role="status"></p>
     <p class="pack-total" id="trial-pack-total"><span id="trial-pack-total-label">Pack subtotal</span><output id="trial-pack-price" aria-live="polite" aria-labelledby="trial-pack-total-label">₹{trialPacks[0].price}</output></p>
     <div id="trial-plan-summary" class="subscription-summary" hidden>
       <p aria-live="polite" aria-atomic="true"><strong id="trial-plan-deliveries"></strong> · {formatTrialPrice(subscriptionDeliveryPaise)} per delivery, included</p>
       <p class="bottle-return-credit">Return your glass bottles to receive a credit note for the delivery fee.</p>
     </div>
-    <button class="button button-accent" type="submit" data-analytics-location="trial_order" data-analytics-label="Check delivery PIN code">Check delivery PIN code</button>
+    <button class="button button-accent" type="submit" data-analytics-location={placement} data-analytics-label={initialAction}>{initialAction}</button>
   </form>
   <div id="trial-order-fallback">
     <p class="fallback-prices">{packPrices}</p>
-    <a class="button button-accent button-arrow" href={fallback} data-analytics-location="trial_order_fallback" data-analytics-label="Start fresh goat milk order on WhatsApp">
+    <a class="button button-accent button-arrow" href={fallback} data-analytics-location={`${placement}_fallback`} data-analytics-label="Start fresh goat milk order on WhatsApp">
       Ask on WhatsApp <span aria-hidden="true">↗</span>
     </a>
     <a class="trial-subscription-fallback" href={withBase("/goat-milk-subscription")}>Explore subscription options</a>
   </div>
-  <p class="trial-reassurance">Choose delivery, pickup or your own Porter at checkout.</p>
-  <TrialPayment />
+  <p class="trial-reassurance">{whatsAppOnly ? "We confirm your order on WhatsApp." : "Choose delivery, pickup or your own Porter at checkout."}</p>
+  {whatsAppOnly ? <WhatsAppMilkCheckout /> : <TrialPayment />}
 </section>
 
 <script>
@@ -88,14 +98,16 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   const result = document.querySelector<HTMLElement>("#trial-pin-result");
   const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 
-  if (form && pinInput && fallback && price && packTotal && priceLabel && planSummary && planDeliveries && subscription && sizeSelect && frequencySelect && stock && result && button) {
+  if (form && pinInput && fallback && price && packTotal && priceLabel && planSummary && planDeliveries && subscription && sizeSelect && frequencySelect && result && button) {
+    const placement = form.dataset.analyticsLocation ?? "trial_order";
+    const whatsAppOnly = form.closest("[data-order-mode]")?.getAttribute("data-order-mode") === "whatsapp";
     const pinPattern = /^[1-9][0-9]{5}$/;
     type DeliveryState = "idle" | "checking" | "eligible" | "manual" | "error";
     let deliveryState: DeliveryState = "idle";
     let lookupRevision = 0;
     let measuredEligibility = "";
     const reassurance = document.querySelector<HTMLElement>(".trial-reassurance");
-    const track = (name: string, data: Record<string, string | undefined>) => Reflect.get(window, "hhbTrack")?.(name, { placement: "trial_order", ...data });
+    const track = (name: string, data: Record<string, string | undefined>) => Reflect.get(window, "hhbTrack")?.(name, { placement, ...data });
     const labelButton = (label: string) => {
       button.textContent = label;
       button.dataset.analyticsLabel = label;
@@ -189,6 +201,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       updateStockBadge();
     };
     const updateStockBadge = () => {
+      if (!stock) return;
       const now = new Date();
       const isPlan = selectedPack()?.value === "subscription";
       const expiry = stock.dataset.stockUntil ?? "";
@@ -216,10 +229,10 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       const order = selection();
       if (!order) return;
       const isPlan = order.kind === "subscription";
-      if (reassurance) reassurance.textContent = isPlan ? "We’ll confirm your first delivery date and window." : "Choose delivery, pickup or your own Porter at checkout.";
+      if (reassurance && !whatsAppOnly) reassurance.textContent = isPlan ? "We’ll confirm your first delivery date and window." : "Choose delivery, pickup or your own Porter at checkout.";
       subscription.hidden = !isPlan;
       subscription.disabled = !isPlan;
-      void updateDeliveryEligibility();
+      if (!whatsAppOnly) void updateDeliveryEligibility();
       updateStockBadge();
       priceLabel.textContent = isPlan ? "Four-week total" : "Pack subtotal";
       if (order.kind === "one_off") {
@@ -242,7 +255,13 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       trackSelection();
     });
     window.addEventListener("pageshow", syncPrice);
-    pinInput.addEventListener("input", () => { void updateDeliveryEligibility(); });
+    pinInput.addEventListener("input", () => {
+      if (whatsAppOnly) {
+        pinInput.removeAttribute("aria-invalid");
+        delete result.dataset.state;
+        result.textContent = "";
+      } else void updateDeliveryEligibility();
+    });
     const initialPlan = new URLSearchParams(window.location.search);
     if (initialPlan.get("subscription") === "1") {
       form.querySelector<HTMLInputElement>("#trial-subscription")!.checked = true;
@@ -252,10 +271,12 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       if (frequency) frequencySelect.value = frequency.id;
     }
     syncPrice();
-    window.setInterval(updateStockBadge, 15_000);
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) updateStockBadge();
-    });
+    if (stock) {
+      window.setInterval(updateStockBadge, 15_000);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) updateStockBadge();
+      });
+    }
 
     const orderPanel = form.closest("section");
     const packOptions = [...form.querySelectorAll<HTMLInputElement>('input[name="pack"]')];
@@ -268,6 +289,11 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
           pack.checked = true;
           syncPrice();
           trackSelection();
+        }
+        if (form.hidden) {
+          orderPanel?.querySelector<HTMLElement>(".checkout-panel:not([hidden]) [data-checkout-title]")?.focus({ preventScroll: true });
+          if (orderPanel) scrollToSection(orderPanel);
+          return;
         }
         const focusTarget = link.hasAttribute("data-trial-pin") ? pinInput : selectedPack();
         focusTarget?.focus({ preventScroll: true });
@@ -282,13 +308,18 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
       const pin = pinInput.value.trim();
       updateStockBadge();
 
-      if (!pinPattern.test(pin)) {
-        renderDeliveryCheck();
+      if (!pinPattern.test(pin) && (!whatsAppOnly || pin)) {
+        if (!whatsAppOnly) renderDeliveryCheck();
         pinInput.setAttribute("aria-invalid", "true");
         result.dataset.state = "invalid";
         result.textContent = "Enter a valid delivery PIN code.";
-        track("form_validation_error", { form_name: "trial_order", error_type: "invalid_pin" });
+        track("form_validation_error", { form_name: placement, error_type: "invalid_pin" });
         pinInput.focus();
+        return;
+      }
+
+      if (whatsAppOnly) {
+        document.dispatchEvent(new CustomEvent("hhb-whatsapp-milk-checkout-open", { detail: { order, pinCode: pin } }));
         return;
       }
 
@@ -417,6 +448,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
 
   .trial-order :is(input, select, button) { font-family: inherit; }
   .area-input::placeholder { color: var(--muted); }
+  .pin-hint { margin: .3rem 0 0; font-size: .8rem; line-height: 1.45; }
   .pin-result { margin: 0; font-size: .82rem; line-height: 1.45; }
   .pin-result:not(:empty) { margin-top: .4rem; padding: .65rem .8rem; background: var(--forest-deep); border-radius: var(--radius-sm); }
   .pin-result :global(strong) { display: flex; gap: .45rem; align-items: center; margin-bottom: .2rem; font-size: .9rem; }
@@ -438,7 +470,7 @@ const fallback = whatsappUrl(trialOrderMessage({ pack: "____", price: packPrices
   }
 
   @media (max-width: 739px) {
-    .trial-order h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .trial-order:not([data-order-mode="whatsapp"]) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .trial-order { border-radius: var(--radius-sm); }
   }
 </style>

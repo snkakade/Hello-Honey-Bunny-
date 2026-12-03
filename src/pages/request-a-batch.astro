@@ -50,7 +50,7 @@ import { breadcrumbSchema } from "../utils/schema";
           <form id="batch-form" novalidate>
             <div class="field-grid">
               <div class="field"><label for="request-name">Name *</label><input id="request-name" name="name" autocomplete="name" required aria-describedby="request-name-error"><p class="field-error" id="request-name-error"></p></div>
-              <div class="field"><label for="request-area">Area or postcode *</label><input id="request-area" name="area" autocomplete="postal-code" required aria-describedby="request-area-help request-area-error"><p class="field-help" id="request-area-help">Pune and nearby service areas. <a href={withBase("/delivery-areas")}>View delivery areas</a>.</p><p class="field-error" id="request-area-error"></p></div>
+              <div class="field"><label for="request-area">Locality or PIN code *</label><input id="request-area" name="area" autocomplete="postal-code" required aria-describedby="request-area-help request-area-error"><p class="field-help" id="request-area-help">Pune and nearby service areas. <a href={withBase("/delivery-areas")}>View delivery areas</a>.</p><p class="field-error" id="request-area-error"></p></div>
               <div class="field"><label for="request-arrangement">Preferred arrangement *</label><select id="request-arrangement" name="arrangement" required aria-describedby="request-arrangement-error"><option value="">Select a preference</option><option>Pickup, if available</option><option>Delivery, if available</option><option>Either option</option></select><p class="field-error" id="request-arrangement-error"></p></div>
               <div class="field"><label for="request-date">Preferred date</label><input id="request-date" name="date" type="date" aria-describedby="request-date-error"><p class="field-error" id="request-date-error"></p></div>
               <div class="field trial-field-full"><label for="request-notes">Anything we should know?</label><textarea id="request-notes" name="notes" placeholder="Timing or practical details"></textarea></div>
@@ -65,6 +65,7 @@ import { breadcrumbSchema } from "../utils/schema";
           <div class="fallback" data-fallback hidden>
             <h3>Your formatted request</h3>
             <pre data-request-text></pre>
+            <a class="button button-accent" data-open-request target="_blank" rel="noopener noreferrer" data-analytics-location="batch_request_fallback" data-analytics-label="Open WhatsApp request">Open WhatsApp</a>
             <button class="button button-secondary" type="button" data-copy-request>Copy request</button>
             <p>WhatsApp: {site.phoneDisplay}</p>
             <p data-copy-status role="status" aria-live="polite"></p>

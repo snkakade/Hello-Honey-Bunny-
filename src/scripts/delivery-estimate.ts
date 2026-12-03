@@ -6,10 +6,10 @@ export function canEstimateDelivery(pin: string) {
   return /^[1-9][0-9]{5}$/.test(pin) && (pin.startsWith("411") || possibleDeliveryCorridors(pin).length > 0);
 }
 
-export function bindDeliveryEstimate(output: HTMLElement | null, onFee: (feePaise: number | null) => void, acceptsPin = canEstimateDelivery) {
+export function bindDeliveryEstimate(output: HTMLElement | null, onFee: (feePaise: number | null) => void, acceptsPin = canEstimateDelivery, placement = output ? "batch_request" : "trial_order") {
   let request: AbortController | undefined;
   const report = (result: string) => Reflect.get(window, "hhbTrack")?.("delivery_quote_result", {
-    placement: output ? "batch_request" : "trial_order", quote_result: result
+    placement, quote_result: result
   });
   return async (pin: string) => {
     request?.abort();
