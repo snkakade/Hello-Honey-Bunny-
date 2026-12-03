@@ -1,5 +1,4 @@
 import { site } from "../config/site";
-import type { Product } from "../data/products";
 import type { ArticleSummary } from "../data/articles";
 
 const absolute = (path: string) => new URL(path, `${site.url}/`).href;
@@ -13,11 +12,6 @@ export function homeSchema() {
       { "@type": "WebSite", "@id": `${site.url}/#website`, name: site.name, url: `${site.url}/`, publisher: { "@id": `${site.url}/#organization` } }
     ]
   };
-}
-
-export function productSchema(product: Product) {
-  if (!product.schemaEnabled || product.planned || !product.requestable) return undefined;
-  return { "@context": "https://schema.org", "@type": "Product", "@id": `${site.url}${product.slug}#product`, name: product.name, description: product.longDescription, image: product.image ? absolute(product.image.src) : undefined, url: `${site.url}${product.slug}`, brand: { "@type": "Brand", name: site.name } };
 }
 
 export function breadcrumbSchema(items: { name: string; path: string }[]) {

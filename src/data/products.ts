@@ -27,7 +27,6 @@ export interface Product {
   seoDescription?: string;
   primaryKeyword?: string;
   secondaryKeywords?: string[];
-  schemaEnabled: boolean;
 }
 
 export const products: Product[] = [
@@ -49,8 +48,7 @@ export const products: Product[] = [
     seoTitle: "Fresh Goat Milk Near Pune | Hello Honey Bunny",
     seoDescription: "Check fresh goat milk availability in Pune and nearby PCMC. Ask about 500 ml or 1 litre packs, the current price and delivery to your area.",
     primaryKeyword: "fresh goat milk near Pune",
-    secondaryKeywords: ["goat milk in Pune", "fresh goat milk"],
-    schemaEnabled: true
+    secondaryKeywords: ["goat milk in Pune", "fresh goat milk"]
   },
   {
     id: "goat-milk-paneer",
@@ -70,8 +68,7 @@ export const products: Product[] = [
     seoTitle: "Goat Milk Paneer Near Pune | Hello Honey Bunny",
     seoDescription: "Request goat milk paneer from Hello Honey Bunny near Pune. Delivery may be available across Pune, nearby PCMC and listed local areas.",
     primaryKeyword: "goat milk paneer",
-    secondaryKeywords: ["goat paneer", "paneer made from goat milk"],
-    schemaEnabled: true
+    secondaryKeywords: ["goat paneer", "paneer made from goat milk"]
   },
   {
     id: "goat-milk-curd",
@@ -82,8 +79,7 @@ export const products: Product[] = [
     status: "in-development",
     requestable: false,
     planned: true,
-    indicativePackSizes: [],
-    schemaEnabled: false
+    indicativePackSizes: []
   },
   {
     id: "goat-cheese",
@@ -94,8 +90,7 @@ export const products: Product[] = [
     status: "in-development",
     requestable: false,
     planned: true,
-    indicativePackSizes: [],
-    schemaEnabled: false
+    indicativePackSizes: []
   }
 ];
 

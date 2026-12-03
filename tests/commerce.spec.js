@@ -711,3 +711,46 @@ test("public milk checkout supports pickup without a PIN and subscription withou
   expect(plan).toContain("*Schedule:* Alternate days, 14 deliveries every four weeks");
   expect(plan).toContain("*Four-week total:* ₹3,430 including delivery");
 });
+
+test("paneer request carries pack, quantity and fulfilment into WhatsApp", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hhb_consent_v2", '{"analytics":true,"advertising":false,"personalization":false}'));
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.route("**/api/delivery-estimate?pin=*", route => route.fulfill({ json: {
+    feePaise: new URL(route.request().url()).searchParams.get("pin") === "411016" ? 12000 : null
+  } }));
+  await page.route("https://wa.me/**", route => route.fulfill({ status: 204 }));
+  await page.goto("/goat-milk-paneer");
+  const form = page.locator("#paneer-order-form");
+  const submit = form.getByRole("button", { name: "Continue on WhatsApp" });
+  await form.getByRole("radio", { name: "400 g", exact: true }).check();
+  await form.getByLabel("Quantity").fill("2");
+  await submit.click();
+  await expect(form.getByLabel("Delivery PIN code")).toBeFocused();
+  await form.getByLabel("Delivery PIN code").fill("411011");
+  await expect(form.getByRole("status")).toHaveText("Delivery fee confirmed on WhatsApp.");
+  await expect(submit).toBeEnabled();
+  await form.getByLabel("Delivery PIN code").fill("411016");
+  await expect(form.getByRole("status")).toContainText("₹120");
+  const submitRequest = async () => {
+    const [request] = await Promise.all([
+      page.waitForRequest(item => item.url().startsWith("https://wa.me/")), submit.click()
+    ]);
+    return new URL(request.url()).searchParams.get("text");
+  };
+  const delivery = await submitRequest();
+  expect(delivery).toContain("*Product:* Goat milk paneer\n*Preferred pack:* 400 g\n*Quantity:* 2");
+  expect(delivery).toContain("*Delivery PIN:* 411016\n*Estimated delivery fee:* ₹120");
+  await form.getByLabel("How would you like it?").selectOption("pickup");
+  await expect(form.getByLabel("Delivery PIN code")).toBeHidden();
+  const pickup = await submitRequest();
+  expect(pickup).toContain("*Fulfilment:* Customer pickup\n*Collection area:* Baner, Pune");
+  expect(pickup).not.toMatch(/Delivery PIN|delivery fee/);
+  await form.getByLabel("How would you like it?").selectOption("courier");
+  const porter = await submitRequest();
+  expect(porter).toContain("*Fulfilment:* Customer-booked Porter\n*Collection area:* Baner, Pune");
+  const events = await page.evaluate(() => window.dataLayer.map(entry => Array.from(entry)).filter(entry => entry[0] === "event"));
+  expect(events).toEqual(expect.arrayContaining([
+    ["event", "order_enquiry_handoff", expect.objectContaining({ placement: "paneer_order", product_id: "goat-milk-paneer", quantity: 2 })]
+  ]));
+  expect(JSON.stringify(events)).not.toMatch(/411016|411011|"purchase"/);
+});
