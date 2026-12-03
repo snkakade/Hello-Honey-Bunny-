@@ -6,6 +6,7 @@ export const site = {
   whatsappNumber: "918208665234",
   email: "visit@hellohoneybunny.com",
   location: "Kunjirwadi, Maharashtra 412201, near Pune",
+  collectionArea: "Baner, Pune",
   deliveryAreas: [
     "Pune",
     "Pimpri-Chinchwad",

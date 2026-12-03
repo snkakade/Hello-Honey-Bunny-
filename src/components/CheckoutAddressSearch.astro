@@ -26,6 +26,7 @@ const listId = `${id}-suggestions`;
     </div>
   </div>
   <p class="checkout-address-status" data-address-search-status role="status"></p>
+  <button class="checkout-address-manual" type="button" data-address-manual hidden>Use typed address</button>
 </div>
 
 <style>
@@ -49,6 +50,10 @@ const listId = `${id}-suggestions`;
   .checkout-address-attribution img { width: auto; height: 18px; }
   .checkout-address-status { margin: .3rem 0; font-size: var(--checkout-note, .8125rem); }
   .checkout-address-status:empty { display: none; }
+  .checkout-address-manual {
+    min-height: 44px; padding: .25rem 0; border: 0; color: var(--milk); background: transparent;
+    font: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: .15em; cursor: pointer;
+  }
   .checkout-address-status[data-pin-update] {
     margin-block: .35rem; padding: .3rem .55rem; font-size: .72rem;
     color: var(--forest-deep); background: var(--cream); border-inline-start: 3px solid var(--honey);

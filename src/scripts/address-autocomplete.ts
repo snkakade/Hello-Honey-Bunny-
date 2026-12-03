@@ -25,6 +25,7 @@ type MapsWindow = Window & {
 
 const host = window as MapsWindow;
 let library: Promise<PlacesLibrary | null> | undefined;
+let suggestionsResumeAt = 0;
 
 async function loadPlaces() {
   const response = await fetch("/api/address-search", { signal: AbortSignal.timeout(5000) });
@@ -77,6 +78,7 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
   const results = row.querySelector<HTMLElement>("[data-address-results]")!;
   const list = row.querySelector<HTMLUListElement>("[data-address-list]")!;
   const status = row.querySelector<HTMLElement>("[data-address-search-status]")!;
+  const manual = row.querySelector<HTMLButtonElement>("[data-address-manual]")!;
   const landmark = form.querySelector<HTMLInputElement>("#trial-subscription-location");
   let session: SessionToken | undefined;
   let timer: number | undefined;
@@ -97,7 +99,15 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
     input.removeAttribute("aria-activedescendant");
   };
 
+  const showManualEntry = (message: string) => {
+    status.textContent = message;
+    manual.hidden = false;
+  };
   const search = async (value: string, revision: number) => {
+    if (Date.now() < suggestionsResumeAt) {
+      showManualEntry("Address suggestions are temporarily unavailable.");
+      return;
+    }
     try {
       session ??= new places.AutocompleteSessionToken();
       const response = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
@@ -106,7 +116,10 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
       });
       if (revision !== queryRevision || document.activeElement !== input || !canEdit()) return;
       options = response.suggestions.flatMap(item => item.placePrediction ? [item.placePrediction] : []).slice(0, 5);
-      status.textContent = options.length ? "" : "No matching addresses. Enter your address below.";
+      if (!options.length) {
+        showManualEntry("No address match in Pune or PCMC. Try adding your locality.");
+        return;
+      }
       list.replaceChildren(...options.map((prediction, index) => {
         const item = document.createElement("li");
         item.id = `${list.id}-${index}`;
@@ -123,8 +136,13 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
       }));
       results.hidden = !options.length;
       input.setAttribute("aria-expanded", String(options.length > 0));
-    } catch {
-      if (revision === queryRevision) status.textContent = "Address search is unavailable. Enter your address below.";
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code === 8 || code === 429 || code === "RESOURCE_EXHAUSTED") {
+        suggestionsResumeAt = Date.now() + 60000;
+        session = undefined;
+      }
+      if (revision === queryRevision) showManualEntry("Address suggestions are temporarily unavailable.");
     }
   };
 
@@ -168,14 +186,27 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
     }
   };
 
+  manual.addEventListener("click", () => {
+    const value = input.value.trim();
+    if (!value || address.disabled || !canEdit()) return;
+    closeResults();
+    session = undefined;
+    address.value = value;
+    input.value = "";
+    address.focus();
+    status.textContent = "";
+    manual.hidden = true;
+  });
+
   input.addEventListener("input", () => {
     closeResults();
+    manual.hidden = true;
     status.textContent = "";
     delete status.dataset.pinUpdate;
     const value = input.value.trim();
     if (value.length < 3 || !canEdit()) return;
     const revision = queryRevision;
-    timer = window.setTimeout(() => { void search(value, revision); }, 230);
+    timer = window.setTimeout(() => { void search(value, revision); }, 400);
   });
   input.addEventListener("blur", () => { closeResults(); session = undefined; });
   input.addEventListener("keydown", event => {
@@ -217,5 +248,6 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
     delete status.dataset.pinUpdate;
     input.value = "";
     input.disabled = false;
+    manual.hidden = true;
   });
 }

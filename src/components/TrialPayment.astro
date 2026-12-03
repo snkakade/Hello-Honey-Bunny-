@@ -1,6 +1,6 @@
 ---
 import CheckoutAddressSearch from "./CheckoutAddressSearch.astro";
-import { whatsappUrl } from "../config/site";
+import { site, whatsappUrl } from "../config/site";
 
 const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk subscription.");
 ---
@@ -20,11 +20,11 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
       </label>
       <label class="checkout-option">
         <input type="radio" name="fulfilment" value="pickup" />
-        <span><strong>Pick it up</strong><small>Kunjirwadi area · collect until midnight.</small></span>
+        <span><strong>Pick it up</strong><small>{site.collectionArea} · collect until midnight.</small></span>
       </label>
       <label class="checkout-option">
         <input type="radio" name="fulfilment" value="courier" />
-        <span><strong>Book your own Porter</strong><small>Pay Porter separately. Handover until midnight.</small></span>
+        <span><strong>Book your own Porter</strong><small>{site.collectionArea} · handover until midnight. Pay Porter separately.</small></span>
       </label>
     </fieldset>
     <p class="checkout-status" id="trial-collection-note" hidden>We’ll send handover details after payment.</p>

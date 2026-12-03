@@ -533,6 +533,46 @@ test("temporary delivery lookup errors can be retried without a WhatsApp handoff
   await expect(form).toContainText("Delivery Available");
 });
 
+test("Maps quota exhaustion keeps the typed address and Baner collection available", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("hhb_consent_v2", '{"analytics":false,"advertising":false,"personalization":false}'));
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.route("**/api/delivery-estimate?pin=411016", route => route.fulfill({ json: { feePaise: 12000 } }));
+  await page.route("**/api/checkout/guest-options", route => route.fulfill({
+    json: { enabled: true, instant: true, subtotalPaise: 26500, deliveryFeePaise: 12000 }
+  }));
+  await page.route("**/api/address-search", route => route.fulfill({ json: { key: "fixture" } }));
+  await page.route("https://maps.googleapis.com/maps/api/js?*", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `window.google = { maps: { importLibrary: async () => ({
+      AutocompleteSessionToken: class {},
+      AutocompleteSuggestion: { fetchAutocompleteSuggestions: async () => {
+        window.addressRequests = (window.addressRequests || 0) + 1;
+        throw Object.assign(new Error("Daily quota exceeded"), { code: 8 });
+      } }
+    }) } }; window.hhbMapsReady();`
+  }));
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  await page.getByLabel("Delivery PIN code").fill("411016");
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
+  const checkout = page.locator("#trial-online-payment");
+  await expect(checkout.getByRole("radio", { name: /pick it up.*Baner, Pune/i })).toBeVisible();
+  await expect(checkout.getByRole("radio", { name: /book your own Porter.*Baner, Pune/i })).toBeVisible();
+  const search = checkout.getByRole("combobox", { name: "Search delivery address" });
+  const manual = checkout.getByRole("button", { name: "Use typed address" });
+  await search.fill("Test Road");
+  await expect(manual).toBeVisible();
+  await search.fill("Test Road, Baner, Pune");
+  await expect(manual).toBeVisible();
+  expect(await page.evaluate(() => window.addressRequests)).toBe(1);
+  await manual.click();
+  const address = checkout.getByLabel("Delivery address", { exact: true });
+  await expect(address).toHaveValue("Test Road, Baner, Pune");
+  await expect(search).toHaveValue("");
+  await expect(address).toBeFocused();
+  await expect(checkout.locator("[data-active-total]")).toHaveText("₹385");
+});
+
 test("delivery repricing failure keeps pickup and Porter usable and allows retry", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());

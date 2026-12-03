@@ -6,7 +6,7 @@ import TrialProductGallery from "../components/TrialProductGallery.astro";
 import TrialRequestBuilder from "../components/TrialRequestBuilder.astro";
 import packPhoto from "../assets/images/trial-milk-packs.webp";
 import farmIllustration from "../assets/images/illustrated-landscape-v2.webp";
-import { whatsappUrl, withBase } from "../config/site";
+import { site, whatsappUrl, withBase } from "../config/site";
 import { getProduct } from "../data/products";
 import { trialConfirmations, trialPacks } from "../data/trial";
 
@@ -45,7 +45,7 @@ const faqs = [
   {
     category: "First batch",
     question: "Can I collect my order?",
-    answer: "Ask us whether pickup is available for your batch. Confirm the collection time and arrangement with us before travelling."
+    answer: `Collection is in ${site.collectionArea}. Confirm availability and the pickup time before travelling.`
   },
   {
     category: "First batch",
