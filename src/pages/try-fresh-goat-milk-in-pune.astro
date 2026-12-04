@@ -18,7 +18,7 @@ const faqs = [
   {
     category: "Ordering",
     question: "How do I order goat milk online?",
-    answer: "Choose 500 ml or 1 litre and enter your PIN. For eligible PIN codes, choose delivery, pickup or your own Porter and pay at checkout. For other PIN codes, ask on WhatsApp."
+    answer: "Choose 500 ml or 1 litre and enter your PIN. Check your PIN for delivery, or choose Baner pickup or your own Porter. Pay online at checkout or ask about an unlisted delivery area on WhatsApp."
   },
   {
     category: "Ordering",
@@ -49,8 +49,8 @@ const faqs = [
   },
   {
     category: "First batch",
-    question: "Can I request extra packs or goat milk paneer?",
-    answer: "Use the full request form if you’d like to ask about more than one pack or include paneer in the same enquiry.",
+    question: "Can I add extra packs or goat milk paneer?",
+    answer: "Choose your quantity in the milk checkout. Use the request form if you’d like to add paneer or combine pack sizes.",
     link: { href: "/request-a-batch?product=fresh-goat-milk", label: "Build a milk or paneer request" }
   },
   {
@@ -61,33 +61,32 @@ const faqs = [
   }
 ];
 ---
-<BaseLayout title="Buy Goat Milk in Pune | Hello Honey Bunny" description={`Choose ${packPrices} to buy goat milk from Hello Honey Bunny. Check your delivery PIN code and choose delivery, pickup or your own courier.`} canonicalPath={milk.slug} batchCtaHref="#trial-request" compactMobileHeader={true} image={packPhoto.src} imageAlt="Two bottles of fresh goat milk with Hello Honey Bunny labels" noindex={true}>
+<BaseLayout title="Buy Goat Milk in Pune | Hello Honey Bunny" description={`Choose ${packPrices} to buy goat milk from Hello Honey Bunny. Check your delivery PIN code and choose delivery, pickup or your own courier.`} canonicalPath="/try-fresh-goat-milk-in-pune" batchCtaHref={null} compactMobileHeader={true} image={packPhoto.src} imageAlt="Two bottles of fresh goat milk with Hello Honey Bunny labels" noindex={true}>
   <main id="main" class="trial-page">
     <section class="trial-hero" aria-labelledby="trial-title">
       <div class="container trial-hero-grid">
         <div class="trial-intro">
           <p class="eyebrow trial-origin">Small-batch dairy in Kunjirwadi</p>
           <h1 id="trial-title">Buy goat milk in Pune</h1>
-          <a class="trial-rating" href="#trial-reviews"><strong>5.0</strong><span aria-hidden="true">★★★★★</span> Preview</a>
-          <p class="trial-intro-copy">Try one pack. No subscription required.</p>
-          <a class="button button-primary trial-intro-action" href="#trial-request" data-trial-focus-pack data-analytics-location="trial_intro" data-analytics-label="Choose a pack from the product introduction">Choose a pack <span aria-hidden="true">↓</span></a>
+          <p class="trial-intro-copy">One-time orders and subscriptions. Delivery in Pune and PCMC, or collect in Baner.</p>
         </div>
+        <div class="trial-gallery-slot"><TrialProductGallery /></div>
         <div class="trial-order-slot">
           <TrialRequestBuilder />
+          <div data-order-consent-mount></div>
           <section class="trial-payment" aria-labelledby="trial-payment-title">
             <h2 id="trial-payment-title">Payment methods</h2>
             <ul class="trial-payment-methods" role="list">
-              <li><img src={withBase("/assets/brand/payments/upi.png")} width="1800" height="900" alt="UPI" loading="lazy" /></li>
+              <li><img src={withBase("/assets/brand/payments/upi-small.webp")} width="320" height="160" alt="UPI" loading="lazy" /></li>
               <li><img src={withBase("/assets/brand/payments/visa.svg")} width="295" height="144" alt="Visa" loading="lazy" /></li>
               <li><img src={withBase("/assets/brand/payments/mastercard.svg")} width="152" height="108" alt="Mastercard" loading="lazy" /></li>
-              <li><img src={withBase("/assets/brand/payments/rupay.png")} width="1280" height="990" alt="RuPay" loading="lazy" /></li>
+              <li><img src={withBase("/assets/brand/payments/rupay-small.webp")} width="320" height="248" alt="RuPay" loading="lazy" /></li>
             </ul>
           </section>
         </div>
-        <div class="trial-gallery-slot"><TrialProductGallery /></div>
         <div class="trial-shopping-details">
           <dl class="trial-at-a-glance">
-            <div><dt>Delivery</dt><dd>Pune and nearby PCMC. Check your PIN for delivery and collection options.</dd></div>
+            <div><dt>Delivery</dt><dd>Pune and nearby PCMC. Check your PIN for delivery. Pickup and your own Porter are available from Baner.</dd></div>
             <div><dt>Storage</dt><dd>Keep refrigerated and follow the guidance for your batch.</dd></div>
           </dl>
           <details class="trial-disclosure trial-offers">
@@ -95,7 +94,7 @@ const faqs = [
             <div class="trial-disclosure-body">
               <dl class="trial-option-list">
                 <div><dt>Get {largePack.size} for ₹{largePack.price}</dt><dd>₹{twoPackSavings} less than two {smallPack.size} packs at the listed prices.</dd></div>
-                <div><dt>Glass bottle return</dt><dd>Return your empty bottle at your next handover. <a href={whatsappUrl("Hello, I’d like to use my bottle return credit.")} data-analytics-location="trial_bottle_return" data-analytics-label="Request bottle return credit">Message us with your order reference</a> before paying for the next order to use your delivery-fee credit.</dd></div>
+                <div><dt>Glass bottle return</dt><dd>Return your empty bottle at your next handover. <a href={whatsappUrl("Hello, I’d like to use my bottle return credit.")} data-analytics-location="trial_bottle_return" data-analytics-label="Request bottle return credit">Message us with your order reference</a> to apply the delivery-fee credit before paying for your next order.</dd></div>
               </dl>
               <a class="text-link trial-context-link" href="#trial-request" data-trial-pack={largePack.size} data-analytics-location="trial_pack_offer" data-analytics-label="Select 1 litre from pack offers">Select 1 litre <span aria-hidden="true">→</span></a>
             </div>
@@ -161,32 +160,19 @@ const faqs = [
             </div>
           </div>
           <div class="trial-guide-action">
-            <p><strong>Want extra packs or paneer?</strong><span>Build a request for your preferred quantity.</span></p>
-            <a class="text-link trial-context-link" href={withBase("/request-a-batch?product=fresh-goat-milk")} data-analytics-location="trial_product_guide" data-analytics-label="Request more items">Request more items <span aria-hidden="true">→</span></a>
+            <p><strong>Want goat milk paneer?</strong><span>Ask about adding paneer to your order.</span></p>
+            <a class="text-link trial-context-link" href={withBase("/request-a-batch?product=fresh-goat-milk")} data-analytics-location="trial_product_guide" data-analytics-label="Request more items">Request paneer <span aria-hidden="true">→</span></a>
           </div>
           <div class="trial-dairy">
             <Picture src={farmIllustration} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 768]} sizes="(max-width: 559px) calc(100vw - 24px), 380px" alt="Illustration of a goat dairy in the countryside near Pune" loading="lazy" decoding="async" />
             <div>
               <p class="eyebrow">Kunjirwadi, near Pune</p>
               <h2>From a small local dairy</h2>
-              <p>We prepare milk in small batches and serve Pune and nearby PCMC on planned routes. When you message us, we check what’s available for your address and confirm the total and handover window.</p>
+              <p>We prepare milk in small batches and serve Pune and nearby PCMC on planned routes. Checkout shows the total and available fulfilment options. If you need help with a delivery or collection, contact our team.</p>
               <a class="text-link trial-context-link" href={withBase("/our-farm")}>Meet Hello Honey Bunny <span aria-hidden="true">→</span></a>
             </div>
           </div>
         </section>
-      </div>
-    </section>
-
-    <section class="section trial-section" id="trial-reviews" aria-labelledby="trial-review-title">
-      <div class="narrow">
-        <h2 id="trial-review-title">Customer reviews</h2>
-        <p class="trial-review-status">No published customer reviews yet.</p>
-        <article class="trial-review">
-          <p class="trial-review-score"><span aria-hidden="true">★★★★★</span><strong>5.0 / 5</strong></p>
-          <h3>Sample review</h3>
-          <p>Fictional example for previewing the review layout.</p>
-          <blockquote>“I could see the pack sizes and prices before asking about delivery.”</blockquote>
-        </article>
       </div>
     </section>
 
@@ -212,7 +198,7 @@ const faqs = [
     display: grid;
     align-items: start;
     gap: .65rem;
-    grid-template-areas: "intro" "order" "gallery" "details" "guide";
+    grid-template-areas: "intro" "gallery" "order" "details" "guide";
   }
 
   .trial-intro { grid-area: intro; min-width: 0; }
@@ -220,10 +206,6 @@ const faqs = [
   .trial-origin { margin: 0 0 .45rem; font-size: .7rem; }
   .trial-origin::before { width: 16px; }
   .trial-intro-copy { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
-  .trial-intro-action { min-height: 44px; margin-top: .55rem; padding: .4rem .85rem; font-size: .82rem; }
-  .trial-rating { display: flex; width: fit-content; min-height: 44px; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; margin: 0 0 .25rem; color: var(--muted); font-size: .8rem; line-height: 1.4; }
-  .trial-rating strong { color: var(--forest); }
-  .trial-rating span { color: var(--honey-dark); font-size: 1.05rem; letter-spacing: .07em; }
   .trial-order-slot { grid-area: order; min-width: 0; }
   .trial-gallery-slot { grid-area: gallery; min-width: 0; }
   .trial-shopping-details { grid-area: details; min-width: 0; font-size: .9rem; line-height: 1.45; }
@@ -325,13 +307,6 @@ const faqs = [
   .trial-dairy p:not(.eyebrow) { margin-bottom: 0; color: var(--muted); font-size: .9rem; line-height: 1.5; }
   .trial-dairy a { font-size: .85rem; }
   .trial-section { padding-block: clamp(1.5rem, 3vw, 2.5rem); }
-  .trial-review-status { margin-bottom: .85rem; color: var(--muted); }
-  .trial-review { padding: clamp(1rem, 3vw, 1.5rem); background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius-md); }
-  .trial-review-score { display: flex; gap: .55rem; align-items: center; margin: 0 0 .5rem; color: var(--forest); }
-  .trial-review-score span { color: var(--honey-dark); letter-spacing: .08em; }
-  .trial-review h3 { margin-bottom: .25rem; font-size: 1.35rem; }
-  .trial-review > p:not(.trial-review-score) { margin-bottom: .65rem; color: var(--muted); font-size: .9rem; }
-  .trial-review blockquote { margin: 0; }
   .trial-questions :global(.faq-list) { gap: 0; border-top: 1px solid var(--line); }
   .trial-questions :global(.faq-list details) { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
   .trial-questions :global(.faq-list details:hover) { transform: none; }
@@ -345,6 +320,7 @@ const faqs = [
   .trial-final .button { flex: 0 0 auto; }
 
   @media (max-width: 739px) {
+    .trial-gallery-slot :global(.gallery-slide img) { aspect-ratio: 1.8 / 1; }
     .trial-shopping-details { margin-top: .35rem; }
     .trial-final { gap: .8rem; }
   }
@@ -363,16 +339,15 @@ const faqs = [
     }
 
     .trial-intro h1 { font-size: clamp(2.05rem, 3.4vw, 3.2rem); }
-    .trial-intro .trial-intro-action { display: none; }
     .trial-guide-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; }
   }
 
   @media (min-width: 1000px) {
     .trial-hero-grid {
       column-gap: clamp(1.25rem, 2.15vw, 2rem);
-      grid-template-columns: minmax(0, 1.48fr) minmax(0, .86fr) minmax(17.5rem, .94fr);
-      grid-template-areas: "gallery intro order" "gallery details order" "guide guide order";
-      grid-template-rows: auto 1fr auto;
+      grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr);
+      grid-template-areas: "intro order" "gallery order" "details order" "guide order";
+
     }
     .trial-guide { border-top: 1px solid var(--line); margin-top: .3rem; padding-top: 1.2rem; }
   }

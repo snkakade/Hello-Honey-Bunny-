@@ -1,4 +1,3 @@
-document.documentElement.classList.add("js");
 const toggle = document.querySelector(".nav-toggle");
 const nav = document.querySelector("#site-nav");
 const mobile = matchMedia("(max-width: 980px)");

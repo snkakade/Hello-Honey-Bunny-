@@ -9,6 +9,20 @@ if (analytics) {
   const settings = document.querySelector("[data-consent-settings]");
   const preferences = manager.querySelector("form");
   let managerTrigger;
+  const orderConsentMount = document.querySelector("[data-order-consent-mount]");
+  const compactConsent = matchMedia("(max-width: 739px)");
+  const footerConsentMount = banner.parentElement;
+
+  function placeConsent() {
+    const inline = compactConsent.matches && orderConsentMount && !banner.hasAttribute("data-footer-preferences");
+    const mount = inline ? orderConsentMount : footerConsentMount;
+    if (banner.parentElement !== mount) mount.append(banner);
+    banner.toggleAttribute("data-order-preferences", !!inline);
+  }
+  if (orderConsentMount) {
+    placeConsent();
+    compactConsent.addEventListener("change", placeConsent);
+  }
   const startedForms = new WeakSet();
   const viewedSections = new Set();
   const scrollMarks = new Set();
@@ -68,6 +82,7 @@ if (analytics) {
     fields.advertising.checked = !!saved.advertising;
     fields.personalization.checked = !!saved.personalization;
     banner.toggleAttribute("data-footer-preferences", inFooter);
+    placeConsent();
     settings.setAttribute("aria-expanded", String(inFooter));
     summary.hidden = true;
     manager.hidden = false;
@@ -79,6 +94,7 @@ if (analytics) {
     manager.hidden = true;
     summary.hidden = false;
     banner.removeAttribute("data-footer-preferences");
+    placeConsent();
     settings.setAttribute("aria-expanded", "false");
     banner.hidden = !!choices;
     if (managerTrigger === settings || !banner.hidden) managerTrigger?.focus({ preventScroll: true });

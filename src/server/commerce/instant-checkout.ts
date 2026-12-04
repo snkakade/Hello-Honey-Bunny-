@@ -14,6 +14,13 @@ export async function reserveGuestCheckout(db: CommerceDb, request: GuestRequest
   if (request.quote_id || request.declined_at || request.expires_at <= now) return request;
 
   const price = guestPrice(request);
+  if (price.items[0]?.quantity > 1) {
+    const migration = await statement(db, "SELECT count(*) AS trigger_count FROM sqlite_master WHERE type='trigger' AND name IN ('reserve_checkout_extra_packs','release_checkout_extra_packs')").first<{trigger_count: number}>();
+    if (migration?.trigger_count !== 2) throw new Error("Multiple-pack checkout is unavailable");
+  }
+  // Legacy quote storage requires a positive delivery column. Collection orders
+  // use the milk subtotal for payment, GA4, and customer receipts.
+  const storedDeliveryPaise = price.deliveryFeePaise || 1;
   const buyer = `guest-${request.id}`;
   const date = request.method === "delivery" ? trialDeliveryWindow(new Date(now * 1000)).serviceDate
     : new Date((now + 19800) * 1000).toISOString().slice(0, 10);
@@ -22,12 +29,11 @@ export async function reserveGuestCheckout(db: CommerceDb, request: GuestRequest
     await db.batch([
       releaseUnusedCheckoutStock(db, now),
       statement(db, "INSERT OR IGNORE INTO pricing_versions VALUES (?,?,?)", price.pricingVersion, price.catalogSnapshot, now),
-      statement(db, "INSERT OR IGNORE INTO delivery_rates VALUES (?,?,?)", price.pricingVersion, request.pin, price.deliveryFeePaise),
       statement(db, `INSERT OR IGNORE INTO customers (id,verified_contact) SELECT ?,? FROM checkout_requests WHERE ${eligible}`,
         buyer, buyer, request.id, now),
       statement(db, `INSERT INTO quotes (id,customer_id,pin,pricing_version,items,subtotal_paise,delivery_paise,total_paise,expires_at,approved_at)
         SELECT id,?,pin,?,?,?,?,?,?,? FROM checkout_requests WHERE ${eligible}`,
-        buyer, price.pricingVersion, JSON.stringify(price.items), price.subtotalPaise, price.deliveryFeePaise, price.totalPaise,
+        buyer, price.pricingVersion, JSON.stringify(price.items), price.subtotalPaise, storedDeliveryPaise, price.subtotalPaise + storedDeliveryPaise,
         now + 900, now, request.id, now),
       statement(db, `INSERT INTO checkout_stock_holds (quote_id,product_id)
         SELECT id,product_id FROM checkout_requests WHERE ${eligible}`, request.id, now),

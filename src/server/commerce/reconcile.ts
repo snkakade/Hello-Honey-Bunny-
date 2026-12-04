@@ -22,8 +22,8 @@ export async function reconcileOrder(db: CommerceDb, order: Order, payment: Prov
     await db.batch([
       ...(status === "CAPTURED" ? [statement(db, `INSERT OR IGNORE INTO checkout_stock_holds (quote_id,product_id)
         SELECT r.quote_id,r.product_id FROM released_checkout_holds r
-        JOIN orders o ON o.quote_id=r.quote_id JOIN checkout_stock s ON s.product_id=r.product_id
-        WHERE o.id=? AND o.fulfilment_status='AWAITING_PAYMENT' AND s.available>0
+        JOIN orders o ON o.quote_id=r.quote_id JOIN checkout_stock s ON s.product_id=r.product_id JOIN quotes q ON q.id=r.quote_id
+        WHERE o.id=? AND o.fulfilment_status='AWAITING_PAYMENT' AND s.available>=COALESCE(json_extract(q.items,'$[0].quantity'),1)
         AND NOT EXISTS (SELECT 1 FROM checkout_stock_holds WHERE quote_id=r.quote_id)`, order.id)] : []),
       statement(db, "INSERT OR IGNORE INTO payments (id,order_id,amount_paise,captured_at) VALUES (?,?,?,?)",
         payment.id, order.id, payment.amount, payment.created_at),

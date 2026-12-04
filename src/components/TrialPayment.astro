@@ -1,6 +1,6 @@
 ---
 import CheckoutAddressSearch from "./CheckoutAddressSearch.astro";
-import { site, whatsappUrl } from "../config/site";
+import { site, whatsappUrl, withBase } from "../config/site";
 
 const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk subscription.");
 ---
@@ -13,30 +13,30 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
   <form id="trial-payment-form" hidden>
     <fieldset>
       <legend>How would you like your milk?</legend>
-      <label class="checkout-option">
+      <label class="checkout-option" data-delivery-option>
         <input type="radio" name="fulfilment" value="delivery" checked />
         <span><strong>Deliver to me</strong><small id="trial-checkout-delivery-date"></small></span>
         <strong data-option-delivery-fee></strong>
       </label>
       <label class="checkout-option">
         <input type="radio" name="fulfilment" value="pickup" />
-        <span><strong>Pick it up</strong><small>{site.collectionArea} · collect until midnight.</small></span>
+        <span><strong>Pick it up</strong><small>{site.collectionArea} · <span data-collection-timing></span></small></span>
       </label>
       <label class="checkout-option">
         <input type="radio" name="fulfilment" value="courier" />
-        <span><strong>Book your own Porter</strong><small>{site.collectionArea} · handover until midnight. Pay Porter separately.</small></span>
+        <span><strong>Book your own Porter</strong><small>{site.collectionArea} · <span data-collection-timing></span> Pay Porter separately.</small></span>
       </label>
     </fieldset>
     <p class="checkout-status" id="trial-collection-note" hidden>We’ll send handover details after payment.</p>
     <p class="checkout-status" id="trial-delivery-quote-status" role="status" hidden></p>
     <button type="button" class="checkout-back" id="trial-delivery-retry" hidden>Retry delivery quote</button>
-    <details class="checkout-price-details" id="trial-active-totals" hidden>
-      <summary><span><span data-active-pack></span> · Total</span><strong data-active-total></strong></summary>
+    <div class="checkout-price-details checkout-totals" id="trial-active-totals" hidden>
       <dl class="checkout-breakdown">
-        <div><dt>Milk</dt><dd data-active-subtotal></dd></div>
+        <div><dt>Milk · <span data-active-pack></span></dt><dd data-active-subtotal></dd></div>
         <div><dt>Delivery fee</dt><dd data-active-delivery></dd></div>
+        <div><dt><strong>Total</strong></dt><dd><strong data-active-total></strong></dd></div>
       </dl>
-    </details>
+    </div>
     <div class="checkout-fields" id="trial-checkout-contact-fields" hidden>
       <label for="trial-checkout-phone">Mobile number</label>
       <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
@@ -65,6 +65,7 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
   <button class="button button-light" id="trial-payment-refresh" type="button" hidden>Check status</button>
   <button class="button button-accent" id="trial-payment-pay" type="button" data-analytics-location="trial_razorpay_pay" data-analytics-label="Pay with Razorpay" hidden>Pay with Razorpay</button>
   <p class="checkout-status" id="trial-payment-status" role="status"></p>
+  <a class="checkout-back checkout-help" href={withBase("/contact")} data-analytics-location="trial_checkout" data-analytics-label="Get help with your order">Order help, cancellations and refunds</a>
 </section>
 
 <section class="checkout-panel" id="trial-subscription-checkout" aria-labelledby="trial-subscription-checkout-title" hidden>
@@ -82,6 +83,11 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
         <div><dt>Delivery fee</dt><dd data-subscription-delivery></dd></div>
       </dl>
     </details>
+    <div class="subscription-terms">
+      <p data-subscription-cycles></p>
+      <p><strong>First delivery.</strong> We’ll confirm your first delivery date and window after payment.</p>
+      <p><strong>Renewals.</strong> <a href={subscriptionHelp} data-analytics-location="trial_subscription_terms" data-analytics-label="Ask about subscription renewal">Message us</a> before your next charge to request a pause or cancellation.</p>
+    </div>
     <div class="checkout-fields">
       <label for="trial-subscription-name">Full name</label>
       <input id="trial-subscription-name" type="text" autocomplete="name" placeholder="Enter your full name" minlength="2" maxlength="100" required />
@@ -99,10 +105,6 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
           <input id="trial-subscription-location" type="text" maxlength="160" placeholder="e.g. your housing society" />
         </details>
       </div>
-    </div>
-    <div class="subscription-terms">
-      <p><strong>First delivery.</strong> We’ll arrange the first drop after your first payment clears.</p>
-      <p><strong>Renewals.</strong> <a href={subscriptionHelp} data-analytics-location="trial_subscription_terms" data-analytics-label="Ask about subscription renewal">Message us</a> before your next charge to request a pause or cancellation.</p>
     </div>
     <label class="checkout-option subscription-consent">
       <input type="checkbox" required />
@@ -131,6 +133,7 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
   fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   legend { margin-bottom: .5rem; font-size: var(--checkout-label); font-weight: 650; }
   .checkout-option { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: .5rem; padding: .65rem; margin-bottom: .4rem; min-height: 44px; border: 1px solid rgba(255, 250, 240, .36); border-radius: var(--radius-sm); cursor: pointer; }
+  .checkout-option[hidden] { display: none; }
   .checkout-option:has(input:checked) { border-color: var(--milk); background: var(--milk); color: var(--forest-deep); }
   .checkout-option input { margin: .25em 0 0; accent-color: var(--forest-deep); }
   .checkout-option strong { font-size: var(--checkout-label); }
@@ -172,7 +175,7 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
   :is(.checkout-price-details, .checkout-optional-details)[open] summary::after { transform: rotate(225deg); }
   .checkout-price-details strong { margin-inline-start: auto; font-size: 1rem; font-variant-numeric: tabular-nums; }
   .checkout-price-details .checkout-breakdown { margin: 0 0 .6rem; font-size: var(--checkout-note); }
-  .checkout-price-details .checkout-breakdown div:last-child { border: 0; padding: 0; font-weight: inherit; }
+  details.checkout-price-details .checkout-breakdown div:last-child { border: 0; padding: 0; font-weight: inherit; }
   .checkout-optional-details { font-size: var(--checkout-note); }
   .checkout-optional-details:not([open]) > :not(summary) { display: none; }
   .checkout-optional-details label { display: block; margin-block: 0 .4rem; }
@@ -181,4 +184,5 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
   .button[hidden] { display: none; }
   .checkout-status { margin: .65rem 0 0; font-size: var(--checkout-note); line-height: 1.45; overflow-wrap: anywhere; }
   .checkout-status:empty { margin: 0; }
+  .checkout-help { display: inline-flex; align-items: center; min-height: 44px; }
 </style>

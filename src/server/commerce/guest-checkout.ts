@@ -61,17 +61,19 @@ export async function guestStatus(db: CommerceDb, request: GuestRequest) {
   };
 }
 
-export async function submitGuest(db: CommerceDb, env: PricingEnv, body: Record<string, unknown>, hash: string) {
+export async function submitGuest(db: CommerceDb, env: PricingEnv, body: Record<string, unknown>, hash: string, allowUnlistedCollection = false) {
   const { pinCode, productId, method } = body;
+  const quantity = body.quantity ?? 1;
   const phone = typeof body.phone === "string" ? body.phone.trim().replace(/[\s-]/g, "").replace(/^(?:\+91|0091)/, "") : "";
   const address = fullDeliveryAddress(body.house, body.address);
-  if (typeof pinCode !== "string" || !pinPattern.test(pinCode) || !productIds.some(id => id === productId) ||
+  if (typeof pinCode !== "string" || (pinCode !== "" || method === "delivery") && !pinPattern.test(pinCode) ||
+      typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > 24 || !productIds.some(id => id === productId) ||
       !isFulfilmentMethod(method) || !/^[6-9]\d{9}$/.test(phone) || (method === "delivery" && !address)) {
     return { status: 400, data: { error: "Enter a valid mobile number and, for delivery, your house or flat and street address." } };
   }
   const savedAddress = method === "delivery" ? address : null;
   const pricing = await readPricing(env);
-  const quote = calculateQuote(pricing, pinCode, [{ productId, quantity: 1 }]);
+  const quote = calculateQuote(pricing, pinCode, [{ productId, quantity }], allowUnlistedCollection && method !== "delivery");
   if (!quote) return { status: 409, data: { error: "Online checkout is unavailable for this PIN." } };
   const total = guestTotals(quote.subtotalPaise, quote.deliveryFeePaise, method).totalPaise;
   if (body.expectedTotalPaise !== total) {
@@ -86,7 +88,7 @@ export async function submitGuest(db: CommerceDb, env: PricingEnv, body: Record<
     JSON.stringify({ ...quote, pricingVersion, catalogSnapshot }), nowSeconds() + 7200).run();
   const saved = await guestByHash(db, hash);
   if (!saved || saved.pin !== pinCode || saved.product_id !== productId || saved.method !== method ||
-      saved.phone !== "+91" + phone || saved.address !== savedAddress) {
+      saved.phone !== "+91" + phone || saved.address !== savedAddress || guestPrice(saved).items[0]?.quantity !== quantity) {
     return { status: 409, data: { error: "This checkout already has a request. Check its status first." } };
   }
   return { status: 201, data: await guestStatus(db, saved) };

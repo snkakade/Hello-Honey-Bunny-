@@ -1,6 +1,6 @@
 ---
 import { navItems, withBase } from "../config/site";
-interface Props { activePage?: string; batchCtaHref?: string }
+interface Props { activePage?: string; batchCtaHref?: string | null }
 const { activePage = "", batchCtaHref = withBase("/request-a-batch") } = Astro.props;
 ---
 <header class="site-header">
@@ -15,7 +15,7 @@ const { activePage = "", batchCtaHref = withBase("/request-a-batch") } = Astro.p
     </button>
     <nav class="site-nav" id="site-nav" aria-label="Main navigation" data-lenis-prevent>
       {navItems.map((item) => <a href={withBase(item.href)} aria-current={activePage === item.page ? "page" : undefined}>{item.label}</a>)}
-      <a class="button button-primary nav-cta" href={batchCtaHref} aria-current={activePage === "request" ? "page" : undefined} data-analytics-location="header" data-analytics-label="Check Current Batch">Check Current Batch</a>
+      {batchCtaHref && <a class="button button-primary nav-cta" href={batchCtaHref} aria-current={activePage === "request" ? "page" : undefined} data-analytics-location="header" data-analytics-label="Check Current Batch">Check Current Batch</a>}
     </nav>
   </div>
 </header>

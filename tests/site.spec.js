@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { googleAddressFixture } from "./fixtures/address-autocomplete.js";
 import AxeBuilder from "@axe-core/playwright";
 import { readFile } from "node:fs/promises";
-import { subscriptionQuote, trialDeliveryWindow } from "../src/data/trial.ts";
+import { subscriptionQuote, trialCollectionEstimate, trialDeliveryEstimate, trialDeliveryWindow } from "../src/data/trial.ts";
 import { prepareRazorpayOrder } from "../src/server/checkout.ts";
 import { oneOffDeliveryPaise } from "../src/server/delivery.ts";
 
@@ -67,18 +67,17 @@ test("sitemap and robots expose canonical production URLs only", async ({ reques
 });
 
 test("paid trial page is noindex and prepares a qualified milk enquiry", async ({ page }) => {
-  await page.route("**/api/delivery-estimate?pin=*", route => route.fulfill({ json: { feePaise: null } }));
+  await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: route.request().postDataJSON().pinCode === "411008" ? { enabled: true, deliveryAvailable: true, stockAvailable: true, subtotalPaise: 26500, deliveryFeePaise: 7050 } : { enabled: false, deliveryAvailable: false } }));
   await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
   await page.route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp handoff" }));
   const response = await page.goto("/try-fresh-goat-milk-in-pune"); expect(response.status()).toBe(200);
   await expect(page.locator("h1")).toHaveText("Buy goat milk in Pune");
   await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow");
-  await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://hellohoneybunny.com/fresh-goat-milk");
-  await expect(page.locator("main")).toContainText("No subscription required");
+  await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://hellohoneybunny.com/try-fresh-goat-milk-in-pune");
+  await expect(page.locator("main")).toContainText("One-time orders and subscriptions");
   const hero = page.getByRole("region", { name: "Buy goat milk in Pune" });
-  const rating = hero.getByRole("link", { name: "5.0 Preview" });
-  await expect(rating).toHaveAttribute("href", "#trial-reviews");
-  await expect(page.getByRole("region", { name: "Customer reviews" })).toContainText("Fictional example");
+  await expect(hero).not.toContainText("5.0");
+  await expect(page.locator("main")).not.toContainText("Fictional example");
   await expect(hero.getByText("Keep refrigerated and follow the guidance for your batch.", { exact: true })).toBeVisible();
   const payment = hero.getByRole("region", { name: "Payment methods" });
   for (const name of ["UPI", "Visa", "Mastercard", "RuPay"]) {
@@ -90,7 +89,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect.poll(() => logos.evaluateAll(images => images.every(image => image.naturalWidth > 0))).toBe(true);
   await expect(page.getByRole("radio", { name: "500 ml" })).toBeChecked();
   await expect(page.locator("#trial-pack-price")).toHaveText("₹265");
-  await expect(page.getByRole("banner").getByRole("link", { name: "Check Current Batch" })).toHaveAttribute("href", "#trial-request");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Check Current Batch" })).toHaveCount(0);
 
   const gallery = page.getByRole("region", { name: "Goat milk product gallery" });
   await expect(gallery.locator("figcaption")).toHaveCount(0);
@@ -130,12 +129,12 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await page.locator("summary").getByText("Delivery and pickup", { exact: true }).click();
   await page.getByRole("link", { name: "Check my delivery PIN code" }).click();
   await expect(pin).toBeFocused();
-  await expect(page.getByRole("link", { name: "Request more items" })).toHaveAttribute("href", "/request-a-batch?product=fresh-goat-milk");
+  await expect(page.getByRole("link", { name: "Request paneer" })).toHaveAttribute("href", "/request-a-batch?product=fresh-goat-milk");
 
   await checkDelivery.click();
   await expect(pin).toBeFocused();
   await expect(result).toHaveText("Enter a valid delivery PIN code.");
-  await pin.fill("4110387");
+  await pin.fill("41103");
   await checkDelivery.click();
   await expect(result).toHaveText("Enter a valid delivery PIN code.");
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
@@ -159,7 +158,6 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(result).toContainText("Online checkout isn’t available");
   await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
 
-  await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 7050 } }));
   await pin.fill("411008");
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
   await expect(page.locator("#trial-form")).not.toContainText("₹70.50");
@@ -205,7 +203,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   }]);
 });
 
-test("the 8 pm delivery cutoff follows IST and confirmed stock expires", async ({ page }) => {
+test("delivery and pickup give realistic estimates across midnight and the 8 pm cutoff", async ({ page }) => {
   expect(trialDeliveryWindow(new Date("2026-11-30T19:59:59+05:30"))).toMatchObject({ date: "30 November", sameDay: true });
   expect(trialDeliveryWindow(new Date("2026-11-30T20:00:00+05:30"))).toMatchObject({ date: "1 December", sameDay: false });
   expect(trialDeliveryWindow(new Date("2026-12-01T00:00:00+05:30"))).toMatchObject({ date: "1 December", sameDay: true });
@@ -214,11 +212,9 @@ test("the 8 pm delivery cutoff follows IST and confirmed stock expires", async (
   await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: { enabled: false, subtotalPaise: 26500, deliveryFeePaise: 4800 } }));
   await page.clock.install({ time: new Date("2026-11-30T19:59:00+05:30") });
   await page.goto("/try-fresh-goat-milk-in-pune");
-  const stock = page.locator("#trial-stock");
-  await expect(stock).toBeHidden();
-  await stock.evaluate(el => { el.dataset.stockUntil = "2026-11-30T20:00:00+05:30"; });
-  await page.clock.fastForward(15_000);
-  await expect(stock).toBeVisible();
+  const overnight = new Date("2026-12-01T00:20:00+05:30");
+  expect(trialDeliveryEstimate(overnight)).toContain("Estimated today, 1 December");
+  expect(trialCollectionEstimate(overnight)).not.toContain("until midnight");
   await page.getByLabel("Delivery PIN code").fill("411008");
   await expect(page.locator("#trial-form")).not.toContainText("Estimated");
   await page.getByRole("button", { name: "Continue to checkout" }).click();
@@ -227,7 +223,6 @@ test("the 8 pm delivery cutoff follows IST and confirmed stock expires", async (
   await page.clock.fastForward(60_000);
   await expect(estimate).toHaveText("Estimated tomorrow, 1 December.");
   await page.getByRole("button", { name: "Back to pack" }).click();
-  await expect(stock).toBeHidden();
 });
 
 test("subscription choices show a four-week total and bottle-return credit and hand off for a quote", async ({ page }) => {
@@ -445,9 +440,8 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
 });
 
 test("landing analytics reports funnel steps without leaking entered PINs or URL fields", async ({ page }) => {
-  await page.route("**/api/delivery-estimate?pin=*", route => route.fulfill({ json: { feePaise: null } }));
+  await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: route.request().postDataJSON().pinCode === "411008" ? { enabled: true, deliveryAvailable: true, stockAvailable: true, subtotalPaise: 26500, deliveryFeePaise: 7050 } : { enabled: false, deliveryAvailable: false } }));
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
-  await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 7050 } }));
   await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp handoff" }));
   const handoffs = [];
   await page.exposeFunction("captureOrderIntent", payload => handoffs.push(payload));
@@ -476,7 +470,7 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
   expect(events.filter(entry => entry[1] === "page_view")).toHaveLength(1);
   expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
-    "pack_selected", "faq_open", "gallery_image_view", "delivery_check_result", "delivery_quote_result"
+    "pack_selected", "faq_open", "gallery_image_view", "delivery_check_result", "checkout_eligibility"
   ]));
   expect(events.find(entry => entry[1] === "page_view")[2]).toMatchObject({
     content_group: "buying_landing", page_location: expect.stringContaining("utm_source=example&utm_campaign=launch")
@@ -535,15 +529,18 @@ test("one bottom cookie banner opens inline preferences and saves choices", asyn
   await expect(banner).toHaveCount(1);
   await expect(banner).toBeVisible();
   await expect(banner.getByRole("button")).toHaveText(["Accept All", "Customise"]);
-  await expect(banner).toHaveCSS("position", "fixed");
-  const { y, height } = await banner.boundingBox();
-  expect(700 - y - height).toBeLessThanOrEqual(12);
-  expect(height).toBeLessThan(125);
+  await expect(banner).toHaveCSS("position", "static");
+  const button = page.getByRole("button", { name: "Check delivery PIN code" });
+  await button.scrollIntoViewIfNeeded();
+  const buttonBox = await button.boundingBox();
+  const bannerBox = await banner.boundingBox();
+  expect(buttonBox.y + buttonBox.height).toBeLessThan(bannerBox.y);
+  expect(bannerBox.height).toBeLessThan(125);
   await customise.click();
   await expect(manager).toBeVisible();
   await expect(banner.locator(".cookie-choice")).toHaveCount(4);
   await expect(manager.getByRole("heading", { name: "Cookie settings" })).toBeFocused();
-  await expect(banner).toHaveCSS("position", "fixed");
+  await expect(banner).toHaveCSS("position", "static");
   await page.keyboard.press("Escape");
   await expect(customise).toBeFocused();
   await customise.click();
@@ -576,15 +573,16 @@ test("Lenis aligns section links below the header and respects reduced motion", 
   }, target);
   await expect(root).toHaveClass(/\blenis\b/);
   await expect(root).toHaveCSS("scroll-behavior", "auto");
-  await page.locator("a.trial-rating").click();
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#main$/);
+  await expect(page.locator("#main")).toBeFocused();
   await page.evaluate(() => history.back());
-  await expect(page).not.toHaveURL(/#trial-reviews$/);
+  await expect(page).not.toHaveURL(/#main$/);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(2);
-  await page.locator("a.trial-rating").click();
-  await expect(page).toHaveURL(/#trial-reviews$/);
-  await expect.poll(() => offset("trial-reviews")).toBeLessThan(2);
-  await expect(page.locator("#trial-reviews")).toBeFocused();
-  await page.locator(".trial-intro-action").click();
+  await page.getByRole("link", { name: "Choose your pack" }).click();
   await expect.poll(() => offset("trial-request")).toBeLessThan(2);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(root).not.toHaveClass(/\blenis\b/);

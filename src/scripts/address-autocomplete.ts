@@ -70,14 +70,19 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
   const address = form.querySelector<HTMLTextAreaElement>('textarea[autocomplete="street-address"]');
   if (!row || !address || row.dataset.started) return;
   row.dataset.started = "true";
+  const input = row.querySelector<HTMLInputElement>("[data-address-input]")!;
+  const status = row.querySelector<HTMLElement>("[data-address-search-status]")!;
+  row.hidden = false;
+  input.disabled = true;
   library ??= loadPlaces().catch(() => null);
   const places = await library;
-  if (!places?.AutocompleteSuggestion || !places.AutocompleteSessionToken) return;
-
-  const input = row.querySelector<HTMLInputElement>("[data-address-input]")!;
+  if (!places?.AutocompleteSuggestion || !places.AutocompleteSessionToken) {
+    row.hidden = true;
+    return;
+  }
+  input.disabled = false;
   const results = row.querySelector<HTMLElement>("[data-address-results]")!;
   const list = row.querySelector<HTMLUListElement>("[data-address-list]")!;
-  const status = row.querySelector<HTMLElement>("[data-address-search-status]")!;
   const manual = row.querySelector<HTMLButtonElement>("[data-address-manual]")!;
   const landmark = form.querySelector<HTMLInputElement>("#trial-subscription-location");
   let session: SessionToken | undefined;
@@ -86,7 +91,6 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
   let selectionRevision = 0;
   let options: Prediction[] = [];
   let activeIndex = -1;
-  row.hidden = false;
 
   const closeResults = () => {
     queryRevision++;

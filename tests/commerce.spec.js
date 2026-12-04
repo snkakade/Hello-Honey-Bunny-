@@ -195,7 +195,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     access = route.request().headers().authorization;
     expect(access).toMatch(/^Bearer [a-f0-9]{64}$/);
     expect(route.request().postDataJSON()).toEqual({
-      pinCode: "411008", productId: "MILK-500", method: "courier", phone: "9990000000", expectedTotalPaise: 26500
+      pinCode: "411008", productId: "MILK-500", quantity: 1, method: "courier", phone: "9990000000", expectedTotalPaise: 26500
     });
     return route.fulfill({ json: quote });
   });
@@ -221,13 +221,13 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   const box = page.locator("#trial-online-payment");
   await expect(box).toBeVisible();
-  await expect(box).toContainText(/Estimated (tomorrow|within 2 hours)/);
+  await expect(box).toContainText(/Estimated (today|tomorrow|within 2 hours)/);
   await expect(box.locator("[data-active-total]")).toHaveText("₹313");
   await expect(box.getByLabel("Delivery address", { exact: true })).toBeVisible();
   await expect(box.getByLabel("House name or house/flat number")).toHaveJSProperty("required", true);
   await expect(box.getByLabel("Mobile number")).toHaveJSProperty("required", true);
   await box.getByRole("radio", { name: /pick it up/i }).check();
-  await expect(box).toContainText("until midnight");
+  await expect(box).toContainText("Baner, Pune");
   await expect(box.locator("[data-active-total]")).toHaveText("₹265");
   await box.getByRole("radio", { name: /book your own porter/i }).check();
   await expect(box.locator("[data-active-total]")).toHaveText("₹265");
@@ -254,7 +254,7 @@ test("unlisted PIN keeps WhatsApp and a listed PIN can review prices with paymen
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.route("**/api/delivery-estimate?pin=411021", route => route.fulfill({ json: { feePaise: null } }));
   await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 4800 } }));
-  await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: { enabled: false, subtotalPaise: 26500, deliveryFeePaise: 4800 } }));
+  await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: route.request().postDataJSON().pinCode === "411021" ? { enabled: false, deliveryAvailable: false } : { enabled: false, subtotalPaise: 26500, deliveryFeePaise: 4800 } }));
   await page.goto("/try-fresh-goat-milk-in-pune");
   await page.getByLabel("Delivery PIN code").fill("411021");
   await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
@@ -303,7 +303,7 @@ test("quote status is restricted to its owner and reports expiry", async () => {
 test("guest checkout reserves inventory and sends only the server-approved amount to Razorpay", async () => {
   const { createHash, generateKeyPairSync } = await import("node:crypto");
   const db = new DatabaseSync(":memory:");
-  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock", "0004_subscription_checkout", "0005_subscription_delivery_details", "0006_checkout_recovery", "0007_subscription_delivery_measurement"]) {
+  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock", "0004_subscription_checkout", "0005_subscription_delivery_details", "0006_checkout_recovery", "0007_subscription_delivery_measurement", "0009_checkout_hold_quantities"]) {
     db.exec(readFileSync(new URL(`../migrations/${migration}.sql`, import.meta.url), "utf8"));
   }
   const now = Math.floor(Date.now() / 1000);
@@ -456,10 +456,12 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(attempts.filter(attempt => attempt.state === "approved")).toHaveLength(1);
     expect(db.prepare("SELECT COUNT(*) AS total FROM checkout_stock_holds").get().total).toBe(1);
 
-    const oneLitre = { ...details, productId: "MILK-1L", expectedTotalPaise: 36500 };
+    db.prepare("UPDATE checkout_stock SET available=2 WHERE product_id='MILK-1L'").run();
+    const oneLitre = { ...details, pinCode: "", productId: "MILK-1L", quantity: 2, expectedTotalPaise: 73000 };
     const litreAccess = "fixture_immediate_live_checkout_for_a_single_litre";
     const direct = await (await send("checkout/guest-request", litreAccess, oneLitre)).json();
-    expect(direct).toMatchObject({ state: "approved", instant: true, totalPaise: 36500 });
+    expect(direct).toMatchObject({ state: "approved", instant: true, totalPaise: 73000, deliveryFeePaise: 0 });
+    expect(db.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-1L'").get().available).toBe(0);
     const directOrder = await send("checkout/create-order", litreAccess, { quoteId: direct.requestId });
     expect(directOrder.status).toBe(201);
     const directIdentity = await directOrder.json();
@@ -468,11 +470,11 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(await recoverExpiredCheckoutStock(binding, razorpayConfig(env))).toMatchObject({ released: 1, errors: 0 });
     expect(await (await send("checkout/guest-options", litreAccess, oneLitre)).json()).toMatchObject({ stockAvailable: true });
     const lateOrder = db.prepare("SELECT * FROM orders WHERE id=?").get(directIdentity.orderId);
-    await reconcileOrder(binding, lateOrder, { id: "pay_late", order_id: "order_def", amount: 36500, currency: "INR",
+    await reconcileOrder(binding, lateOrder, { id: "pay_late", order_id: "order_def", amount: 73000, currency: "INR",
       status: "captured", captured: true, created_at: now });
     expect(db.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-1L'").get().available).toBe(0);
     expect(db.prepare("SELECT fulfilment_status FROM orders WHERE id=?").get(lateOrder.id).fulfilment_status).toBe("CONFIRMED");
-    expect(providerCalls[1]).toMatchObject({ amount: 36500, notes: { sku: "MILK-1L", quantity: "1" } });
+    expect(providerCalls[1]).toMatchObject({ amount: 73000, notes: { sku: "MILK-1L", quantity: "2" } });
 
     const subAccess = "fixture_subscription_session_access_token";
     const sub = { pinCode: "411021", planId: "HHB-500-A14-V1", totalPaise: 343000, cycleCount: 6,
@@ -504,7 +506,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 2 });
     expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 0 });
     expect(conversionCalls.map(call => call.events[0].params)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ transaction_id: lateOrder.id, currency: "INR", value: 365, shipping: 0 }),
+      expect.objectContaining({ transaction_id: lateOrder.id, currency: "INR", value: 730, shipping: 0 }),
       expect.objectContaining({ transaction_id: `sub-${mandate.subscriptionId}`, currency: "INR", value: 3220, shipping: 210, form_type: "subscription" })
     ]));
     expect(conversionCalls.every(call => call.consent.ad_personalization === "DENIED")).toBeTruthy();
@@ -517,9 +519,9 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
 
 test("temporary delivery lookup errors can be retried without a WhatsApp handoff", async ({ page }) => {
   let attempts = 0;
-  await page.route("**/api/delivery-estimate?pin=411016", route => {
+  await page.route("**/api/checkout/guest-options", route => {
     attempts++;
-    return route.fulfill(attempts === 1 ? { status: 503, json: {} } : { json: { feePaise: 12000 } });
+    return route.fulfill(attempts === 1 ? { status: 503, json: {} } : { json: { enabled: true, stockAvailable: true, deliveryAvailable: true, subtotalPaise: 26500, deliveryFeePaise: 12000 } });
   });
   await page.goto("/try-fresh-goat-milk-in-pune");
   await page.getByLabel("Delivery PIN code").fill("411016");

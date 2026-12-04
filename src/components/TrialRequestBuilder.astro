@@ -13,6 +13,7 @@ const placement = whatsAppOnly ? "fresh_milk_order" : "trial_order";
 const initialAction = whatsAppOnly ? "Continue to checkout" : "Check delivery PIN code";
 
 const milk = getProduct("fresh-goat-milk");
+const largePackSaving = trialPacks[0].price * 2 - trialPacks[1].price;
 const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`).join(" or ");
 const fallback = whatsappUrl(whatsAppOnly
   ? "Hello, I’d like to order fresh goat milk from your website. I can share my preferred pack (500 ml or 1 litre) and delivery PIN or collection preference. Please confirm availability and the final total."
@@ -20,7 +21,7 @@ const fallback = whatsappUrl(whatsAppOnly
 ---
 <section class="trial-order" id="trial-request" data-order-mode={mode} aria-labelledby="trial-order-title">
   <h2 id="trial-order-title">Order fresh goat milk</h2>
-  <form id="trial-form" data-trial-product={milk.id} data-analytics-location={placement} novalidate hidden>
+  <form id="trial-form" data-trial-product={milk.id} data-analytics-location={placement} novalidate inert>
     <fieldset>
       <legend>Pack size</legend>
       <div class="pack-options">
@@ -29,6 +30,7 @@ const fallback = whatsappUrl(whatsAppOnly
             <input type="radio" name="pack" value={size} aria-label={size} aria-describedby={`trial-pack-${index}-price`} checked={index === 0} required />
             <strong class="pack-option-size">{size}</strong>
             <span class="pack-option-price" id={`trial-pack-${index}-price`}>₹{price}</span>
+            {!whatsAppOnly && index === 1 && <small class="pack-value">Save ₹{largePackSaving} vs 2 × 500 ml</small>}
           </label>
         ))}
       </div>
@@ -51,9 +53,12 @@ const fallback = whatsappUrl(whatsAppOnly
         </select>
       </div>
     </fieldset>
-    {!whatsAppOnly && <p class="trial-stock" id="trial-stock" data-stock-until={import.meta.env.PUBLIC_TRIAL_STOCK_UNTIL ?? ""} hidden>In stock</p>}
+    {!whatsAppOnly && <div id="trial-quantity-row" class="trial-quantity-row">
+      <label for="trial-quantity">Quantity</label>
+      <select id="trial-quantity" class="area-input">{Array.from({ length: 15 }, (_, i) => <option value={i + 1}>{i + 1}</option>)}</select>
+    </div>}
     <label class="area-label" for="trial-pin">Delivery PIN code</label>
-    <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder={whatsAppOnly ? "e.g. 411038" : undefined} maxlength={whatsAppOnly ? 6 : undefined} aria-describedby={whatsAppOnly ? "trial-pin-result fresh-milk-pin-hint" : "trial-pin-result"} required={!whatsAppOnly} />
+    <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" maxlength={6} aria-describedby={whatsAppOnly ? "trial-pin-result fresh-milk-pin-hint" : "trial-pin-result"} required={!whatsAppOnly} />
     {whatsAppOnly && <p id="fresh-milk-pin-hint" class="pin-hint">For delivery, enter your PIN. For collection, leave it blank.</p>}
     <p id="trial-pin-result" class="pin-result" role="status"></p>
     <p class="pack-total" id="trial-pack-total"><span id="trial-pack-total-label">Pack subtotal</span><output id="trial-pack-price" aria-live="polite" aria-labelledby="trial-pack-total-label">₹{trialPacks[0].price}</output></p>
@@ -62,6 +67,7 @@ const fallback = whatsappUrl(whatsAppOnly
       <p class="bottle-return-credit">Return your glass bottles to receive a credit note for the delivery fee.</p>
     </div>
     <button class="button button-accent" type="submit" data-analytics-location={placement} data-analytics-label={initialAction}>{initialAction}</button>
+    {!whatsAppOnly && <button class="trial-collection" id="trial-collection" type="button" data-analytics-location="trial_order" data-analytics-label="Choose pickup or own Porter">Pickup or own Porter</button>}
   </form>
   <div id="trial-order-fallback">
     <p class="fallback-prices">{packPrices}</p>
@@ -70,13 +76,12 @@ const fallback = whatsappUrl(whatsAppOnly
     </a>
     <a class="trial-subscription-fallback" href={withBase("/goat-milk-subscription")}>Explore subscription options</a>
   </div>
-  <p class="trial-reassurance">{whatsAppOnly ? "We confirm your order on WhatsApp." : "Choose delivery, pickup or your own Porter at checkout."}</p>
+  <p class="trial-reassurance">{whatsAppOnly ? "We confirm your order on WhatsApp." : "Try one pack or stock up. Delivery fees are shown at checkout."}</p>
   {whatsAppOnly ? <WhatsAppMilkCheckout /> : <TrialPayment />}
 </section>
 
 <script>
   import { whatsappUrl } from "../config/site";
-  import { bindDeliveryEstimate } from "../scripts/delivery-estimate";
   import { scrollToSection } from "../scripts/page-scroll";
   import {
     formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks,
@@ -94,7 +99,12 @@ const fallback = whatsappUrl(whatsAppOnly
   const subscription = document.querySelector<HTMLFieldSetElement>("#trial-subscription-options");
   const sizeSelect = document.querySelector<HTMLSelectElement>("#trial-subscription-size");
   const frequencySelect = document.querySelector<HTMLSelectElement>("#trial-subscription-frequency");
-  const stock = document.querySelector<HTMLElement>("#trial-stock");
+  const quantityInput = document.querySelector<HTMLSelectElement>("#trial-quantity");
+  const collection = document.querySelector<HTMLButtonElement>("#trial-collection");
+  const quantity = () => Number(quantityInput?.value ?? 1);
+  const productId = (size: string) => size === "500 ml" ? "MILK-500" : "MILK-1L";
+  type GuestOptions = { enabled: boolean; instant?: boolean; stockAvailable?: boolean; deliveryAvailable?: boolean; subtotalPaise?: number };
+  let guestOptions: GuestOptions | undefined;
   const result = document.querySelector<HTMLElement>("#trial-pin-result");
   const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 
@@ -102,7 +112,7 @@ const fallback = whatsappUrl(whatsAppOnly
     const placement = form.dataset.analyticsLocation ?? "trial_order";
     const whatsAppOnly = form.closest("[data-order-mode]")?.getAttribute("data-order-mode") === "whatsapp";
     const pinPattern = /^[1-9][0-9]{5}$/;
-    type DeliveryState = "idle" | "checking" | "eligible" | "manual" | "error";
+    type DeliveryState = "idle" | "checking" | "eligible" | "review" | "manual" | "sold_out" | "error";
     let deliveryState: DeliveryState = "idle";
     let lookupRevision = 0;
     let measuredEligibility = "";
@@ -114,7 +124,7 @@ const fallback = whatsappUrl(whatsAppOnly
     };
     const renderDeliveryCheck = () => {
       pinInput.removeAttribute("aria-invalid");
-      button.disabled = deliveryState === "checking";
+      button.disabled = deliveryState === "checking" || deliveryState === "sold_out";
       if (reassurance && !form.hidden) reassurance.hidden = deliveryState === "manual" || deliveryState === "error";
       result.textContent = "";
       delete result.dataset.state;
@@ -134,10 +144,18 @@ const fallback = whatsappUrl(whatsAppOnly
           labelButton("Continue to checkout");
           break;
         }
+        case "review":
+          result.textContent = "Delivery can be quoted. Online payment is currently unavailable.";
+          labelButton("Continue to checkout");
+          break;
         case "manual":
           result.textContent = "Online checkout isn’t available for this PIN. Ask us about delivery or pickup.";
           result.dataset.state = "manual_check";
           labelButton("Ask on WhatsApp");
+          break;
+        case "sold_out":
+          result.textContent = "That quantity is unavailable. Try fewer packs or a different size.";
+          labelButton("Unavailable");
           break;
         case "error":
           result.textContent = "We couldn’t check delivery right now. Please try again.";
@@ -153,22 +171,37 @@ const fallback = whatsappUrl(whatsAppOnly
     let planLookup: AbortController | undefined;
     const planIdFor = (order: Extract<TrialSelection, { kind: "subscription" }>) =>
       `HHB-${order.sizeMl}-${order.frequency === "daily" ? "D28" : "A14"}-V1`;
-    const estimateDelivery = bindDeliveryEstimate(null, () => {}, pin => pinPattern.test(pin));
     const updateDeliveryEligibility = async () => {
       const pin = pinInput.value.trim();
       const revision = ++lookupRevision;
       const order = selection();
       const planId = order?.kind === "subscription" ? planIdFor(order) : "";
       planLookup?.abort();
+      guestOptions = undefined;
       deliveryState = pinPattern.test(pin) ? "checking" : "idle";
       renderDeliveryCheck();
       const isValid = deliveryState === "checking";
       let next: DeliveryState = "idle";
       if (!planId) {
-        const estimate = await estimateDelivery(pin);
-        if (isValid) next = estimate === "estimated" ? "eligible" : estimate === "unlisted" ? "manual" : "error";
+        if (isValid && order?.kind === "one_off") {
+          const controller = planLookup = new AbortController();
+          next = "error";
+          try {
+            const response = await fetch("/api/checkout/guest-options", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pinCode: pin, productId: productId(order.size), quantity: quantity() }),
+              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+            });
+            if (response.ok && revision === lookupRevision) {
+              guestOptions = await response.json() as GuestOptions;
+              const available = guestOptions.deliveryAvailable;
+              next = available === false ? "manual" :
+                guestOptions.stockAvailable === false ? "sold_out" :
+                guestOptions.enabled ? "eligible" : Number.isSafeInteger(guestOptions.subtotalPaise) ? "review" : "manual";
+            }
+          } catch { /* The retry stays on the buying page. */ }
+        }
       } else {
-        void estimateDelivery("");
         if (isValid) {
           const controller = planLookup = new AbortController();
           next = "error";
@@ -190,7 +223,7 @@ const fallback = whatsappUrl(whatsAppOnly
       deliveryState = next;
       renderDeliveryCheck();
       if (isValid) {
-        const outcome = next === "manual" ? "not_quoted" : next === "error" ? "lookup_unavailable" : next;
+        const outcome = next === "manual" ? "not_quoted" : next === "error" ? "lookup_unavailable" : next === "review" ? "payments_unavailable" : next;
         const measurement = `${pin}:${outcome}`;
         if (measuredEligibility !== measurement) {
           measuredEligibility = measurement;
@@ -198,15 +231,6 @@ const fallback = whatsappUrl(whatsAppOnly
           if (next !== "error") track("delivery_check_result", { service_area_context: next === "eligible" ? "possible_route" : "manual_check" });
         }
       }
-      updateStockBadge();
-    };
-    const updateStockBadge = () => {
-      if (!stock) return;
-      const now = new Date();
-      const isPlan = selectedPack()?.value === "subscription";
-      const expiry = stock.dataset.stockUntil ?? "";
-      const confirmed = /T.*(?:Z|[+-][0-9]{2}:[0-9]{2})$/.test(expiry) && Date.parse(expiry) > now.getTime();
-      stock.hidden = isPlan || !confirmed;
     };
     const selection = (): TrialSelection | null => {
       const selected = selectedPack()?.value;
@@ -229,15 +253,16 @@ const fallback = whatsappUrl(whatsAppOnly
       const order = selection();
       if (!order) return;
       const isPlan = order.kind === "subscription";
-      if (reassurance && !whatsAppOnly) reassurance.textContent = isPlan ? "We’ll confirm your first delivery date and window." : "Choose delivery, pickup or your own Porter at checkout.";
+      if (reassurance && !whatsAppOnly) reassurance.textContent = isPlan ? "We’ll confirm your first delivery date and window." : "Try one pack or stock up. Delivery fees are shown at checkout.";
       subscription.hidden = !isPlan;
       subscription.disabled = !isPlan;
+      if (collection) collection.hidden = isPlan;
+      if (quantityInput) quantityInput.closest<HTMLElement>(".trial-quantity-row")!.hidden = isPlan;
       if (!whatsAppOnly) void updateDeliveryEligibility();
-      updateStockBadge();
       priceLabel.textContent = isPlan ? "Four-week total" : "Pack subtotal";
       if (order.kind === "one_off") {
         const pack = trialPacks.find(option => option.size === order.size);
-        if (pack) price.value = formatTrialPrice(pack.price * 100);
+        if (pack) price.value = formatTrialPrice(pack.price * 100 * quantity());
         packTotal.hidden = false;
         planSummary.hidden = true;
         return;
@@ -255,6 +280,13 @@ const fallback = whatsappUrl(whatsAppOnly
       trackSelection();
     });
     window.addEventListener("pageshow", syncPrice);
+    pinInput.addEventListener("hhb-repriced", event => {
+      lookupRevision++;
+      planLookup?.abort();
+      guestOptions = (event as CustomEvent<GuestOptions>).detail;
+      deliveryState = guestOptions.stockAvailable === false ? "sold_out" : "eligible";
+      renderDeliveryCheck();
+    });
     pinInput.addEventListener("input", () => {
       if (whatsAppOnly) {
         pinInput.removeAttribute("aria-invalid");
@@ -271,12 +303,6 @@ const fallback = whatsappUrl(whatsAppOnly
       if (frequency) frequencySelect.value = frequency.id;
     }
     syncPrice();
-    if (stock) {
-      window.setInterval(updateStockBadge, 15_000);
-      document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) updateStockBadge();
-      });
-    }
 
     const orderPanel = form.closest("section");
     const packOptions = [...form.querySelectorAll<HTMLInputElement>('input[name="pack"]')];
@@ -291,7 +317,7 @@ const fallback = whatsappUrl(whatsAppOnly
           trackSelection();
         }
         if (form.hidden) {
-          orderPanel?.querySelector<HTMLElement>(".checkout-panel:not([hidden]) [data-checkout-title]")?.focus({ preventScroll: true });
+          orderPanel?.querySelector<HTMLElement>(".checkout-panel:not([hidden]) h3")?.focus({ preventScroll: true });
           if (orderPanel) scrollToSection(orderPanel);
           return;
         }
@@ -301,12 +327,19 @@ const fallback = whatsappUrl(whatsAppOnly
       });
     });
 
+    collection?.addEventListener("click", () => {
+      const order = selection();
+      if (order?.kind !== "one_off") return;
+      document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
+        detail: { pinCode: "", productId: productId(order.size), quantity: quantity(), collectionOnly: true }
+      }));
+    });
+
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const order = selection();
       if (!order) return;
       const pin = pinInput.value.trim();
-      updateStockBadge();
 
       if (!pinPattern.test(pin) && (!whatsAppOnly || pin)) {
         if (!whatsAppOnly) renderDeliveryCheck();
@@ -328,20 +361,21 @@ const fallback = whatsappUrl(whatsAppOnly
         return;
       }
       if (deliveryState === "checking") return;
-      if (deliveryState === "eligible") {
+      if (deliveryState === "eligible" || deliveryState === "review") {
         if (order.kind === "subscription") {
           document.dispatchEvent(new CustomEvent("hhb-subscription-checkout-open", {
             detail: { pinCode: pin, planId: planIdFor(order), sizeMl: order.sizeMl, frequency: order.frequency }
           }));
         } else {
           document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
-            detail: { pinCode: pin, productId: order.size === "500 ml" ? "MILK-500" : "MILK-1L" }
+            detail: { pinCode: pin, productId: productId(order.size), quantity: quantity(), preflight: guestOptions }
           }));
         }
         return;
       }
 
-      const whatsapp = whatsappUrl(trialCheckoutMessage(order, pin));
+      const message = trialCheckoutMessage(order, pin);
+      const whatsapp = whatsappUrl(order.kind === "one_off" && quantity() > 1 ? `${message}\nQuantity: ${quantity()} packs.` : message);
 
       // Track the handoff with fixed metadata only. The enquiry details go to WhatsApp.
       const handoff = {
@@ -360,12 +394,14 @@ const fallback = whatsappUrl(whatsAppOnly
       window.location.assign(whatsapp);
     });
 
-    form.hidden = false;
+    form.inert = false;
     fallback.hidden = true;
   }
 </script>
 
 <style>
+  :global(html:not(.js)) #trial-form { display: none; }
+  :global(html.js) #trial-order-fallback { display: none; }
   .trial-order {
     padding: clamp(.95rem, 1.4vw, 1.3rem);
     color: var(--milk);
@@ -392,6 +428,7 @@ const fallback = whatsappUrl(whatsAppOnly
   .pack-option {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
     min-height: 68px;
     align-items: center;
     gap: .3rem .45rem;
@@ -473,4 +510,8 @@ const fallback = whatsappUrl(whatsAppOnly
     .trial-order:not([data-order-mode="whatsapp"]) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .trial-order { border-radius: var(--radius-sm); }
   }
+  .pack-value { grid-column: 1 / -1; align-self: end; font-size: .75rem; line-height: 1.25; }
+  .trial-quantity-row:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-block: .65rem; }
+  .trial-quantity-row select { width: 5rem; margin: 0; }
+  .trial-collection { min-height: 44px; width: 100%; color: inherit; background: transparent; border: 0; text-decoration: underline; font: inherit; cursor: pointer; }
 </style>

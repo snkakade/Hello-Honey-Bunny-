@@ -10,7 +10,7 @@ interface Props {
   description: string;
   canonicalPath: string;
   activePage?: string;
-  batchCtaHref?: string;
+  batchCtaHref?: string | null;
   compactMobileHeader?: boolean;
   image?: string;
   imageAlt?: string;
@@ -29,6 +29,7 @@ const schemas = (Array.isArray(schema) ? schema : [schema]).filter(Boolean);
 <html lang="en-IN" class:list={{ "compact-mobile-header": compactMobileHeader }}>
   <head>
     <meta charset="utf-8">
+    <script is:inline>document.documentElement.classList.add("js");</script>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{title}</title>
     <meta name="description" content={description}>

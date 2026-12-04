@@ -1,10 +1,10 @@
 import { enableAddressSearch } from "./address-autocomplete";
 import { scrollToSection } from "./page-scroll";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
-import { formatTrialPrice, trialDeliveryEstimate } from "../data/trial";
+import { formatTrialPrice, trialCollectionEstimate, trialDeliveryEstimate } from "../data/trial";
 import { analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, track, type PaymentReply } from "./razorpay-checkout";
 
-type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L" };
+type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L"; quantity: number };
 type Quote = {
   requestId: string;
   productId?: Selection["productId"];
@@ -21,7 +21,7 @@ type Quote = {
   mode?: "test" | "live";
   instant?: boolean;
 };
-type Options = { enabled: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean; stockAvailable?: boolean; whatsappUpdatesAvailable?: boolean };
+type Options = { enabled: boolean; deliveryAvailable?: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean; stockAvailable?: boolean; whatsappUpdatesAvailable?: boolean };
 
 const panel = document.querySelector<HTMLElement>("#trial-online-payment");
 const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
@@ -53,14 +53,14 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   let pendingDeliveryPin = "";
   let repricingDelivery = false;
   let deliveryMessage = "";
-  const activeTotals = form.querySelector<HTMLDetailsElement>("#trial-active-totals")!;
+  const activeTotals = form.querySelector<HTMLElement>("#trial-active-totals")!;
   const deliveryQuoteStatus = form.querySelector<HTMLElement>("#trial-delivery-quote-status")!;
   const retryDelivery = form.querySelector<HTMLButtonElement>("#trial-delivery-retry")!;
   const deliveryFee = panel.querySelector<HTMLElement>("[data-option-delivery-fee]")!;
   const packLabel = (id: Selection["productId"] | undefined) => id === "MILK-1L" ? "1 litre" : "500 ml";
   const commerce = (productId: Selection["productId"] | undefined, subtotal: number) => ({
     currency: "INR", value: subtotal / 100,
-    items: productId ? [{ item_id: productId, item_name: "Fresh Goat Milk", item_variant: productId === "MILK-500" ? "500 ml" : "1 litre", quantity: 1, price: subtotal / 100 }] : undefined
+    items: productId ? [{ item_id: productId, item_name: "Fresh Goat Milk", item_variant: productId === "MILK-500" ? "500 ml" : "1 litre", quantity: selection?.quantity ?? 1, price: subtotal / (100 * (selection?.quantity ?? 1)) }] : undefined
   });
   const outcome = (stage: string, result: string, method?: FulfilmentMethod) =>
     track("checkout_outcome", { checkout_stage: stage, checkout_result: result, shipping_tier: method });
@@ -117,10 +117,12 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     deliveryQuoteStatus.hidden = !awaitingDelivery || !deliveryMessage;
     deliveryQuoteStatus.textContent = deliveryMessage;
     retryDelivery.hidden = !awaitingDelivery || repricingDelivery;
-    panel.querySelector("#trial-checkout-delivery-date")!.textContent = pendingDeliveryPin ? "Confirm the updated delivery quote." : trialDeliveryEstimate(new Date());
+    const now = new Date();
+    panel.querySelectorAll("[data-collection-timing]").forEach(item => { item.textContent = trialCollectionEstimate(now); });
+    panel.querySelector("#trial-checkout-delivery-date")!.textContent = pendingDeliveryPin ? "Confirm the updated delivery quote." : trialDeliveryEstimate(now);
     const fee = delivery ? options.deliveryFeePaise : 0;
     activeTotals.hidden = awaitingDelivery;
-    activeTotals.querySelector("[data-active-pack]")!.textContent = packLabel(selection?.productId);
+    activeTotals.querySelector("[data-active-pack]")!.textContent = `${selection?.quantity ?? 1} × ${packLabel(selection?.productId)}`;
     activeTotals.querySelector("[data-active-subtotal]")!.textContent = formatTrialPrice(options.subtotalPaise);
     activeTotals.querySelector("[data-active-delivery]")!.textContent = formatTrialPrice(fee);
     activeTotals.querySelector("[data-active-total]")!.textContent = formatTrialPrice(options.subtotalPaise + fee);
@@ -201,7 +203,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     updateOptions();
     try {
       const updated = await post<Options>("guest-options", destination, "");
-      if (!Number.isSafeInteger(updated.subtotalPaise) || !Number.isSafeInteger(updated.deliveryFeePaise) || !updated.enabled) {
+      if (!Number.isSafeInteger(updated.subtotalPaise) || !Number.isSafeInteger(updated.deliveryFeePaise) || !updated.enabled || updated.deliveryAvailable === false) {
         deliveryMessage = "Delivery is unavailable for this address. Try another address, pickup or your own Porter.";
         return "";
       }
@@ -210,12 +212,12 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       const input = document.querySelector<HTMLInputElement>("#trial-pin");
       if (input) {
         input.value = pinCode;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new CustomEvent("hhb-repriced", { detail: updated }));
       }
       access = "";
       saveAccess("");
       options = updated;
-      if (updated.stockAvailable === false) status.textContent = "This pack is sold out. Go back to choose another size.";
+      if (updated.stockAvailable === false) status.textContent = "That quantity is unavailable. Go back to choose fewer packs or another size.";
       pendingDeliveryPin = "";
       deliveryMessage = "";
       return `PIN updated to ${pinCode}`;
@@ -231,9 +233,20 @@ if (panel && orderForm && form && phone && address && house && addressField && c
 
   document.addEventListener("hhb-trial-checkout-open", async event => {
     if (!panel.hidden) return;
-    selection = (event as CustomEvent<Selection>).detail;
-    form.reset();
-    activeTotals.open = false;
+    const { pinCode, productId, quantity = 1, preflight, collectionOnly } = (event as CustomEvent<Selection & { preflight?: Options; collectionOnly?: boolean }>).detail;
+    const preserveAddress = selection?.pinCode === pinCode;
+    if (!preserveAddress) {
+      address.value = "";
+      house.value = "";
+      form.querySelector<HTMLInputElement>("[data-address-input]")!.value = "";
+    }
+    selection = { pinCode, productId, quantity };
+    const deliveryOption = form.querySelector<HTMLElement>("[data-delivery-option]")!;
+    const deliveryRadio = deliveryOption.querySelector<HTMLInputElement>("input")!;
+    if (collectionOnly || !preserveAddress || deliveryRadio.disabled) {
+      if (collectionOnly) form.querySelector<HTMLInputElement>('[value="pickup"]')!.checked = true;
+      else deliveryRadio.checked = true;
+    }
     pendingDeliveryPin = "";
     deliveryMessage = "";
     setOpen(true);
@@ -241,7 +254,10 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     if (testMode) testMode.hidden = true;
     status.textContent = "Checking prices…";
     try {
-      options = await post<Options>("guest-options", selection, "");
+      options = preflight ?? await post<Options>("guest-options", selection, "");
+      deliveryOption.hidden = !!collectionOnly || options.deliveryAvailable === false;
+      deliveryRadio.disabled = deliveryOption.hidden;
+      if (deliveryOption.hidden) form.querySelector<HTMLInputElement>('[value="pickup"]')!.checked = true;
       if (!Number.isSafeInteger(options.subtotalPaise) || !Number.isSafeInteger(options.deliveryFeePaise)) {
         outcome("options", "unavailable");
         status.textContent = "Checkout is temporarily unavailable for this PIN. Please try again later.";
@@ -258,7 +274,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       submit.textContent = options.instant ? "Pay with Razorpay" : "Check availability";
       submit.dataset.analyticsLabel = submit.textContent;
       updateOptions();
-      status.textContent = options.stockAvailable === false ? "This pack is sold out. Go back to choose another size." : options.enabled ? (options.instant ? "Safe payment through Razorpay." : "We’ll confirm availability and timing before you pay.") :
+      status.textContent = options.stockAvailable === false ? "That quantity is unavailable. Go back to choose fewer packs or another size." : options.enabled ? (options.instant ? "Safe payment through Razorpay." : "We’ll confirm availability and timing before you pay.") :
         "Online payment is temporarily unavailable. Please check back to place your order.";
       if (options.enabled) track("begin_checkout", commerce(selection.productId, options.subtotalPaise));
       else outcome("options", "payments_unavailable");
@@ -304,7 +320,6 @@ if (panel && orderForm && form && phone && address && house && addressField && c
         ...(new FormData(form).has("whatsappUpdates") ? { whatsappUpdates: true } : {}),
         analyticsClient: await checkoutAnalyticsIdentity()
       });
-      form.reset();
       renderQuote(next);
       track("add_shipping_info", { ...commerce(selection.productId, next.subtotalPaise), shipping_tier: next.method });
       outcome("order", next.state === "approved" ? "ready" : "pending", next.method);

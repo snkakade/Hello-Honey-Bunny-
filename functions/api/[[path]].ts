@@ -149,17 +149,20 @@ async function handle(request: Request, env: Env) {
   }
 
   if (post && route === "checkout/guest-options") {
-    const { body: { pinCode, productId } } = await getBody(request);
-    if (typeof pinCode !== "string" || !pinPattern.test(pinCode) || !productIds.some(id => id === productId)) return bad();
-    const quote = calculateQuote(await readPricing(env, true), pinCode, [{ productId, quantity: 1 }]);
-    if (!quote) return json({ enabled: false });
+    const { body: { pinCode, productId, quantity = 1 } } = await getBody(request);
+    if (typeof pinCode !== "string" || (pinCode !== "" && !pinPattern.test(pinCode)) || !productIds.some(id => id === productId) ||
+        typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > 24) return bad();
+    const catalog = await readPricing(env, true);
+    const deliveryAvailable = catalog.fees.has(pinCode);
+    if (!deliveryAvailable && !instant) return json({ enabled: false });
+    const quote = calculateQuote(catalog, pinCode, [{ productId, quantity }], !deliveryAvailable)!;
     const pricing = { subtotalPaise: quote.subtotalPaise, deliveryFeePaise: quote.deliveryFeePaise };
     if (env.CHECKOUT_ENABLED === "true" && env.COMMERCE_DB && env.COMMERCE_ADMIN_TOKEN_HASH) {
       try {
         const mode = paymentConfig(env).mode;
         const stock = instant ? await statement(env.COMMERCE_DB, "SELECT available FROM checkout_stock WHERE product_id=?", String(productId))
           .first<{ available: number }>() : null;
-        return json({ enabled: true, mode, ...(env.FULFILMENT_OPERATIONS_ENABLED === "true" && env.WHATSAPP_ACCESS_TOKEN ? { whatsappUpdatesAvailable: true } : {}), ...(instant ? { instant: true, stockAvailable: (stock?.available ?? 0) > 0 } : {}), ...pricing });
+        return json({ enabled: true, mode, ...(env.FULFILMENT_OPERATIONS_ENABLED === "true" && env.WHATSAPP_ACCESS_TOKEN ? { whatsappUpdatesAvailable: true } : {}), ...(instant ? { instant: true, stockAvailable: (stock?.available ?? 0) >= quantity, deliveryAvailable } : {}), ...pricing });
       }
       catch { return json({ enabled: false, ...pricing }); }
     }
@@ -340,7 +343,8 @@ async function handle(request: Request, env: Env) {
     if (!hash) return unauthorized();
     paymentConfig(env);
     const { body } = await getBody(request);
-    const submitted = await submitGuest(db, env, body, hash);
+    if (!instant && (typeof body.pinCode !== "string" || !pinPattern.test(body.pinCode))) return manual();
+    const submitted = await submitGuest(db, env, body, hash, instant);
     if (submitted.status === 201 && env.RAZORPAY_MODE === "live") {
       const request = await guestByHash(db, hash);
       if (request && body.analyticsClient) await storeCheckoutAttribution(db, env, request.id, body.analyticsClient).catch(() => {});
@@ -465,7 +469,7 @@ async function handle(request: Request, env: Env) {
     const method = guest?.method ?? "delivery";
     const amount = guestTotals(quote.subtotal_paise, quote.delivery_paise, method).totalPaise;
     if (!Number.isSafeInteger(amount) || amount < 100) return bad();
-    const current = calculateQuote(await readPricing(env), quote.pin, items);
+    const current = calculateQuote(await readPricing(env), quote.pin, items, Boolean(guest && instant && method !== "delivery"));
     if (!current || guestTotals(current.subtotalPaise, current.deliveryFeePaise, method).totalPaise !== amount ||
         current.items.some((item,index) => item.unitPricePaise !== items[index].unitPricePaise)) {
       return json({ error: "Pricing changed. Please request and approve a new quote." }, 409);
@@ -490,7 +494,7 @@ async function handle(request: Request, env: Env) {
     // A timeout leaves the local order for staff reconciliation. Repeating the POST cannot create a second provider order.
     const provider = await razorpay<{ id: string; amount: number; currency: string }>(config, "orders", {
       amount, currency: "INR", receipt: orderId, notes: {
-        hhb_order_id: orderId, fulfilment: method, ...(guest ? { sku: guest.product_id, quantity: "1" } : {})
+        hhb_order_id: orderId, fulfilment: method, ...(guest ? { sku: guest.product_id, quantity: String(items[0].quantity) } : {})
       }
     });
     if (!/^order_[A-Za-z0-9]+$/.test(provider.id) || provider.amount !== amount || provider.currency !== "INR") throw new Error("Provider order mismatch");

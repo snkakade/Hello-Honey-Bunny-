@@ -112,16 +112,20 @@ if (panel && orderForm) {
     show("milk", formatTrialPrice(available.subtotalPaise));
     show("delivery", formatTrialPrice(available.deliveryFeePaise));
     show("total", total);
+    show("cycles", `Up to ${available.cycleCount} automatic payments through Razorpay.`);
     show("terms", `I authorize ${total} every four weeks for up to ${available.cycleCount} billing cycles through Razorpay.`);
     return pack;
   };
 
   document.addEventListener("hhb-subscription-checkout-open", async event => {
     if (!panel.hidden) return;
+    const previous = selection;
     selection = (event as CustomEvent<Selection>).detail;
     options = null;
+    const consent = form.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    consent.checked = false;
+    if (submitted || previous?.pinCode !== selection.pinCode) form.reset();
     submitted = false;
-    form.reset();
     form.querySelectorAll("details").forEach(item => { item.open = false; });
     form.hidden = true;
     check.hidden = true;
@@ -137,7 +141,7 @@ if (panel && orderForm) {
       const pack = renderOptions(options);
       form.querySelector<HTMLElement>("[data-subscription-pricing]")!.hidden = false;
       submit.hidden = false;
-      status.textContent = "We’ll confirm your first delivery date and window.";
+      status.textContent = "";
       form.hidden = false;
       void enableAddressSearch(form, () => options ? selection?.pinCode : undefined, updateDeliveryPin, () => !busy && !submitted);
       track("begin_checkout", { currency: "INR", value: options.subtotalPaise / 100, form_type: "subscription",

@@ -48,9 +48,9 @@ export function parsePricing(rows: Row[], exportRows: Row[]) {
   return { products, plans, fees };
 }
 
-export function calculateQuote(pricing: ReturnType<typeof parsePricing>, pin: string, items: unknown) {
-  const deliveryFeePaise = pricing.fees.get(pin);
-  if (!pinPattern.test(pin) || deliveryFeePaise === undefined) return null;
+export function calculateQuote(pricing: ReturnType<typeof parsePricing>, pin: string, items: unknown, collection = false) {
+  const deliveryFeePaise = collection ? 0 : pricing.fees.get(pin);
+  if ((!collection && !pinPattern.test(pin)) || deliveryFeePaise === undefined) return null;
   if (!Array.isArray(items) || items.length === 0 || items.length > productIds.length) throw new Error("Invalid basket");
   const seen = new Set<string>();
   const lines = items.map(item => {

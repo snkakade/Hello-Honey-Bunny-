@@ -101,14 +101,24 @@ const deliveryDate = new Intl.DateTimeFormat("en-GB", {
 
 export function trialDeliveryWindow(now: Date) {
   const localTime = now.getTime() + indiaOffsetMs;
-  const sameDay = localTime % dayMs < 20 * 3_600_000;
+  const localHour = Math.floor(localTime % dayMs / 3_600_000);
+  const sameDay = localHour < 20;
   const serviceDay = new Date(now.getTime() + (sameDay ? 0 : dayMs));
-  return { sameDay, date: deliveryDate.format(serviceDay), serviceDate: new Date(serviceDay.getTime() + indiaOffsetMs).toISOString().slice(0, 10) };
+  return { sameDay, daytime: localHour >= 8 && sameDay, date: deliveryDate.format(serviceDay), serviceDate: new Date(serviceDay.getTime() + indiaOffsetMs).toISOString().slice(0, 10) };
 }
 
 export function trialDeliveryEstimate(now: Date) {
-  const { sameDay, date } = trialDeliveryWindow(now);
-  return sameDay ? "Estimated within 2 hours of payment, subject to stock." : `Estimated tomorrow, ${date}.`;
+  const { sameDay, daytime, date } = trialDeliveryWindow(now);
+  if (daytime) return "Estimated within 2 hours of payment, subject to stock.";
+  return sameDay ? `Estimated today, ${date}. We’ll confirm your window.` : `Estimated tomorrow, ${date}.`;
+}
+
+export function trialCollectionEstimate(now: Date) {
+  const { daytime, sameDay, date } = trialDeliveryWindow(now);
+  const today = sameDay ? date : deliveryDate.format(now);
+  return daytime || !sameDay
+    ? `${today}, until midnight. Wait for handover confirmation.`
+    : `${today}. We’ll confirm the handover time.`;
 }
 
 export const trialConfirmations = [

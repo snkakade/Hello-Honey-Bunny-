@@ -106,3 +106,10 @@
   .footer-meta-links { grid-column: 1; grid-row: auto; }
   .footer-credit { flex-wrap: wrap; }
 }
+
+.cookie-banner[data-order-preferences] {
+  position: static;
+  width: 100%;
+  margin-top: .6rem;
+  box-shadow: none;
+}
