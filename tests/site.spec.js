@@ -470,7 +470,7 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
   expect(events.filter(entry => entry[1] === "page_view")).toHaveLength(1);
   expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
-    "pack_selected", "faq_open", "gallery_image_view", "delivery_check_result", "checkout_eligibility"
+    "pack_selected", "faq_open", "gallery_image_view", "delivery_check_result", "delivery_quote_result", "checkout_eligibility"
   ]));
   expect(events.find(entry => entry[1] === "page_view")[2]).toMatchObject({
     content_group: "buying_landing", page_location: expect.stringContaining("utm_source=example&utm_campaign=launch")

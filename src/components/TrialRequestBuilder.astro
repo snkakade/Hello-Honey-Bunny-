@@ -192,9 +192,11 @@ const fallback = whatsappUrl(whatsAppOnly
               body: JSON.stringify({ pinCode: pin, productId: productId(order.size), quantity: quantity() }),
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
             });
-            if (response.ok && revision === lookupRevision) {
-              guestOptions = await response.json() as GuestOptions;
-              const available = guestOptions.deliveryAvailable;
+            if (response.ok) {
+              const options = await response.json() as GuestOptions;
+              if (revision !== lookupRevision) return;
+              guestOptions = options;
+              const available = options.deliveryAvailable;
               next = available === false ? "manual" :
                 guestOptions.stockAvailable === false ? "sold_out" :
                 guestOptions.enabled ? "eligible" : Number.isSafeInteger(guestOptions.subtotalPaise) ? "review" : "manual";
@@ -228,6 +230,11 @@ const fallback = whatsappUrl(whatsAppOnly
         if (measuredEligibility !== measurement) {
           measuredEligibility = measurement;
           track("checkout_eligibility", { checkout_result: outcome });
+          if (order?.kind === "one_off") {
+            track("delivery_quote_result", {
+              quote_result: Number.isSafeInteger(guestOptions?.subtotalPaise) && guestOptions?.deliveryAvailable !== false ? "estimated" : "manual_confirmation"
+            });
+          }
           if (next !== "error") track("delivery_check_result", { service_area_context: next === "eligible" ? "possible_route" : "manual_check" });
         }
       }
