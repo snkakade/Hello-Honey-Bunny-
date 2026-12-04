@@ -6,7 +6,7 @@ export default {
       signal: AbortSignal.timeout(45000)
     });
     if (!response.ok) throw new Error(`Checkout maintenance request failed (${response.status})`);
-    const { stock, conversions } = await response.json();
-    console.info("Checkout maintenance", { stock, conversions });
+    const { stock, conversions, operations } = await response.json();
+    console.info("Checkout maintenance", { stock, conversions, operations });
   }
 };

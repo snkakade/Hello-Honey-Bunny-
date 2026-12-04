@@ -1,3 +1,4 @@
+import { enquiryReference } from "./enquiry-reference";
 import { site, whatsappUrl } from "../config/site";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
 import { formatTrialPrice, subscriptionFrequencies, subscriptionQuote, trialPacks, type TrialSelection } from "../data/trial";
@@ -149,6 +150,7 @@ if (panel && orderForm && orderPin) {
       isPlan ? "*New website subscription request*" : "*New website order request*",
       "",
       "*Product:* Fresh goat milk",
+      `*Reference:* ${enquiryReference()}`,
       `*Pack:* ${pack}`,
       ...(schedule ? [`*Schedule:* ${schedule.label}, ${schedule.deliveries} deliveries every four weeks`] : ["*Quantity:* 1 pack"]),
       `*Fulfilment:* ${fulfilmentLabel[method]}`,

@@ -40,6 +40,13 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
     <div class="checkout-fields" id="trial-checkout-contact-fields" hidden>
       <label for="trial-checkout-phone">Mobile number</label>
       <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
+      <div data-whatsapp-update-slot></div>
+      <template id="checkout-whatsapp-template">
+        <label class="trial-checkout-consent">
+          <input type="checkbox" name="whatsappUpdates" />
+          Send my order updates on WhatsApp
+        </label>
+      </template>
       <div class="checkout-fields" id="trial-checkout-address-field">
         <label for="trial-checkout-address">Delivery address</label>
         <CheckoutAddressSearch id="trial-checkout-address-search" />
@@ -133,6 +140,7 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
   .subscription-terms a { color: inherit; text-decoration: underline; }
   #trial-delivery-retry { margin-inline-start: -.25rem; }
   #trial-active-totals[hidden], #trial-delivery-retry[hidden] { display: none; }
+  .trial-checkout-consent:not([hidden]) { display: flex; align-items: baseline; gap: .5rem; }
   .subscription-consent { margin-top: .65rem; }
   .checkout-fields:not([hidden]) { display: grid; gap: .4rem; margin-top: .75rem; }
   .checkout-fields label { font-size: var(--checkout-label); font-weight: 650; }

@@ -1,3 +1,4 @@
+import { enquiryReference } from "./enquiry-reference";
 import { formatTrialPrice } from "../data/trial";
 import { bindDeliveryEstimate } from "./delivery-estimate";
 
@@ -111,7 +112,7 @@ if (root) {
       return;
     }
     const lines = products.map((product, index) => `${index + 1}. ${product.name} (${product.size}) x ${product.quantity}${product.price ? ` · ${formatTrialPrice(product.price * product.quantity * 100)} before delivery` : ""}`);
-    const message = ["Hello, I would like to check availability for the following:", "", ...lines, "", `Name: ${String(data.get("name")).trim()}`, `Area or postcode: ${String(data.get("area")).trim()}`, `Preferred arrangement: ${data.get("arrangement")}`, `Preferred date: ${data.get("date") || "Flexible"}`, `Notes: ${String(data.get("notes") || "").trim() || "None"}`, "", "Please confirm current batch availability, final pricing and the available pickup or delivery option."].join("\n");
+    const message = ["Hello, I would like to check availability for the following:", `Reference: ${enquiryReference()}`, "", ...lines, "", `Name: ${String(data.get("name")).trim()}`, `Area or postcode: ${String(data.get("area")).trim()}`, `Preferred arrangement: ${data.get("arrangement")}`, `Preferred date: ${data.get("date") || "Flexible"}`, `Notes: ${String(data.get("notes") || "").trim() || "None"}`, "", "Please confirm current batch availability, final pricing and the available pickup or delivery option."].join("\n");
     const whatsapp = `https://wa.me/${root.dataset.whatsapp}?text=${encodeURIComponent(message)}`;
     root.querySelector("[data-open-request]").href = whatsapp;
     requestText.textContent = message;

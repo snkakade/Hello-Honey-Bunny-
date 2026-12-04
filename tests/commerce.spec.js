@@ -661,6 +661,7 @@ test("public milk checkout quotes delivery on the second step and hands off only
   ]);
   const message = new URL(handoff.url()).searchParams.get("text");
   expect(message).toContain("*New website order request*\n\n*Product:* Fresh goat milk");
+  expect(message).toMatch(/\*Reference:\* HHB-[A-F0-9]{11}/);
   expect(message).toContain("*Fulfilment:* Home delivery\n*Delivery PIN:* 411016");
   expect(message).toContain("*Milk subtotal:* ₹365\n*Delivery fee:* ₹120 estimated\n*Estimated total:* ₹485");
   await checkout.getByRole("radio", { name: /Book your own Porter/ }).check();

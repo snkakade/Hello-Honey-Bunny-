@@ -156,7 +156,9 @@ async function readStatus(db: CommerceDb, env: SubscriptionCheckoutEnv, body: Re
       });
     }
   }
-  const funded = await statement(db, "SELECT id FROM subscription_cycles WHERE subscription_id=? LIMIT 1", checkout.id).first();
+  const funded = await statement(db, `SELECT id FROM subscription_cycles
+    WHERE subscription_id=? AND start_date<=date('now','+330 minutes')
+    AND end_date>date('now','+330 minutes') LIMIT 1`, checkout.id).first();
   const purchase = funded && env.RAZORPAY_MODE === "live" && body.analyticsConsent === true &&
     !(await hasServerMeasurement(db, env, checkout.id))
     ? await claimSubscriptionBrowserPurchase(db, checkout.id).catch(() => undefined) : undefined;

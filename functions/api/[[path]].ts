@@ -1,3 +1,5 @@
+import { applyDispatchAction, dispatchMessage, dispatchOrder, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
+import { deliverDispatchNotifications, scanDispatchExceptions, type NotificationEnv } from "../../src/server/commerce/dispatch-notifications";
 import { claimOrderBrowserPurchase, deliverCheckoutConversions, hasServerMeasurement, storeCheckoutAttribution } from "../../src/server/commerce/checkout-measurement";
 import { deliveryRoutes } from "../../src/data/deliveryRoutes";
 import { calculateQuote, pinPattern, productIds } from "../../src/server/commerce/pricing";
@@ -11,13 +13,14 @@ import { syncOperations, type OperationsEnv } from "../../src/server/commerce/sy
 import { subscriptionCheckout, type SubscriptionCheckoutEnv } from "../../src/server/commerce/subscription-checkout";
 import { audit, nowSeconds, statement, syncJob, type CommerceDb, type Order, type Quote } from "../../src/server/commerce/store";
 
-type Env = OperationsEnv & PricingEnv & SubscriptionCheckoutEnv & {
+type Env = NotificationEnv & OperationsEnv & PricingEnv & SubscriptionCheckoutEnv & {
   COMMERCE_DB?: CommerceDb;
   COMMERCE_LIMITER?: { limit(input: { key: string }): Promise<{ success: boolean }> };
   CHECKOUT_ENABLED?: string;
   INSTANT_CHECKOUT_ENABLED?: string;
   COMMERCE_ADMIN_TOKEN_HASH?: string;
   CHECKOUT_MAINTENANCE_TOKEN_HASH?: string;
+  DISPATCH_ACCESS_TOKEN_HASH?: string;
   QUOTE_VALIDITY_SECONDS?: string;
 };
 
@@ -155,7 +158,7 @@ async function handle(request: Request, env: Env) {
         const mode = paymentConfig(env).mode;
         const stock = instant ? await statement(env.COMMERCE_DB, "SELECT available FROM checkout_stock WHERE product_id=?", String(productId))
           .first<{ available: number }>() : null;
-        return json({ enabled: true, mode, ...(instant ? { instant: true, stockAvailable: (stock?.available ?? 0) > 0 } : {}), ...pricing });
+        return json({ enabled: true, mode, ...(env.FULFILMENT_OPERATIONS_ENABLED === "true" && env.WHATSAPP_ACCESS_TOKEN ? { whatsappUpdatesAvailable: true } : {}), ...(instant ? { instant: true, stockAvailable: (stock?.available ?? 0) > 0 } : {}), ...pricing });
       }
       catch { return json({ enabled: false, ...pricing }); }
     }
@@ -196,7 +199,18 @@ async function handle(request: Request, env: Env) {
     const [stock, conversions] = await Promise.all([
       recoverExpiredCheckoutStock(db, paymentConfig(env)), deliverCheckoutConversions(db, env)
     ]);
-    return json({ stock, conversions });
+    const operations = env.FULFILMENT_OPERATIONS_ENABLED === "true" ? await (async () => {
+      await scanDispatchExceptions(db);
+      const [notifications, sheets] = await Promise.allSettled([
+        deliverDispatchNotifications(db, env, new URL(request.url).origin),
+        env.SHEETS_SYNC_ENABLED === "true" ? syncOperations(db, env) : Promise.resolve("not configured")
+      ]);
+      return {
+        notifications: notifications.status === "fulfilled" ? notifications.value : "unavailable",
+        sheets: sheets.status === "fulfilled" ? sheets.value : "unavailable"
+      };
+    })().catch(() => "unavailable") : undefined;
+    return json({ stock, conversions, operations });
   }
 
   if (post && route === "webhooks/razorpay") {
@@ -210,7 +224,39 @@ async function handle(request: Request, env: Env) {
     return json({ received: true });
   }
 
+  if (post && route === "order-status" && env.FULFILMENT_OPERATIONS_ENABLED === "true") {
+    const { body } = await getBody(request);
+    const order = await tokenOrder(db,env,body.token);
+    return order ? json(publicOrder(order,env)) : json({error:"This order link is unavailable."},404);
+  }
+
   if (route.startsWith("admin/")) {
+    if (post && route === "admin/dispatch" && env.FULFILMENT_OPERATIONS_ENABLED === "true") {
+      if (!await requireAdmin({...env,COMMERCE_ADMIN_TOKEN_HASH:env.DISPATCH_ACCESS_TOKEN_HASH ?? env.COMMERCE_ADMIN_TOKEN_HASH},request)) return unauthorized();
+      const { body } = await getBody(request);
+      const { reference, action, actor, note } = body;
+      if (action === "QUEUE") {
+        const [orders, exceptions] = await Promise.all([
+          statement(db,`SELECT o.id,COALESCE(q.id,o.id) AS reference,q.method,q.service_date,w.owner,w.stage,o.fulfilment_status AS status
+            FROM fulfilment_work w JOIN orders o ON o.id=w.order_id LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id
+            WHERE o.fulfilment_status IN ('REQUESTED','CONFIRMED','OUT_FOR_DELIVERY','FAILED_DELIVERY')
+            AND o.payment_status IN ('CAPTURED','PARTIALLY_REFUNDED')
+            ORDER BY o.fulfilment_status IN ('REQUESTED','FAILED_DELIVERY') DESC,w.owner IS NULL DESC,q.service_date,w.created_at LIMIT 100`).all(),
+          statement(db,"SELECT reference,kind FROM fulfilment_exceptions WHERE state='OPEN' ORDER BY created_at LIMIT 30").all()
+        ]);
+        return json({orders:orders.results,exceptions:exceptions.results});
+      }
+      if (typeof reference !== "string" || !internalId.test(reference)) return bad();
+      if (action !== undefined) {
+        if (typeof action !== "string" || typeof actor !== "string" || typeof note !== "string") return bad();
+        const result = await applyDispatchAction(db,reference,action,actor,note);
+        if (result !== "Applied") return json({error:result},409);
+      }
+      const order = await dispatchOrder(db,reference);
+      if (!order?.stage) return json({error:"Paid order unavailable."},404);
+      return json({ ...(await dispatchMessage(order,env,new URL(request.url).origin)),
+        address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at });
+    }
     if (!await requireAdmin(env, request)) return unauthorized();
     if (post && route === "admin/sync-operations") return json(await syncOperations(db, env));
     if (post && route === "admin/approve-quote") return approveQuote(db, (await getBody(request)).body);
@@ -287,9 +333,12 @@ async function handle(request: Request, env: Env) {
     paymentConfig(env);
     const { body } = await getBody(request);
     const submitted = await submitGuest(db, env, body, hash);
-    if (submitted.status === 201 && env.RAZORPAY_MODE === "live" && body.analyticsClient) {
+    if (submitted.status === 201 && env.RAZORPAY_MODE === "live") {
       const request = await guestByHash(db, hash);
-      if (request) await storeCheckoutAttribution(db, env, request.id, body.analyticsClient).catch(() => {});
+      if (request && body.analyticsClient) await storeCheckoutAttribution(db, env, request.id, body.analyticsClient).catch(() => {});
+      if (request && env.FULFILMENT_OPERATIONS_ENABLED === "true" && body.whatsappUpdates === true) {
+        await statement(db,"INSERT OR IGNORE INTO checkout_messaging_consent(request_id) VALUES (?)",request.id).run();
+      }
     }
     if (instant && submitted.status === 201) {
       const request = await guestByHash(db, hash);

@@ -114,7 +114,8 @@ async function recordCycle(db: CommerceDb, subscription: Subscription, payment: 
     ...cycle.dates.map(date => statement(db, "INSERT OR IGNORE INTO scheduled_deliveries (cycle_id,service_date) VALUES (?,?)", id, date)),
     syncJob(db, "payment", payment.id),
     syncJob(db, "subscription", subscription.id),
-    syncJob(db, "cycle", id)
+    syncJob(db, "cycle", id),
+    ...cycle.dates.map(date => syncJob(db,"drop",`${id}:${date}`))
   ]);
 }
 
@@ -133,8 +134,9 @@ export async function reconcileEvent(db: CommerceDb, config: Config, id: string,
       if (provider.id !== subscriptionId || provider.plan_id !== subscription.provider_plan_id) throw new Error("Subscription identity mismatch");
       if (type === "subscription.charged") {
         const invoiceId = providerId(payment?.invoice_id, "inv");
-        if (!paymentId || !invoiceId) throw new Error("Missing cycle invoice");
-        await reconcileCycle(db, config, subscription, paymentId, invoiceId);
+        if (!paymentId) throw new Error("Missing cycle payment");
+        if (invoiceId) await reconcileCycle(db, config, subscription, paymentId, invoiceId);
+        else await reconcileSubscriptionPayment(db, config, subscription, paymentId);
       }
       await db.batch([
         statement(db, "UPDATE subscriptions SET mandate_status=? WHERE id=?", provider.status, subscription.id),
@@ -151,9 +153,9 @@ export async function reconcileEvent(db: CommerceDb, config: Config, id: string,
       const refund = await razorpay<{ id: string; payment_id: string; amount: number; status: string }>(config, `refunds/${refundId}`);
       if (refund.id !== refundId || refund.payment_id !== paymentId || refund.amount > actual.amount ||
           !Number.isSafeInteger(refund.amount) || refund.amount <= 0) throw new Error("Refund mismatch");
-      await statement(db, `INSERT INTO refunds VALUES (?,?,?,?)
+      await db.batch([statement(db, `INSERT INTO refunds VALUES (?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET status=CASE WHEN refunds.status='processed' THEN refunds.status ELSE excluded.status END`,
-      refundId, paymentId, refund.amount, refund.status).run();
+      refundId, paymentId, refund.amount, refund.status), syncJob(db,"refund",refundId)]);
     }
   }
   await db.batch([

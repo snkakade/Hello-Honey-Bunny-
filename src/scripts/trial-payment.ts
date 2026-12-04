@@ -21,7 +21,7 @@ type Quote = {
   mode?: "test" | "live";
   instant?: boolean;
 };
-type Options = { enabled: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean; stockAvailable?: boolean };
+type Options = { enabled: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean; stockAvailable?: boolean; whatsappUpdatesAvailable?: boolean };
 
 const panel = document.querySelector<HTMLElement>("#trial-online-payment");
 const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
@@ -250,6 +250,9 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       if (testMode) testMode.hidden = options.mode !== "test";
       panel.querySelector("[data-option-delivery-fee]")!.textContent = formatTrialPrice(options.deliveryFeePaise);
       form.hidden = false;
+      const messageSlot = form.querySelector("[data-whatsapp-update-slot]")!;
+      const messageOption = form.querySelector<HTMLTemplateElement>("#checkout-whatsapp-template")!;
+      messageSlot.replaceChildren(...(options.whatsappUpdatesAvailable ? [messageOption.content.cloneNode(true)] : []));
       contactFields.hidden = !options.enabled;
       submit.hidden = !options.enabled;
       submit.textContent = options.instant ? "Pay with Razorpay" : "Check availability";
@@ -298,6 +301,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       const next = await post<Quote>("guest-request", {
         ...selection, phone: phone.value, address: choice === "delivery" ? address.value : undefined, house: choice === "delivery" ? house.value : undefined, method: choice,
         expectedTotalPaise: options.subtotalPaise + (choice === "delivery" ? options.deliveryFeePaise : 0),
+        ...(new FormData(form).has("whatsappUpdates") ? { whatsappUpdates: true } : {}),
         analyticsClient: await checkoutAnalyticsIdentity()
       });
       form.reset();

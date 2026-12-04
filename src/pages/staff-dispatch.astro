@@ -1,0 +1,115 @@
+---
+import OrderUtility from "../layouts/OrderUtility.astro";
+const actions = [
+  ["CLAIM","Claim order"],["SCHEDULE","Set handover time"],["PACKED","Mark packed"],["READY","Mark ready for collection"],
+  ["DISPATCHED","Mark out for delivery"],["DELIVERED","Complete handover"],["FAILED","Record failed handover"],
+  ["CUSTOMER_NOTIFIED","Record customer notification"],["RETURN_BOTTLES","Record bottle return"],["REFUND_REVIEW","Request refund review"]
+];
+---
+<OrderUtility title="Staff dispatch">
+  <form id="dispatch-form">
+    <label>Staff access key<input name="access" type="password" autocomplete="off" required minlength="32" /></label>
+    <label>Order reference<input name="reference" autocomplete="off" maxlength="80" /></label>
+    <label>Action<select name="action"><option value="">Open order</option>{actions.map(([value,label])=><option value={value}>{label}</option>)}</select></label>
+    <label>Staff initials<input name="actor" autocomplete="off" maxlength="40" /></label>
+    <label>Handover time, reason or returned bottle count<input name="note" autocomplete="off" maxlength="160" placeholder="Handover format: YYYY-MM-DD HH:MM" /></label>
+    <button class="button" type="submit">Apply</button>
+    <button class="button button-outline" id="dispatch-list" type="button">Load paid order queue</button>
+  </form>
+  <p id="dispatch-result" role="status"></p>
+  <section id="dispatch-queue" aria-label="Paid order queue" hidden><h2>Paid order queue</h2><ul id="dispatch-list-items"></ul></section>
+  <section id="dispatch-details" aria-label="Private order details" hidden>
+    <dl><dt>Order and owner</dt><dd id="dispatch-order"></dd><dt>Address</dt><dd id="dispatch-address"></dd><dt>Phone</dt><dd id="dispatch-phone"></dd></dl>
+    <label>Customer update<textarea id="dispatch-message" readonly></textarea></label>
+    <button class="button" id="dispatch-copy" type="button">Copy update</button>
+    <a href="https://web.whatsapp.com/" rel="noreferrer" target="_blank">Open WhatsApp Business</a>
+  </section>
+</OrderUtility>
+<script>
+  const form = document.querySelector<HTMLFormElement>("#dispatch-form")!;
+  const reference = form.elements.namedItem("reference") as HTMLInputElement;
+  const result = document.querySelector<HTMLElement>("#dispatch-result")!;
+  const details = document.querySelector<HTMLElement>("#dispatch-details")!;
+  const message = document.querySelector<HTMLTextAreaElement>("#dispatch-message")!;
+  const submit = form.querySelector<HTMLButtonElement>("button")!;
+  reference.value = location.hash.slice(1);
+  document.querySelector("#dispatch-copy")!.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(message.value);
+      result.textContent = "Update copied.";
+    } catch {
+      message.select();
+      result.textContent = "Copy the selected message.";
+    }
+  });
+  const send = (data: object) => fetch("/api/admin/dispatch", {
+    method:"POST", headers:{ "Content-Type":"application/json", Authorization:`Bearer ${new FormData(form).get("access")}` },body:JSON.stringify(data)
+  });
+  const queue = document.querySelector<HTMLElement>("#dispatch-queue")!;
+  const listButton = document.querySelector<HTMLButtonElement>("#dispatch-list")!;
+  listButton.addEventListener("click",async()=>{
+    if (!(form.elements.namedItem("access") as HTMLInputElement).reportValidity()) return;
+    listButton.disabled = true;
+    result.textContent = "Loading paid orders…";
+    try {
+      const response = await send({action:"QUEUE"});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Couldn’t load the queue.");
+      const items = document.querySelector("#dispatch-list-items")!;
+      items.replaceChildren();
+      for (const order of data.orders) {
+        const entry = document.createElement("li");
+        const button=document.createElement("button");
+        button.type="button";
+        button.className="button button-outline";
+        button.textContent=[order.reference,order.service_date,order.method,order.status,order.owner ?? "Unclaimed"].filter(Boolean).join(" · ");
+        button.addEventListener("click",()=>{
+          reference.value=order.reference;
+          (form.elements.namedItem("action") as HTMLSelectElement).value="";
+          form.requestSubmit();
+        });
+        entry.append(button);
+        items.append(entry);
+      }
+      for (const exception of data.exceptions) {
+        const entry=document.createElement("li");
+        entry.textContent=`${exception.kind} · ${exception.reference}`;
+        items.append(entry);
+      }
+      queue.hidden = false;
+      result.textContent = items.childElementCount ? "Queue updated." : "No paid orders or open exceptions.";
+    } catch (error) {
+      queue.hidden=true;
+      result.textContent=error instanceof Error ? error.message : "Couldn’t load the queue.";
+    } finally { listButton.disabled=false; }
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = new FormData(form);
+    if (!reference.value.trim()) { result.textContent="Enter an order reference."; reference.focus(); return; }
+    const action = String(values.get("action"));
+    const actor = String(values.get("actor")).trim();
+    if (action && actor.length < 2) {
+      result.textContent = "Enter your staff initials before updating the order.";
+      return;
+    }
+    submit.disabled = true;
+    details.hidden = true;
+    result.textContent = "Checking the order…";
+    try {
+      const response=await send({ reference:reference.value.trim(), ...(action ? {action,actor,note:String(values.get("note"))} : {}) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Couldn’t load the order.");
+      document.querySelector("#dispatch-order")!.textContent = [data.details.reference,data.details.payment,data.details.stage,data.owner].filter(Boolean).join(" · ");
+      document.querySelector("#dispatch-address")!.textContent = data.address ?? "Baner collection";
+      document.querySelector("#dispatch-phone")!.textContent = data.recipient ?? "Unavailable";
+      message.value = data.body;
+      details.hidden = false;
+      result.textContent = action ? "Order updated." : "Order loaded.";
+    } catch (error) {
+      result.textContent = error instanceof Error ? error.message : "Couldn’t load the order.";
+    } finally {
+      submit.disabled = false;
+    }
+  });
+</script>

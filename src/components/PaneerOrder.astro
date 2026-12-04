@@ -48,6 +48,7 @@ const fallback = whatsappUrl("Hello, I’d like to request goat milk paneer from
 <script>
   import { formatTrialPrice } from "../data/trial";
   import { isFulfilmentMethod } from "../data/checkout-fulfilment";
+  import { enquiryReference } from "../scripts/enquiry-reference";
   import { whatsappUrl } from "../config/site";
   import { bindDeliveryEstimate } from "../scripts/delivery-estimate";
 
@@ -91,7 +92,7 @@ const fallback = whatsappUrl("Hello, I’d like to request goat milk paneer from
       const isCourier = method.value === "courier";
       const fulfilment = isDelivery ? "Home delivery" : isCourier ? "Customer-booked Porter" : "Customer pickup";
       const message = [
-        "*New website order request*", "", "*Product:* Goat milk paneer", `*Preferred pack:* ${pack}`, `*Quantity:* ${quantity}`,
+        "*New website order request*", `*Reference:* ${enquiryReference()}`, "", "*Product:* Goat milk paneer", `*Preferred pack:* ${pack}`, `*Quantity:* ${quantity}`,
         `*Fulfilment:* ${fulfilment}`,
         isDelivery ? `*Delivery PIN:* ${pin.value}` : `*Collection area:* ${area}`,
         ...(isDelivery && fee !== null ? [`*Estimated delivery fee:* ${formatTrialPrice(fee)}`] : []),
