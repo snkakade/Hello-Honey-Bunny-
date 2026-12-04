@@ -1,3 +1,4 @@
+import { workbookBridge, type BridgeEnv } from "../../src/server/commerce/workbook-bridge";
 import { applyDispatchAction, dispatchMessage, dispatchOrder, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
 import { deliverDispatchNotifications, scanDispatchExceptions, type NotificationEnv } from "../../src/server/commerce/dispatch-notifications";
 import { claimOrderBrowserPurchase, deliverCheckoutConversions, hasServerMeasurement, storeCheckoutAttribution } from "../../src/server/commerce/checkout-measurement";
@@ -13,7 +14,7 @@ import { syncOperations, type OperationsEnv } from "../../src/server/commerce/sy
 import { subscriptionCheckout, type SubscriptionCheckoutEnv } from "../../src/server/commerce/subscription-checkout";
 import { audit, nowSeconds, statement, syncJob, type CommerceDb, type Order, type Quote } from "../../src/server/commerce/store";
 
-type Env = NotificationEnv & OperationsEnv & PricingEnv & SubscriptionCheckoutEnv & {
+type Env = BridgeEnv & NotificationEnv & OperationsEnv & PricingEnv & SubscriptionCheckoutEnv & {
   COMMERCE_DB?: CommerceDb;
   COMMERCE_LIMITER?: { limit(input: { key: string }): Promise<{ success: boolean }> };
   CHECKOUT_ENABLED?: string;
@@ -192,6 +193,13 @@ async function handle(request: Request, env: Env) {
 
   const db = env.COMMERCE_DB;
   if (!db) return manual();
+
+  if (post && route === "maintenance/workbook" && env.FULFILMENT_OPERATIONS_ENABLED === "true") {
+    if (!await requireAdmin({...env,COMMERCE_ADMIN_TOKEN_HASH:env.WORKBOOK_BRIDGE_TOKEN_HASH},request)) return unauthorized();
+    const {body}=await getBody(request);
+    const result=await workbookBridge(db,env,body);
+    return json(result,"error" in result ? 400 : 200);
+  }
 
   if (post && route === "maintenance/checkout") {
     if (!await requireAdmin({ ...env, COMMERCE_ADMIN_TOKEN_HASH: env.CHECKOUT_MAINTENANCE_TOKEN_HASH }, request)) return unauthorized();

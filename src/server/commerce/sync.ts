@@ -14,7 +14,7 @@ const firstDataRow = 2;
 
 type Cell = string | number | null;
 type Job = { id: string; entity_type: string; entity_id: string; attempts: number };
-const projections = {
+export const projections = {
   customer: { tab: "Web Customers", sql: "SELECT id,verified_contact FROM customers WHERE id=?" },
   order: { tab: "Web Orders", sql: "SELECT id,customer_id,provider_order_id,total_paise,payment_status,fulfilment_status FROM orders WHERE id=?" },
   order_items: { tab: "Order Items", sql: "SELECT order_id,product_id,quantity,unit_paise FROM order_items WHERE order_id||':'||product_id=?" },
@@ -28,7 +28,7 @@ const projections = {
   delivery_run: { tab: "Web Delivery Runs", sql: "SELECT id,route_id,service_date,capacity,reserved FROM delivery_runs WHERE id=?" }
 } as const;
 
-const dispatchProjection = `SELECT o.id, COALESCE(q.id,o.id) AS reference, o.provider_order_id,
+export const dispatchProjection = `SELECT o.id, COALESCE(q.id,o.id) AS reference, o.provider_order_id,
   o.total_paise,o.payment_status,o.fulfilment_status,q.method,q.service_date,
   CASE WHEN q.handover_at IS NOT NULL THEN strftime('%H:%M',q.handover_at+19800,'unixepoch') END AS handover_local,
   q.product_id,(SELECT strftime('%Y-%m-%d %H:%M',MIN(captured_at)+19800,'unixepoch') FROM payments WHERE order_id=o.id) AS paid_local,
@@ -68,6 +68,23 @@ async function readDispatchActions(db: CommerceDb, endpoint: string, access: str
   return updates.length;
 }
 
+export async function allocateManualOrder(db: CommerceDb, row: string[]) {
+  const [reference,,channel,product,rawQuantity,,,owner] = row.map(cell=>String(cell).trim());
+  const quantity=Number(rawQuantity);
+  if (!/^[A-Za-z0-9-]{6,50}$/.test(reference ?? "") || !["WhatsApp","IndiaMART","Email","Phone"].includes(channel) ||
+    !["MILK-500","MILK-1L"].includes(product) || !Number.isSafeInteger(quantity) || quantity<1 || quantity>24 ||
+    !owner || owner.length<2 || owner.length>40) return "Enter a unique reference, channel, MILK-500 or MILK-1L, quantity and staff owner.";
+  try {
+    await statement(db,`INSERT OR IGNORE INTO manual_milk_allocations(reference,channel,product_id,quantity,owner)
+      VALUES (?,?,?,?,?)`,reference,channel,product,quantity,owner).run();
+    const existing=await statement(db,"SELECT product_id,quantity FROM manual_milk_allocations WHERE reference=?",reference)
+      .first<{product_id:string;quantity:number}>();
+    return existing?.product_id===product && existing.quantity===quantity ? "Stock allocated" : "This reference already has a different allocation.";
+  } catch (error) {
+    return error instanceof Error && error.message.includes("checkout stock unavailable") ? "Insufficient stock" : "Allocation unavailable. Check the database before retrying.";
+  }
+}
+
 async function allocateManualOrders(db: CommerceDb, endpoint: string, access: string) {
   const headers = { Authorization: `Bearer ${access}`, "Content-Type": "application/json" };
   const response = await fetch(`${endpoint}/values/${encodeURIComponent(`'Manual Intake'!A${firstDataRow}:L2000`)}`, {
@@ -79,21 +96,7 @@ async function allocateManualOrders(db: CommerceDb, endpoint: string, access: st
   for (const [index,row] of values.entries()) {
     if (updates.length === 10) break;
     if (row[8] !== "ALLOCATE" || row[11]) continue;
-    const [reference,,channel,product,rawQuantity,,,owner] = row.map(cell=>String(cell).trim());
-    const quantity=Number(rawQuantity);
-    let result = "Enter a unique reference, channel, MILK-500 or MILK-1L, quantity and staff owner.";
-    if (/^[A-Za-z0-9-]{6,50}$/.test(reference ?? "") && ["WhatsApp","IndiaMART","Email","Phone"].includes(channel) &&
-      ["MILK-500","MILK-1L"].includes(product) && Number.isSafeInteger(quantity) && quantity>=1 && quantity<=24 && owner?.length>=2 && owner.length<=40) {
-      try {
-        await statement(db,`INSERT OR IGNORE INTO manual_milk_allocations(reference,channel,product_id,quantity,owner)
-          VALUES (?,?,?,?,?)`,reference,channel,product,quantity,owner).run();
-        const existing=await statement(db,`SELECT product_id,quantity FROM manual_milk_allocations WHERE reference=?`,reference)
-          .first<{product_id:string;quantity:number}>();
-        result=existing?.product_id===product && existing.quantity===quantity ? "Stock allocated" : "This reference already has a different allocation.";
-      } catch (error) {
-        result=error instanceof Error && error.message.includes("checkout stock unavailable") ? "Insufficient stock" : "Allocation unavailable. Check the database before retrying.";
-      }
-    }
+    const result = await allocateManualOrder(db,row.slice(0,11).map(String));
     updates.push({range:`'Manual Intake'!L${index+firstDataRow}`,values:[[result]]});
   }
   if (!updates.length) return 0;

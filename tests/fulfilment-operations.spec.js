@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { workbookBridge } from "../src/server/commerce/workbook-bridge.ts";
 import { applyDispatchAction, dispatchOrder, orderStatusToken, publicOrder, tokenOrder } from "../src/server/commerce/dispatch.ts";
 
 function database() {
@@ -105,4 +106,21 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
   await page.getByLabel("Staff access key").focus();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Order reference")).toBeFocused();
+});
+
+
+test("the workbook receives only operational fields, then acknowledges sync and mail",async()=>{
+  const fixture=database();
+  const { sqlite,db,insert }=fixture;
+  checkout(fixture);
+  insert("INSERT INTO sync_jobs(id,entity_type,entity_id,next_attempt_at) VALUES ('order:fixture','order','order-fixture',0)");
+  const config={OPERATIONS_PRIMARY_EMAIL:"ops@example.invalid"};
+  const pending=await workbookBridge(db,config,{action:"poll",emailReady:true});
+  expect(pending.rows[0]).toMatchObject({tab:"Web Orders",row:2,attempt:1});
+  expect(JSON.stringify(pending)).not.toContain("+910000000000");
+  expect(pending.alerts[0]).toMatchObject({reference:"order-fixture",to:"ops@example.invalid"});
+  for (const row of pending.rows) await workbookBridge(db,config,{action:"complete",type:"sheet",id:row.id,attempt:row.attempt});
+  for (const mail of pending.alerts) await workbookBridge(db,config,{action:"complete",type:"email",id:mail.id,attempt:mail.attempt,delivered:true});
+  expect(await workbookBridge(db,config,{action:"poll",emailReady:true})).toEqual({rows:[],alerts:[]});
+  sqlite.close();
 });
