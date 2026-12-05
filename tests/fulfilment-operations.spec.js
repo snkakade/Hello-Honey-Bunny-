@@ -1,0 +1,126 @@
+import { expect, test } from "@playwright/test";
+import { readdirSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { workbookBridge } from "../src/server/commerce/workbook-bridge.ts";
+import { applyDispatchAction, dispatchOrder, orderStatusToken, publicOrder, tokenOrder } from "../src/server/commerce/dispatch.ts";
+
+function database() {
+  const sqlite = new DatabaseSync(":memory:");
+  const migrations = new URL("../migrations/", import.meta.url);
+  for (const name of readdirSync(migrations).filter(name => name.endsWith(".sql")).sort()) {
+    sqlite.exec(readFileSync(new URL(name,migrations),"utf8"));
+  }
+  const db = {
+    prepare(sql) {
+      const prepared=sqlite.prepare(sql);
+      let args=[];
+      return {
+        bind(...values) { args=values; return this; },
+        async first() { return prepared.get(...args) ?? null; },
+        async all() { return { results:prepared.all(...args) }; },
+        async run() { return { meta:prepared.run(...args) }; }
+      };
+    },
+    async batch(steps) {
+      sqlite.exec("BEGIN");
+      try {
+        for (const step of steps) await step.run();
+        sqlite.exec("COMMIT");
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    }
+  };
+  const insert = (sql,...args)=>sqlite.prepare(sql).run(...args);
+  return { sqlite,db,insert };
+}
+
+function checkout({insert},method="pickup") {
+  insert("INSERT INTO customers(id,verified_contact) VALUES ('customer','fixture')");
+  insert("INSERT INTO pricing_versions VALUES ('pricing','{}',1)");
+  insert(`INSERT INTO quotes(id,customer_id,pin,pricing_version,items,subtotal_paise,delivery_paise,total_paise,expires_at)
+    VALUES ('request-fixture','customer','411008','pricing','[]',26500,4800,31300,2000000000)`);
+  insert(`INSERT INTO checkout_requests(id,access_hash,pin,product_id,method,phone,address,snapshot,expires_at,quote_id,service_date)
+    VALUES ('request-fixture','hash','411008','MILK-500',?,'+910000000000',?,'{}',2000000000,'request-fixture','2026-12-05')`,
+    method,method==="delivery"?"Flat 1, Fixture address":null);
+  insert(`INSERT INTO orders(id,quote_id,customer_id,total_paise,payment_status,fulfilment_status)
+    VALUES ('order-fixture','request-fixture','customer',?,'PROCESSING','AWAITING_PAYMENT')`,method==="delivery"?31300:26500);
+  insert("UPDATE checkout_requests SET handover_at=2000000000 WHERE id='request-fixture'");
+  insert("INSERT INTO order_items VALUES ('order-fixture','MILK-500',1,26500)");
+  insert("INSERT INTO checkout_messaging_consent(request_id) VALUES ('request-fixture')");
+  insert("UPDATE orders SET payment_status='CAPTURED',fulfilment_status='CONFIRMED' WHERE id='order-fixture'");
+}
+
+test("one paid order creates one task and only its owner can release paid pickup details",async()=>{
+  const fixture=database();
+  const {sqlite,db,insert}=fixture;
+  checkout(fixture);
+  insert("UPDATE orders SET payment_status='CAPTURED' WHERE id='order-fixture'");
+  expect(sqlite.prepare("SELECT COUNT(*) AS count FROM operations_alerts").get().count).toBe(1);
+  expect(sqlite.prepare("SELECT COUNT(*) AS count FROM customer_order_messages").get().count).toBe(1);
+  const env={ORDER_STATUS_SECRET:"sandbox-only-long-key-for-tests-001",PICKUP_MAP_URL:"https://maps.app.goo.gl/testFixture"};
+  const token=await orderStatusToken(env,"order-fixture");
+  const order=await tokenOrder(db,env,token);
+  expect(publicOrder(order,env).pickupMap).toBeUndefined();
+  expect(await tokenOrder(db,env,token.replace("order-fixture","other-fixture"))).toBeNull();
+  expect(await applyDispatchAction(db,"request-fixture","CLAIM","SK","")).toBe("Applied");
+  expect(await applyDispatchAction(db,"request-fixture","CLAIM","OP","")).toContain("another");
+  expect(await applyDispatchAction(db,"request-fixture","PACKED","OP","")).toContain("Claim");
+  expect(await applyDispatchAction(db,"request-fixture","PACKED","SK","")).toBe("Applied");
+  expect(await applyDispatchAction(db,"request-fixture","READY","SK","")).toBe("Applied");
+  expect(publicOrder(await tokenOrder(db,env,token),env).pickupMap).toBe(env.PICKUP_MAP_URL);
+  insert("UPDATE orders SET payment_status='REFUNDED' WHERE id='order-fixture'");
+  const refunded=publicOrder(await tokenOrder(db,env,token),env);
+  expect(refunded.fulfilment).toBe("CANCELLED");
+  expect(refunded.pickupMap).toBeUndefined();
+  sqlite.close();
+});
+
+test("a delivery credit and manual stock allocation both survive repeated operations",async()=>{
+  const fixture=database();
+  const {sqlite,db,insert}=fixture;
+  checkout(fixture,"delivery");
+  for (const action of ["CLAIM","PACKED","DISPATCHED","DELIVERED","RETURN_BOTTLES"]) {
+    expect(await applyDispatchAction(db,"order-fixture",action,"SK",action==="RETURN_BOTTLES"?"1":"",action)).toBe("Applied");
+  }
+  await applyDispatchAction(db,"order-fixture","RETURN_BOTTLES","SK","1","second-credit");
+  expect(sqlite.prepare("SELECT amount_paise FROM bottle_credits").all()).toEqual([{amount_paise:4800}]);
+  insert("INSERT INTO checkout_stock(product_id,available) VALUES ('MILK-500',2)");
+  for (let i=0;i<2;i++) insert(`INSERT OR IGNORE INTO manual_milk_allocations(reference,channel,product_id,quantity,owner)
+    VALUES ('HHB-FIXTURE','WhatsApp','MILK-500',1,'SK')`);
+  expect(sqlite.prepare("SELECT available FROM checkout_stock").get().available).toBe(1);
+  sqlite.close();
+});
+
+test("staff and customer pages stay readable across checkout viewport sizes",async({page})=>{
+  for (const width of [320,768,1024,1440]) {
+    await page.setViewportSize({width,height:900});
+    for (const path of ["/order-status","/staff-dispatch"]) {
+      await page.goto(path);
+      await expect(page.getByRole("main").getByRole("heading",{level:1})).toBeVisible();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content",/noindex/);
+    }
+  }
+  await page.getByLabel("Staff access key").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Order reference")).toBeFocused();
+});
+
+
+test("the workbook receives only operational fields, then acknowledges sync and mail",async()=>{
+  const fixture=database();
+  const { sqlite,db,insert }=fixture;
+  checkout(fixture);
+  insert("INSERT INTO sync_jobs(id,entity_type,entity_id,next_attempt_at) VALUES ('order:fixture','order','order-fixture',0)");
+  const config={OPERATIONS_PRIMARY_EMAIL:"ops@example.invalid"};
+  const pending=await workbookBridge(db,config,{action:"poll",emailReady:true});
+  expect(pending.rows[0]).toMatchObject({tab:"Web Orders",row:2,attempt:1});
+  expect(JSON.stringify(pending)).not.toContain("+910000000000");
+  expect(pending.alerts[0]).toMatchObject({reference:"order-fixture",to:"ops@example.invalid"});
+  for (const row of pending.rows) await workbookBridge(db,config,{action:"complete",type:"sheet",id:row.id,attempt:row.attempt});
+  for (const mail of pending.alerts) await workbookBridge(db,config,{action:"complete",type:"email",id:mail.id,attempt:mail.attempt,delivered:true});
+  expect(await workbookBridge(db,config,{action:"poll",emailReady:true})).toEqual({rows:[],alerts:[]});
+  sqlite.close();
+});

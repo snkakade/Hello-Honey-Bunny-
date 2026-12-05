@@ -1,0 +1,113 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Breadcrumbs from "../components/Breadcrumbs.astro";
+import DairyProductHero from "../components/DairyProductHero.astro";
+import PaneerOrder from "../components/PaneerOrder.astro";
+import { getProduct } from "../data/products";
+import { oneOffDeliveryRule } from "../data/deliveryPricing";
+import { breadcrumbSchema } from "../utils/schema";
+import { site, withBase } from "../config/site";
+import "../styles/dairy-product-page.css";
+
+const product = getProduct("goat-milk-paneer");
+const crumbs = [{ name: "Home", path: "/" }, { name: product.name, path: product.slug }];
+const orderLink = "#paneer-order";
+const mixedOrder = withBase(`/request-a-batch?product=${product.id}`);
+const deliveryAreas = withBase("/delivery-areas");
+const description = "Order goat milk paneer in Pune. Ask about 200 g and 400 g packs, delivery in Pune and PCMC, or Baner pickup. Confirm the batch and price on WhatsApp.";
+---
+<BaseLayout title={product.seoTitle!} description={description} canonicalPath={product.slug} activePage="paneer" batchCtaHref={orderLink} compactMobileHeader image={product.image?.src} imageAlt={product.imageAlt} schema={breadcrumbSchema(crumbs)}>
+  <main id="main" class="dairy-product-page paneer-page">
+    <Breadcrumbs items={crumbs} />
+    <DairyProductHero headingId="paneer-title" heading="Goat milk paneer" description="Request a small-batch pack for delivery in Pune or PCMC, or pick up in Baner." image={product.image!} imageAlt={product.imageAlt!}>
+      <a slot="jump" class="text-link dairy-hero-jump" href={orderLink} data-analytics-location="paneer_intro" data-analytics-label="Choose a paneer pack">Choose a pack <span aria-hidden="true">↓</span></a>
+      <PaneerOrder product={product} />
+      <p class="dairy-extras"><a class="text-link" href={mixedOrder} data-analytics-location="paneer_mixed_order" data-analytics-label="Request paneer and fresh goat milk together">Ordering milk as well? <span aria-hidden="true">→</span></a></p>
+    </DairyProductHero>
+
+    <section class="section section-cream" id="paneer-delivery" aria-labelledby="paneer-delivery-title">
+      <div class="container dairy-information dairy-fulfilment">
+        <div>
+          <h2 id="paneer-delivery-title">Goat milk paneer delivery and pickup in Pune</h2>
+          <dl class="dairy-fulfilment-options">
+            <div>
+              <dt>Delivery in Pune and PCMC</dt>
+              <dd>Check your delivery PIN when you request a pack. We consider requests in Pune, nearby PCMC and our <a href={deliveryAreas}>listed delivery areas</a>.</dd>
+            </div>
+            <div>
+              <dt>Collection in {site.collectionArea}</dt>
+              <dd>Arrange a pickup or book your own Porter. Confirm the batch and the handover time before travelling.</dd>
+            </div>
+          </dl>
+        </div>
+        <div class="dairy-confirmation">
+          <h3>Before we confirm your order</h3>
+          <p>Tell us your preferred pack size and quantity. We’ll confirm the available paneer batch, final price and delivery or collection window on WhatsApp.</p>
+          <p>{oneOffDeliveryRule}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="paneer-faqs" aria-labelledby="paneer-faq-title">
+      <div class="narrow">
+        <div class="section-heading"><h2 id="paneer-faq-title">Questions before you order?</h2></div>
+        <div class="faq-list dairy-faq-list">
+          <details>
+            <summary>Where can I buy goat milk paneer in Pune?</summary>
+            <div><p>Hello Honey Bunny makes goat milk paneer in limited batches in Kunjirwadi. Choose your preferred pack above to request delivery in Pune or PCMC, or collection in Baner.</p></div>
+          </details>
+          <details>
+            <summary>How do I order goat milk paneer online?</summary>
+            <div><p>Choose a pack and quantity, then select delivery, pickup or your own Porter. Send the prepared WhatsApp request so we can confirm your order.</p></div>
+          </details>
+          <details>
+            <summary>What is the price of goat milk paneer?</summary>
+            <div><p>Ask about {product.indicativePackSizes.join(" or ")} packs. Sizes are indicative. We confirm the price and available sizes for the current batch on WhatsApp.</p></div>
+          </details>
+          <details>
+            <summary>What is goat milk paneer?</summary>
+            <div><p>It is paneer made with goat milk. Like other fresh paneer, it works in curries, wraps, salads and grilled dishes. Its flavour reflects the milk used to make it.</p></div>
+          </details>
+          <details>
+            <summary lang="hi">पुणे में बकरी के दूध का पनीर कहाँ मिलेगा?</summary>
+            <div><p lang="hi">पुणे और पिंपरी-चिंचवड़ में डिलीवरी का अनुरोध करें या समय तय करके बानेर, पुणे से पनीर लें। उपलब्धता और कीमत व्हाट्सऐप पर बताएँगे।</p></div>
+          </details>
+          <details>
+            <summary lang="mr">पुण्यात शेळीच्या दुधाचे पनीर कुठे मिळेल?</summary>
+            <div><p lang="mr">पुणे आणि पिंपरी-चिंचवडमध्ये घरपोच डिलिव्हरीसाठी विनंती करा किंवा वेळ ठरवून बाणेर, पुणे येथून पनीर घ्या. उपलब्धता आणि किंमत व्हॉट्सअॅपवर कळवतो.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-cream" id="paneer-storage" aria-labelledby="paneer-storage-title">
+      <div class="container dairy-information">
+        <div>
+          <h2 id="paneer-storage-title">Storing and serving goat milk paneer</h2>
+          <p>{product.storageSummary} Use clean utensils and keep it chilled until you’re ready to cook or serve it.</p>
+          <p>See our <a href={withBase("/faqs")}>ordering and storage FAQs</a> for more information.</p>
+        </div>
+        <div>
+          <h2>More from our dairy</h2>
+          <p>Explore our <a href={withBase("/fresh-goat-milk")}>fresh goat milk</a> or <a href={withBase("/products")}>browse the current product range</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="paneer-order-again">
+      <div class="container dairy-bottom">
+        <h2 id="paneer-order-again">Ready to try goat milk paneer?</h2>
+        <a class="button button-primary" href={orderLink} data-analytics-location="paneer_bottom" data-analytics-label="Choose a goat milk paneer pack">Choose a pack <span aria-hidden="true">↑</span></a>
+      </div>
+    </section>
+  </main>
+</BaseLayout>
+
+<style>
+  .paneer-page { --product-image-focus: 50% 61%; }
+  @media (min-width: 1180px) {
+    .paneer-page :global(.dairy-product) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .paneer-page :global(.dairy-intro h1) { font-size: clamp(2.4rem, 3vw, 3.1rem); }
+    .paneer-page :global(.dairy-image) { max-height: 29rem; }
+  }
+</style>

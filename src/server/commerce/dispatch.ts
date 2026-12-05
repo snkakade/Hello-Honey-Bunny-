@@ -1,0 +1,163 @@
+import { accessHash, verifySignature } from "./razorpay";
+import { nowSeconds, statement, syncJob, type CommerceDb } from "./store";
+
+export type DispatchEnv = {
+  ORDER_STATUS_SECRET?: string;
+  PICKUP_MAP_URL?: string;
+  GOOGLE_SHEETS_OPERATIONS_ID?: string;
+};
+
+export const dispatchOrderQuery = `SELECT o.id, o.total_paise, o.payment_status, o.fulfilment_status,
+  q.id AS request_id, q.phone, q.address, q.method, q.service_date, q.handover_at, q.product_id,
+  w.owner, w.stage, w.customer_notified_at,
+  (SELECT MIN(p.captured_at) FROM payments p WHERE p.order_id=o.id) AS paid_at
+  FROM orders o JOIN quotes quote ON quote.id=o.quote_id
+  LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id
+  LEFT JOIN fulfilment_work w ON w.order_id=o.id`;
+
+type DispatchOrder = {
+  id: string; total_paise: number; payment_status: string; fulfilment_status: string;
+  request_id: string | null; phone: string | null; address: string | null;
+  method: string | null; service_date: string | null; handover_at: number | null;
+  product_id: string | null; owner: string | null; stage: string | null;
+  customer_notified_at: number | null; paid_at: number | null;
+};
+
+const stages: Record<string, { from: string[]; stage: string; status: string }> = {
+  PACKED: { from: ["WAITING"], stage: "PACKED", status: "CONFIRMED" },
+  READY: { from: ["PACKED"], stage: "READY", status: "CONFIRMED" },
+  DISPATCHED: { from: ["PACKED"], stage: "DISPATCHED", status: "OUT_FOR_DELIVERY" },
+  DELIVERED: { from: ["READY", "DISPATCHED"], stage: "DELIVERED", status: "DELIVERED" },
+  FAILED: { from: ["READY", "DISPATCHED"], stage: "FAILED", status: "FAILED_DELIVERY" }
+};
+const orderKey = /^[a-zA-Z0-9_-]{8,80}$/;
+
+export function dispatchOrder(db: CommerceDb, reference: string) {
+  return statement(db, dispatchOrderQuery + " WHERE o.id=? OR q.id=?", reference, reference).first<DispatchOrder>();
+}
+
+async function statusSignature(secret: string, value: string) {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const key = await crypto.subtle.importKey("raw", encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const bytes = await crypto.subtle.sign("HMAC", key, encode(value));
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function orderStatusToken(env: DispatchEnv, id: string) {
+  if ((env.ORDER_STATUS_SECRET?.length ?? 0) < 32) return null;
+  const value = `${id}.${nowSeconds() + 30 * 86400}`;
+  return `${value}.${await statusSignature(env.ORDER_STATUS_SECRET!, value)}`;
+}
+
+export async function tokenOrder(db: CommerceDb, env: DispatchEnv, token: unknown) {
+  if (typeof token !== "string" || (env.ORDER_STATUS_SECRET?.length ?? 0) < 32) return null;
+  const [id, expiry, signature, extra] = token.split(".");
+  if (extra !== undefined || !orderKey.test(id) || !/^\d{10}$/.test(expiry ?? "") ||
+    Number(expiry) < nowSeconds() || !/^[a-f0-9]{64}$/.test(signature ?? "")) return null;
+  return await verifySignature(env.ORDER_STATUS_SECRET!, `${id}.${expiry}`, signature) ? dispatchOrder(db, id) : null;
+}
+
+export function publicOrder(order: DispatchOrder, env: DispatchEnv) {
+  const pickup = order.method === "pickup" || order.method === "courier";
+  const ready = order.payment_status === "CAPTURED" && order.stage === "READY" && pickup;
+  const map = ready && /^https:\/\/maps\.app\.goo\.gl\/[A-Za-z0-9]+$/.test(env.PICKUP_MAP_URL ?? "") ? env.PICKUP_MAP_URL : undefined;
+  return {
+    reference: order.request_id ?? order.id, amountPaise: order.total_paise, method: order.method,
+    payment: order.payment_status, fulfilment: order.fulfilment_status, stage: order.stage,
+    serviceDate: order.service_date, handoverAt: order.handover_at, pickupMap: map
+  };
+}
+
+export async function dispatchMessage(order: DispatchOrder, env: DispatchEnv, origin: string) {
+  const details = publicOrder(order, env);
+  const token = await orderStatusToken(env, order.id);
+  const pack = order.product_id === "MILK-1L" ? "1 litre" : order.product_id === "MILK-500" ? "500 ml" : "Fresh goat milk";
+  const amount = new Intl.NumberFormat("en-IN", {style:"currency",currency:"INR",maximumFractionDigits:2}).format(details.amountPaise / 100);
+  const body = [
+    "Hello from Hello Honey Bunny.",
+    details.payment === "REFUNDED" ? "A full refund is recorded for your order."
+      : details.payment === "PARTIALLY_REFUNDED" ? "A partial refund is recorded for your order."
+      : details.fulfilment === "REQUESTED" ? "We received your payment and are checking your handover. We’ll update you shortly."
+      : details.stage === "READY" ? "Your order is ready for collection in Baner, Pune."
+      : details.stage === "DISPATCHED" ? "Your order is out for delivery."
+      : details.stage === "DELIVERED" ? "Your order has been handed over."
+      : details.stage === "FAILED" ? "We couldn’t complete the handover. Please reply so we can help."
+      : "Your payment has been verified.",
+    `Order ${details.reference} · ${pack} · ${amount}`,
+    details.handoverAt ? `Handover ${new Intl.DateTimeFormat("en-IN", {dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"}).format(details.handoverAt*1000)}`
+      : details.serviceDate ? `Service date ${details.serviceDate}` : "",
+    details.pickupMap ?? "",
+    token ? `Order updates ${origin}/order-status#${token}` : ""
+  ].filter(Boolean).join("\n");
+  return { body, recipient: order.phone, details };
+}
+
+export async function applyDispatchAction(db: CommerceDb, reference: string, action: string, actor: string, note: string, key?: string) {
+  if (!orderKey.test(reference) || !/^[\p{L}\p{N} ._-]{2,40}$/u.test(actor) || note.length > 160) return "Check the reference, staff initials and notes.";
+  const order = await dispatchOrder(db, reference);
+  if (!order?.stage) return "Paid order unavailable.";
+  const actionId = key ?? crypto.randomUUID();
+  const previous = await statement(db, "SELECT result FROM dispatch_actions WHERE action_id=?", actionId).first<{ result: string }>();
+  if (previous) return previous.result;
+  const now = nowSeconds();
+  let change;
+  if (action === "CLAIM") {
+    if (order.owner) return order.owner === actor ? "Applied" : "Assigned to another staff member.";
+    change = statement(db, "UPDATE fulfilment_work SET owner=?,claimed_at=?,updated_at=? WHERE order_id=? AND owner IS NULL",
+      actor, now, now, order.id);
+  } else {
+    if (order.owner !== actor) return "Claim the order before updating it.";
+    if (action === "CUSTOMER_NOTIFIED") {
+      change = statement(db, "UPDATE fulfilment_work SET customer_notified_at=?,updated_at=? WHERE order_id=?", now, now, order.id);
+    } else if (action === "SCHEDULE") {
+      const [day,time] = note.trim().split(" ");
+      const timestamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(note.trim()) ? Date.parse(`${day}T${time}:00+05:30`) / 1000 : NaN;
+      if (!Number.isSafeInteger(timestamp) || timestamp <= now ||
+        new Date((timestamp + 19800) * 1000).toISOString().slice(0,16) !== `${day}T${time}`) return "Enter a future handover as YYYY-MM-DD HH:MM.";
+      change = statement(db,`UPDATE checkout_requests SET service_date=?,handover_at=?
+        WHERE quote_id=(SELECT o.quote_id FROM orders o JOIN fulfilment_work w ON w.order_id=o.id
+        WHERE o.id=? AND o.payment_status='CAPTURED' AND o.fulfilment_status='CONFIRMED' AND w.owner=?
+        AND w.stage IN ('WAITING','PACKED'))`,day,timestamp,order.id,actor);
+    } else if (action === "REFUND_REVIEW") {
+      change = statement(db, "INSERT OR IGNORE INTO fulfilment_exceptions(reference,kind) VALUES (?,'Refund review')", order.id);
+    } else if (action === "RETURN_BOTTLES") {
+      const bottles = Number(note);
+      if (order.stage !== "DELIVERED" || !Number.isSafeInteger(bottles) || bottles < 1) return "Enter the number of returned bottles after handover.";
+      change = statement(db, `INSERT OR IGNORE INTO bottle_credits(order_id,bottles,amount_paise)
+        SELECT o.id,?,q.delivery_paise FROM orders o JOIN quotes q ON q.id=o.quote_id
+        WHERE o.id=? AND o.payment_status='CAPTURED' AND ?=(SELECT SUM(quantity) FROM order_items WHERE order_id=o.id)
+        AND q.delivery_paise>0 AND EXISTS(SELECT 1 FROM checkout_requests WHERE quote_id=q.id AND method='delivery')`,
+        bottles, order.id, bottles);
+    } else {
+      const transition = stages[action];
+      if (!transition || !transition.from.includes(order.stage) || order.payment_status !== "CAPTURED" ||
+        !["CONFIRMED","OUT_FOR_DELIVERY"].includes(order.fulfilment_status) ||
+        (["READY","DISPATCHED"].includes(action) && !order.handover_at) ||
+        (action === "READY" && order.method === "delivery") || (action === "DISPATCHED" && order.method !== "delivery") ||
+        (action === "FAILED" && note.trim().length < 3)) return "This action is unavailable for the order’s current state.";
+      change = statement(db, `UPDATE fulfilment_work SET stage=?,updated_at=?,note=?
+        WHERE order_id=? AND owner=? AND stage=? AND EXISTS(SELECT 1 FROM orders WHERE id=? AND payment_status='CAPTURED'
+        AND fulfilment_status IN ('CONFIRMED','OUT_FOR_DELIVERY'))`,
+        transition.stage, now, note, order.id, actor, order.stage, order.id);
+    }
+  }
+  const transition = stages[action];
+  await db.batch([
+    change,
+    statement(db, "INSERT OR IGNORE INTO dispatch_actions(action_id,order_id,kind,actor,result) SELECT ?,?,?,?,'Applied' WHERE changes()>0",
+      actionId, order.id, action, actor),
+    ...(transition ? [statement(db, `UPDATE orders SET fulfilment_status=? WHERE id=?
+      AND payment_status='CAPTURED' AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, transition.status, order.id, actionId)] : []),
+    ...(action === "FAILED" ? [statement(db, `INSERT OR IGNORE INTO fulfilment_exceptions(reference,kind)
+      SELECT ?,'Failed handover' WHERE EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)] : []),
+    syncJob(db, "order", order.id),
+    ...(action === "RETURN_BOTTLES" ? [statement(db, `INSERT OR IGNORE INTO sync_jobs(id,entity_type,entity_id,next_attempt_at)
+      SELECT 'bottle_credit:'||order_id,'bottle_credit',order_id,? FROM bottle_credits WHERE order_id=?`, now, order.id)] : [])
+  ]);
+  const recorded = await statement(db, "SELECT result FROM dispatch_actions WHERE action_id=?", actionId).first<{ result: string }>();
+  return recorded?.result ?? "No change applied. Check the current order state or existing credit.";
+}
+
+export async function dispatchActionKey(row: number, cells: string[]) {
+  return accessHash(JSON.stringify([row, ...cells]));
+}

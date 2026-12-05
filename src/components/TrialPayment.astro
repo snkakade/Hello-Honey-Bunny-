@@ -1,0 +1,188 @@
+---
+import CheckoutAddressSearch from "./CheckoutAddressSearch.astro";
+import { site, whatsappUrl, withBase } from "../config/site";
+
+const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk subscription.");
+---
+<section class="trial-checkout checkout-panel" id="trial-online-payment" aria-labelledby="trial-checkout-title" hidden>
+  <div class="checkout-heading">
+    <h3 id="trial-checkout-title" tabindex="-1">Checkout</h3>
+    <button type="button" class="checkout-back" id="trial-payment-back">Back to pack</button>
+  </div>
+  <p class="checkout-status" id="trial-payment-test-mode" hidden>Razorpay Test Mode. No money will be charged.</p>
+  <form id="trial-payment-form" hidden>
+    <fieldset>
+      <legend>How would you like your milk?</legend>
+      <label class="checkout-option" data-delivery-option>
+        <input type="radio" name="fulfilment" value="delivery" checked />
+        <span><strong>Deliver to me</strong><small id="trial-checkout-delivery-date"></small></span>
+        <strong data-option-delivery-fee></strong>
+      </label>
+      <label class="checkout-option">
+        <input type="radio" name="fulfilment" value="pickup" />
+        <span><strong>Pick it up</strong><small>{site.collectionArea} · <span data-collection-timing></span></small></span>
+      </label>
+      <label class="checkout-option">
+        <input type="radio" name="fulfilment" value="courier" />
+        <span><strong>Book your own Porter</strong><small>{site.collectionArea} · <span data-collection-timing></span> Pay Porter separately.</small></span>
+      </label>
+    </fieldset>
+    <p class="checkout-status" id="trial-collection-note" hidden>We’ll send handover details after payment.</p>
+    <p class="checkout-status" id="trial-delivery-quote-status" role="status" hidden></p>
+    <button type="button" class="checkout-back" id="trial-delivery-retry" hidden>Retry delivery quote</button>
+    <div class="checkout-price-details checkout-totals" id="trial-active-totals" hidden>
+      <dl class="checkout-breakdown">
+        <div><dt>Milk · <span data-active-pack></span></dt><dd data-active-subtotal></dd></div>
+        <div><dt>Delivery fee</dt><dd data-active-delivery></dd></div>
+        <div><dt><strong>Total</strong></dt><dd><strong data-active-total></strong></dd></div>
+      </dl>
+    </div>
+    <div class="checkout-fields" id="trial-checkout-contact-fields" hidden>
+      <label for="trial-checkout-phone">Mobile number</label>
+      <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
+      <div data-whatsapp-update-slot></div>
+      <template id="checkout-whatsapp-template">
+        <label class="trial-checkout-consent">
+          <input type="checkbox" name="whatsappUpdates" />
+          Send my order updates on WhatsApp
+        </label>
+      </template>
+      <div class="checkout-fields" id="trial-checkout-address-field">
+        <label for="trial-checkout-address">Delivery address</label>
+        <CheckoutAddressSearch id="trial-checkout-address-search" />
+        <textarea id="trial-checkout-address" autocomplete="street-address" placeholder="Building, street and locality" minlength="8" maxlength="280" rows="2" required></textarea>
+        <label for="trial-checkout-house">House name or house/flat number</label>
+        <input id="trial-checkout-house" type="text" placeholder="e.g. Flat 202 or Rose Villa" maxlength="80" required />
+      </div>
+    </div>
+  </form>
+  <dl class="checkout-breakdown" id="trial-payment-quote" hidden>
+    <div><dt>Milk</dt><dd data-payment-subtotal></dd></div>
+    <div><dt>Delivery fee</dt><dd data-payment-delivery></dd></div>
+    <div><dt>Total</dt><dd data-payment-total></dd></div>
+  </dl>
+  <button class="button button-accent" id="trial-payment-request" type="submit" form="trial-payment-form" hidden>Check availability</button>
+  <button class="button button-light" id="trial-payment-refresh" type="button" hidden>Check status</button>
+  <button class="button button-accent" id="trial-payment-pay" type="button" data-analytics-location="trial_razorpay_pay" data-analytics-label="Pay with Razorpay" hidden>Pay with Razorpay</button>
+  <p class="checkout-status" id="trial-payment-status" role="status"></p>
+  <a class="checkout-back checkout-help" href={withBase("/contact")} data-analytics-location="trial_checkout" data-analytics-label="Get help with your order">Order help, cancellations and refunds</a>
+</section>
+
+<section class="checkout-panel" id="trial-subscription-checkout" aria-labelledby="trial-subscription-checkout-title" hidden>
+  <div class="checkout-heading">
+    <h3 id="trial-subscription-checkout-title" tabindex="-1">Subscription checkout</h3>
+    <button type="button" class="checkout-back" data-subscription-back>Back to plan</button>
+  </div>
+  <p class="checkout-status" data-subscription-test hidden>Razorpay Test Mode. No money will be charged.</p>
+  <form data-subscription-form hidden>
+    <p class="checkout-status" data-subscription-summary></p>
+    <details class="checkout-price-details" data-subscription-pricing>
+      <summary><span>Every four weeks</span><strong data-subscription-total></strong></summary>
+      <dl class="checkout-breakdown">
+        <div><dt>Milk</dt><dd data-subscription-milk></dd></div>
+        <div><dt>Delivery fee</dt><dd data-subscription-delivery></dd></div>
+      </dl>
+    </details>
+    <div class="subscription-terms">
+      <p data-subscription-cycles></p>
+      <p><strong>First delivery.</strong> We’ll confirm your first delivery date and window after payment.</p>
+      <p><strong>Renewals.</strong> <a href={subscriptionHelp} data-analytics-location="trial_subscription_terms" data-analytics-label="Ask about subscription renewal">Message us</a> before your next charge to request a pause or cancellation.</p>
+    </div>
+    <div class="checkout-fields">
+      <label for="trial-subscription-name">Full name</label>
+      <input id="trial-subscription-name" type="text" autocomplete="name" placeholder="Enter your full name" minlength="2" maxlength="100" required />
+      <label for="trial-subscription-phone">Mobile number</label>
+      <input id="trial-subscription-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
+      <div class="checkout-fields">
+        <label for="trial-subscription-address">Delivery address</label>
+        <CheckoutAddressSearch id="trial-subscription-address-search" />
+        <textarea id="trial-subscription-address" autocomplete="street-address" placeholder="Building, street and locality" minlength="8" maxlength="280" rows="2" required></textarea>
+        <label for="trial-subscription-house">House name or house/flat number</label>
+        <input id="trial-subscription-house" type="text" placeholder="e.g. Flat 202 or Rose Villa" maxlength="80" required />
+        <details class="checkout-optional-details">
+          <summary>Add a landmark <span>(optional)</span></summary>
+          <label for="trial-subscription-location">Building or landmark</label>
+          <input id="trial-subscription-location" type="text" maxlength="160" placeholder="e.g. your housing society" />
+        </details>
+      </div>
+    </div>
+    <label class="checkout-option subscription-consent">
+      <input type="checkbox" required />
+      <small data-subscription-terms></small>
+    </label>
+    <button class="button button-accent" type="submit" data-analytics-location="trial_subscription_checkout" data-analytics-label="Subscribe with Razorpay">Subscribe with Razorpay</button>
+  </form>
+  <button type="button" class="button button-light" data-subscription-status-button hidden>Check subscription status</button>
+  <p class="checkout-status" data-subscription-status role="status"></p>
+</section>
+
+<script>import "../scripts/trial-payment";</script>
+<script>import "../scripts/trial-subscription-checkout";</script>
+
+<style>
+  .checkout-panel {
+    --checkout-label: .875rem;
+    --checkout-note: .8125rem;
+    font-family: var(--font-sans);
+    font-size: var(--checkout-label);
+    line-height: 1.45;
+  }
+  .checkout-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; }
+  h3 { margin: 0; color: inherit; font-family: var(--font-display); font-size: 1.625rem; line-height: 1.12; }
+  .checkout-back { min-height: 44px; padding: .25rem; color: inherit; background: transparent; border: 0; font: inherit; font-size: var(--checkout-note); white-space: nowrap; text-decoration: underline; cursor: pointer; }
+  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+  legend { margin-bottom: .5rem; font-size: var(--checkout-label); font-weight: 650; }
+  .checkout-option { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: .5rem; padding: .65rem; margin-bottom: .4rem; min-height: 44px; border: 1px solid rgba(255, 250, 240, .36); border-radius: var(--radius-sm); cursor: pointer; }
+  .checkout-option[hidden] { display: none; }
+  .checkout-option:has(input:checked) { border-color: var(--milk); background: var(--milk); color: var(--forest-deep); }
+  .checkout-option input { margin: .25em 0 0; accent-color: var(--forest-deep); }
+  .checkout-option strong { font-size: var(--checkout-label); }
+  .checkout-option small { display: block; margin-top: .08rem; font-size: var(--checkout-note); line-height: 1.4; }
+  .subscription-terms { margin-top: .75rem; font-size: var(--checkout-note); }
+  .subscription-terms p { margin: .35rem 0; }
+  .subscription-terms a { color: inherit; text-decoration: underline; }
+  #trial-delivery-retry { margin-inline-start: -.25rem; }
+  #trial-active-totals[hidden], #trial-delivery-retry[hidden] { display: none; }
+  .trial-checkout-consent:not([hidden]) { display: flex; align-items: baseline; gap: .5rem; }
+  .subscription-consent { margin-top: .65rem; }
+  .checkout-fields:not([hidden]) { display: grid; gap: .4rem; margin-top: .75rem; }
+  .checkout-fields label { font-size: var(--checkout-label); font-weight: 650; }
+  .checkout-fields label:not(:first-child) { margin-top: .35rem; }
+  input[type="text"], input[type="tel"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; font-size: 1rem; }
+  textarea { resize: vertical; }
+  .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: var(--checkout-label); }
+  .checkout-breakdown div { display: flex; justify-content: space-between; gap: .6rem; }
+  .checkout-breakdown div:last-child { padding-top: .4rem; border-top: 1px solid rgba(255, 250, 240, .3); font-weight: 700; }
+  .checkout-price-details { margin-block: .65rem; border-block: 1px solid rgba(255, 250, 240, .3); }
+  :is(.checkout-price-details, .checkout-optional-details) summary {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: .5rem;
+    list-style: none;
+    cursor: pointer;
+  }
+  :is(.checkout-price-details, .checkout-optional-details) summary::-webkit-details-marker { display: none; }
+  :is(.checkout-price-details, .checkout-optional-details) summary::after {
+    width: .4rem;
+    height: .4rem;
+    margin-inline-start: .2rem;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    content: "";
+  }
+  :is(.checkout-price-details, .checkout-optional-details)[open] summary::after { transform: rotate(225deg); }
+  .checkout-price-details strong { margin-inline-start: auto; font-size: 1rem; font-variant-numeric: tabular-nums; }
+  .checkout-price-details .checkout-breakdown { margin: 0 0 .6rem; font-size: var(--checkout-note); }
+  details.checkout-price-details .checkout-breakdown div:last-child { border: 0; padding: 0; font-weight: inherit; }
+  .checkout-optional-details { font-size: var(--checkout-note); }
+  .checkout-optional-details:not([open]) > :not(summary) { display: none; }
+  .checkout-optional-details label { display: block; margin-block: 0 .4rem; }
+  .checkout-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .button:not([hidden]) { width: 100%; min-height: 44px; margin-top: .45rem; }
+  .button[hidden] { display: none; }
+  .checkout-status { margin: .65rem 0 0; font-size: var(--checkout-note); line-height: 1.45; overflow-wrap: anywhere; }
+  .checkout-status:empty { margin: 0; }
+  .checkout-help { display: inline-flex; align-items: center; min-height: 44px; }
+</style>

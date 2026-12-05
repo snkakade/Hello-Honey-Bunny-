@@ -1,42 +1,59 @@
-export function initNavigation() {
-  const header = document.querySelector(".site-header");
-  const toggle = document.querySelector(".nav-toggle");
-  const nav = document.querySelector("#site-nav");
+const toggle = document.querySelector(".nav-toggle");
+const nav = document.querySelector("#site-nav");
+const mobile = matchMedia("(max-width: 980px)");
 
-  const close = () => {
-    if (!nav || !toggle) return;
-    nav.classList.remove("open");
-    toggle.setAttribute("aria-expanded", "false");
-    document.body.classList.remove("menu-open");
-  };
+if (toggle && nav) {
+  const links = [...nav.querySelectorAll("a[href]")];
+  const lastLink = links.at(-1);
+  const isOpen = () => toggle.getAttribute("aria-expanded") === "true";
 
-  if (nav && toggle) {
-    toggle.addEventListener("click", () => {
-      const open = nav.classList.toggle("open");
-      toggle.setAttribute("aria-expanded", String(open));
-      document.body.classList.toggle("menu-open", open);
-    });
-    nav.addEventListener("click", (event) => {
-      if (event.target.closest("a")) close();
-    });
-    document.addEventListener("click", (event) => {
-      if (nav.classList.contains("open") && !nav.contains(event.target) && !toggle.contains(event.target)) close();
-    });
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") close();
-    });
+  function setOpen(open) {
+    const changed = open !== isOpen();
+    nav.classList.toggle("open", open);
+    nav.inert = mobile.matches && !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    document.body.classList.toggle("menu-open", open);
+    if (changed) window.dispatchEvent(new CustomEvent("hhb:menu", { detail: { open } }));
   }
 
-  const updateHeader = () => {
-    if (!header) return;
-    header.classList.toggle("scrolled", window.scrollY > 12);
-    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
-    header.style.setProperty("--scroll-progress", String(scrollable > 0 ? Math.min(1, window.scrollY / scrollable) : 0));
-  };
+  setOpen(false);
 
-  updateHeader();
-  window.addEventListener("scroll", updateHeader, { passive: true });
-  document.querySelectorAll("[data-year]").forEach((node) => {
-    node.textContent = String(new Date().getFullYear());
+  toggle.addEventListener("click", () => {
+    const open = !isOpen();
+    setOpen(open);
+    if (open) {
+      nav.scrollTop = 0;
+      links[0]?.focus({ preventScroll: true });
+    } else {
+      toggle.focus({ preventScroll: true });
+    }
+  });
+
+  nav.addEventListener("click", (event) => {
+    if (isOpen() && event.target.closest("a[href]")) setOpen(false);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const focused = document.activeElement;
+    if (!isOpen() || (focused !== toggle && !nav.contains(focused))) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      toggle.focus({ preventScroll: true });
+    } else if (event.key === "Tab" && event.shiftKey && focused === toggle) {
+      event.preventDefault();
+      lastLink?.focus();
+    } else if (event.key === "Tab" && !event.shiftKey && focused === lastLink) {
+      event.preventDefault();
+      toggle.focus({ preventScroll: true });
+    }
+  });
+
+  mobile.addEventListener("change", (event) => {
+    const focused = document.activeElement;
+    setOpen(false);
+    if (event.matches && nav.contains(focused)) toggle.focus({ preventScroll: true });
+    if (!event.matches && focused === toggle) links[0]?.focus({ preventScroll: true });
   });
 }

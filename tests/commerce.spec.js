@@ -1,0 +1,764 @@
+import { test, expect } from "@playwright/test";
+import { googleAddressFixture } from "./fixtures/address-autocomplete.js";
+import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { calculateQuote, parsePricing, toPaise } from "../src/server/commerce/pricing.ts";
+import { capturedPayment, razorpayConfig, verifySignature } from "../src/server/commerce/razorpay.ts";
+import { cycleDates } from "../src/server/commerce/fulfilment.ts";
+import { deliverCheckoutConversions, storeCheckoutAttribution } from "../src/server/commerce/checkout-measurement.ts";
+import { recoverExpiredCheckoutStock } from "../src/server/commerce/checkout-recovery.ts";
+import { reconcileOrder } from "../src/server/commerce/reconcile.ts";
+import { onRequest } from "../functions/api/[[path]].ts";
+
+const fixture = JSON.parse(readFileSync(new URL("fixtures/commerce-pricing.json", import.meta.url), "utf8"));
+
+test("approved delivery is applied once to an immutable server-priced basket", () => {
+  const pricing = parsePricing(fixture.pricing, fixture.approvedDelivery);
+  const quote = calculateQuote(pricing, "411021", [
+    { productId: "MILK-500", quantity: 1, unitPricePaise: 1 },
+    { productId: "MILK-1L", quantity: 1, deliveryFeePaise: 0 }
+  ]);
+  expect(quote.items.map(item => item.unitPricePaise)).toEqual([26500, 36500]);
+  expect(quote).toMatchObject({ subtotalPaise: 63000, deliveryFeePaise: 10800, totalPaise: 73800, requiresConfirmation: true });
+  expect(calculateQuote(pricing, "411000", quote.items)).toBeNull();
+  expect(calculateQuote(pricing, "41102", quote.items)).toBeNull();
+  expect(() => calculateQuote(pricing, "411021", [{ productId: "PANEER-200", quantity: 1 }])).toThrow();
+});
+
+test("pricing rejects untrusted rows and validates all four subscription totals", () => {
+  const pricing = parsePricing(fixture.pricing, fixture.approvedDelivery);
+  expect(pricing.plans.map(plan => plan.amountPaise)).toEqual([686000, 343000, 938000, 469000]);
+  expect(() => parsePricing(fixture.pricing, [...fixture.approvedDelivery, ["411021", 109]])).toThrow();
+  expect(() => parsePricing(fixture.pricing, [["pin_code","delivery_fee_inr"], ["bad", 100]])).toThrow();
+  expect(() => parsePricing(fixture.pricing, [["pin_code","delivery_fee_inr"], ["411021", 0]])).toThrow();
+  expect(() => toPaise(1.001)).toThrow();
+  expect(toPaise(70.50)).toBe(7050);
+  const changed = structuredClone(fixture.pricing);
+  changed[9][7] = 6859;
+  expect(() => parsePricing(changed, fixture.approvedDelivery)).toThrow();
+});
+
+test("signature verification distinguishes Razorpay flows and live credentials", async () => {
+  const secret = "local-fixture";
+  const sign = input => createHmac("sha256", secret).update(input).digest("hex");
+  const order = "order_fixture|pay_fixture";
+  const subscription = "pay_fixture|sub_fixture";
+  await expect(verifySignature(secret, order, sign(order))).resolves.toBe(true);
+  await expect(verifySignature(secret, subscription, sign(subscription))).resolves.toBe(true);
+  await expect(verifySignature(secret, subscription, sign(order))).resolves.toBe(false);
+  expect(() => razorpayConfig({ RAZORPAY_MODE: "live", RAZORPAY_LIVE_KEY_ID: "rzp_test_fixture", RAZORPAY_LIVE_KEY_SECRET: secret })).toThrow();
+  expect(razorpayConfig({ RAZORPAY_MODE: "test", RAZORPAY_KEY_ID: "rzp_test_fixture", RAZORPAY_KEY_SECRET: secret }).keyId).toBe("rzp_test_fixture");
+  expect(() => razorpayConfig({ COMMERCE_ENVIRONMENT: "production", RAZORPAY_MODE: "test", RAZORPAY_KEY_ID: "rzp_test_fixture", RAZORPAY_KEY_SECRET: secret })).toThrow();
+  expect(capturedPayment({ status: "authorized", captured: false, order_id: "order_fixture", amount: 26500, currency: "INR" }, "order_fixture", 26500)).toBe(false);
+});
+
+test("paid subscription schedule spans 28 days with exactly 28 or 14 entitlements", () => {
+  const daily = cycleDates("2026-12-20", "daily");
+  const alternate = cycleDates("2026-12-20", "alternate_days");
+  expect(daily.endExclusive).toBe("2027-01-17");
+  expect(daily.dates).toHaveLength(28);
+  expect(alternate.dates).toHaveLength(14);
+  expect(alternate.dates.at(-1)).toBe("2027-01-15");
+  expect(() => cycleDates("2027-02-29", "daily")).toThrow();
+});
+
+test("pricing outage and disabled or missing commerce bindings fail closed", async () => {
+  const request = (path, body) => new Request(`https://hellohoneybunny.com/api/${path}`, body ? {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  } : undefined);
+  expect((await onRequest({ request: request("catalog"), env: {} })).status).toBe(503);
+  expect((await onRequest({ request: request("delivery/check", { pinCode: "123" }), env: {} })).status).toBe(400);
+  expect((await onRequest({ request: request("checkout/create-order", { quoteId: "x" }), env: {} })).status).toBe(503);
+  const snapshot = { CHECKOUT_TEST_PRICING_SNAPSHOT: JSON.stringify(fixture) };
+  const testCatalog = await onRequest({ request: request("catalog"), env: { ...snapshot, RAZORPAY_MODE: "test" } });
+  expect(testCatalog.status).toBe(200);
+  expect((await onRequest({ request: request("catalog"), env: { ...snapshot, RAZORPAY_MODE: "live" } })).status).toBe(503);
+  expect((await onRequest({ request: request("catalog"), env: { ...snapshot, RAZORPAY_MODE: "test", COMMERCE_ENVIRONMENT: "production" } })).status).toBe(503);
+});
+
+test("approved D1 pricing is usable for checkout review without enabling production payments", async () => {
+  const env = {
+    COMMERCE_ENVIRONMENT: "production", RAZORPAY_MODE: "live",
+    COMMERCE_APPROVED_PRICING_VERSION: "a".repeat(64),
+    COMMERCE_DB: { prepare(sql) { return { bind() { return {
+      async first() {
+        if (sql.startsWith("INSERT INTO commerce_rate_limits")) return { requests: 1 };
+        return { snapshot: JSON.stringify({ sheetPricing: fixture.pricing }) };
+      },
+      async all() { return { results: [{ pin: "411008", fee_paise: 4800 }] }; }
+    }; } }; } }
+  };
+  const checkout = async pinCode => onRequest({ request: new Request("https://hellohoneybunny.com/api/checkout/guest-options", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pinCode, productId: "MILK-500" })
+  }), env });
+  expect(await (await checkout("411008")).json()).toEqual({ enabled: false, subtotalPaise: 26500, deliveryFeePaise: 4800 });
+  expect(await (await checkout("411000")).json()).toEqual({ enabled: false });
+});
+
+test("reconciliation stores one captured payment and survives a late failed event", async () => {
+  const sqlite = new DatabaseSync(":memory:");
+  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock", "0006_checkout_recovery"]) {
+    sqlite.exec(readFileSync(new URL(`../migrations/${migration}.sql`, import.meta.url), "utf8"));
+  }
+  sqlite.exec(`
+    INSERT INTO customers(id,verified_contact) VALUES ('c','fixture');
+    INSERT INTO pricing_versions VALUES ('v','{}',1);
+    INSERT INTO quotes(id,customer_id,pin,pricing_version,items,subtotal_paise,delivery_paise,total_paise,expires_at)
+      VALUES ('q','c','411021','v','[]',26500,10800,37300,1000);
+    INSERT INTO orders(id,quote_id,customer_id,provider_order_id,total_paise,fulfilment_status)
+      VALUES ('o','q','c','order_fixture',37300,'AWAITING_PAYMENT');
+  `);
+  const db = {
+    prepare(sql) {
+      const stmt = sqlite.prepare(sql);
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async run() { return { meta: stmt.run(...args) }; },
+        async first() { return stmt.get(...args) ?? null; }
+      };
+    },
+    async batch(batch) {
+      sqlite.exec("BEGIN");
+      try {
+        for (const item of batch) await item.run();
+        sqlite.exec("COMMIT");
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    }
+  };
+  const order = sqlite.prepare("SELECT * FROM orders").get();
+  const payment = { id: "pay_fixture", order_id: "order_fixture", currency: "INR", amount: 37300, created_at: 1 };
+  await reconcileOrder(db, order, { ...payment, status: "authorized", captured: false });
+  expect(sqlite.prepare("SELECT count(*) AS n FROM payments").get().n).toBe(0);
+  await reconcileOrder(db, order, { ...payment, status: "captured", captured: true });
+  await reconcileOrder(db, order, { ...payment, status: "captured", captured: true });
+  await reconcileOrder(db, order, { ...payment, status: "failed", captured: false });
+  expect(sqlite.prepare("SELECT count(*) AS n FROM payments").get().n).toBe(1);
+  expect(sqlite.prepare("SELECT payment_status,fulfilment_status FROM orders").get()).toEqual({ payment_status: "CAPTURED", fulfilment_status: "CONFIRMED" });
+  await reconcileOrder(db, order, { ...payment, status: "captured", captured: true, amount_refunded: 1000 });
+  expect(sqlite.prepare("SELECT payment_status FROM orders").get().payment_status).toBe("PARTIALLY_REFUNDED");
+  expect(sqlite.prepare("SELECT count(*) AS n FROM sync_jobs").get().n).toBe(2);
+  sqlite.close();
+});
+
+test("inventory and expiry reservations are enforced transactionally", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../migrations/0001_commerce.sql", import.meta.url), "utf8"));
+  db.exec(`
+    INSERT INTO customers(id,verified_contact) VALUES ('test','fixture');
+    INSERT INTO routes VALUES ('route','Test',1);
+    INSERT INTO customer_addresses VALUES ('a','test','411021','fixture','route');
+    INSERT INTO delivery_runs VALUES ('run','route','2099-01-01',1,0);
+    INSERT INTO pricing_versions VALUES ('pv','{}',1);
+    INSERT INTO inventory_batches VALUES ('b','MILK-500',1,0,4102444800);
+    INSERT INTO quotes(id,customer_id,address_id,pin,pricing_version,items,subtotal_paise,delivery_paise,total_paise,expires_at)
+      VALUES ('q1','test','a','411021','pv','[]',26500,10800,37300,1),
+             ('q2','test','a','411021','pv','[]',26500,10800,37300,1);
+    INSERT INTO reservations VALUES ('q1','b',1);
+    UPDATE quotes SET approved_at=1,run_id='run' WHERE id='q1';
+  `);
+  expect(() => db.exec("INSERT INTO reservations VALUES ('q2','b',1)")).toThrow();
+  expect(() => db.exec("UPDATE quotes SET approved_at=1,run_id='run' WHERE id='q2'")).toThrow();
+  db.exec("DELETE FROM reservations WHERE quote_id='q1'; UPDATE quotes SET approved_at=NULL,run_id=NULL WHERE id='q1';");
+  expect(db.prepare("SELECT reserved FROM inventory_batches").get().reserved).toBe(0);
+  expect(db.prepare("SELECT reserved FROM delivery_runs").get().reserved).toBe(0);
+  db.close();
+});
+
+test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("hhb_consent_v2", '{"analytics":true,"advertising":false,"personalization":false}');
+    window.Razorpay = class {
+      constructor(options) { this.options = options; }
+      on() {}
+      open() {
+        window.__paymentOpened = { order: this.options.order_id, amount: this.options.amount };
+        void this.options.handler({ razorpay_payment_id: "pay_fixture", razorpay_order_id: this.options.order_id, razorpay_signature: "fixture" });
+      }
+    };
+  });
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 4800 } }));
+  await page.route("**/api/checkout/guest-options", route => route.fulfill({
+    json: { enabled: true, instant: true, subtotalPaise: 26500, deliveryFeePaise: 4800 }
+  }));
+  const quote = {
+    requestId: "preview_request", method: "courier", subtotalPaise: 26500, deliveryFeePaise: 0, totalPaise: 26500,
+    state: "approved", instant: true, paymentStatus: "UNPAID", handoverAt: null
+  };
+  let access;
+  await page.route("**/api/checkout/guest-request", route => {
+    access = route.request().headers().authorization;
+    expect(access).toMatch(/^Bearer [a-f0-9]{64}$/);
+    expect(route.request().postDataJSON()).toEqual({
+      pinCode: "411008", productId: "MILK-500", quantity: 1, method: "courier", phone: "9990000000", expectedTotalPaise: 26500
+    });
+    return route.fulfill({ json: quote });
+  });
+  await page.route("**/api/checkout/guest-status", route => {
+    expect(route.request().headers().authorization).toBe(access);
+    return route.fulfill({ json: { ...quote, state: "approved", handoverAt: 1800000000 } });
+  });
+  await page.route("**/api/checkout/create-order", route => {
+    expect(route.request().postDataJSON()).toEqual({ quoteId: "preview_request" });
+    return route.fulfill({ json: { orderId: "fixture", providerOrderId: "order_fixture", keyId: "rzp_test_fixture", amount: 26500, currency: "INR" } });
+  });
+  await page.route("**/api/checkout/verify", route => {
+    expect(route.request().postDataJSON()).toMatchObject({ razorpay_order_id: "order_fixture", razorpay_payment_id: "pay_fixture" });
+    return route.fulfill({ json: { status: "CAPTURED", paymentType: "upi", purchase: { transaction_id: "fixture", currency: "INR", value: 265, shipping: 0, payment_type: "upi", shipping_tier: "courier", items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] } } });
+  });
+
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
+  await page.getByLabel("Delivery PIN code").fill("411008");
+  await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
+  await expect(page.locator("#trial-pack-price")).toHaveText("₹265");
+  await expect(page.locator("#trial-form")).not.toContainText(/₹48|₹313/);
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
+  const box = page.locator("#trial-online-payment");
+  await expect(box).toBeVisible();
+  await expect(box).toContainText(/Estimated (today|tomorrow|within 2 hours)/);
+  await expect(box.locator("[data-active-total]")).toHaveText("₹313");
+  await expect(box.getByLabel("Delivery address", { exact: true })).toBeVisible();
+  await expect(box.getByLabel("House name or house/flat number")).toHaveJSProperty("required", true);
+  await expect(box.getByLabel("Mobile number")).toHaveJSProperty("required", true);
+  await box.getByRole("radio", { name: /pick it up/i }).check();
+  await expect(box).toContainText("Baner, Pune");
+  await expect(box.locator("[data-active-total]")).toHaveText("₹265");
+  await box.getByRole("radio", { name: /book your own porter/i }).check();
+  await expect(box.locator("[data-active-total]")).toHaveText("₹265");
+  await expect(box.getByLabel("Delivery address", { exact: true })).toBeHidden();
+  await expect(box.getByLabel("House name or house/flat number")).toBeDisabled();
+  await expect(box).not.toContainText("WhatsApp");
+  await box.getByLabel("Mobile number").fill("9990000000");
+  await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
+  await box.getByRole("button", { name: "Pay with Razorpay" }).click();
+  await expect(box).toContainText("Payment verified.");
+  await expect(box.getByRole("button", { name: "Check status" })).toBeHidden();
+  expect(await page.evaluate(() => window.__paymentOpened)).toEqual({ order: "order_fixture", amount: 26500 });
+  await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune$/);
+  const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
+  expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
+    "checkout_eligibility", "begin_checkout", "checkout_form_ready", "checkout_fulfilment_select", "add_shipping_info", "checkout_payment_open", "add_payment_info", "purchase"
+  ]));
+  expect(events.find(entry => entry[1] === "add_shipping_info")[2]).toMatchObject({ shipping_tier: "courier", currency: "INR", value: 265 });
+  expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({ shipping: 0, payment_type: "upi", transaction_id: "fixture" });
+  expect(JSON.stringify(events)).not.toMatch(/411008|9990000000|preview_request|pay_fixture|order_fixture/);
+});
+
+test("unlisted PIN keeps WhatsApp and a listed PIN can review prices with payments disabled", async ({ page }) => {
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.route("**/api/delivery-estimate?pin=411021", route => route.fulfill({ json: { feePaise: null } }));
+  await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 4800 } }));
+  await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: route.request().postDataJSON().pinCode === "411021" ? { enabled: false, deliveryAvailable: false } : { enabled: false, subtotalPaise: 26500, deliveryFeePaise: 4800 } }));
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  await page.getByLabel("Delivery PIN code").fill("411021");
+  await expect(page.getByRole("button", { name: "Ask on WhatsApp" })).toBeVisible();
+  await expect(page.locator("#trial-pack-price")).toHaveText("₹265");
+  await page.getByLabel("Delivery PIN code").fill("411008");
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
+  await expect(page.locator("#trial-payment-status")).toContainText("Online payment is temporarily unavailable");
+  await expect(page.locator("[data-active-total]")).toHaveText("₹313");
+  await page.getByRole("radio", { name: /book your own Porter/i }).check();
+  await expect(page.locator("[data-active-total]")).toHaveText("₹265");
+  await expect(page.locator("#trial-online-payment").getByLabel("Mobile number")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Pay with Razorpay" })).toBeHidden();
+  await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune$/);
+});
+
+test("quote status is restricted to its owner and reports expiry", async () => {
+  const { createHash } = await import("node:crypto");
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../migrations/0001_commerce.sql", import.meta.url), "utf8"));
+  const owner = "fixture_owner_code_never_valid_in_production";
+  const other = "fixture_other_code_never_valid_in_production";
+  const addCustomer = db.prepare("INSERT INTO customers VALUES (?,?,?)");
+  addCustomer.run("owner", "owner-fixture", createHash("sha256").update(owner).digest("hex"));
+  addCustomer.run("other", "other-fixture", createHash("sha256").update(other).digest("hex"));
+  db.exec(`
+    INSERT INTO pricing_versions VALUES ('v','{}',1);
+    INSERT INTO quotes (id,customer_id,pin,pricing_version,items,subtotal_paise,delivery_paise,total_paise,expires_at)
+    VALUES ('q','owner','411021','v','[{"productId":"MILK-500","quantity":1}]',26500,10800,37300,unixepoch()+900);
+  `);
+  const binding = { prepare(sql) {
+    return { bind(...values) { return { async first() { return db.prepare(sql).get(...values) ?? null; } }; } };
+  } };
+  const getQuote = access => onRequest({ request: new Request("https://hellohoneybunny.com/api/checkout/quote-status", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ quoteId: "q" })
+  }), env: { CHECKOUT_ENABLED: "true", COMMERCE_DB: binding } });
+  expect((await getQuote(other)).status).toBe(404);
+  const pending = await getQuote(owner);
+  expect(await pending.json()).toMatchObject({ subtotalPaise: 26500, deliveryFeePaise: 10800, totalPaise: 37300, state: "pending" });
+  db.exec("UPDATE quotes SET expires_at=unixepoch()-1 WHERE id='q'");
+  expect(await (await getQuote(owner)).json()).toMatchObject({ state: "expired" });
+  db.close();
+});
+
+test("guest checkout reserves inventory and sends only the server-approved amount to Razorpay", async () => {
+  const { createHash, generateKeyPairSync } = await import("node:crypto");
+  const db = new DatabaseSync(":memory:");
+  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock", "0004_subscription_checkout", "0005_subscription_delivery_details", "0006_checkout_recovery", "0007_subscription_delivery_measurement", "0009_checkout_hold_quantities"]) {
+    db.exec(readFileSync(new URL(`../migrations/${migration}.sql`, import.meta.url), "utf8"));
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const handover = now + 1800;
+  const date = new Date((handover + 19800) * 1000).toISOString().slice(0, 10);
+  db.exec(`
+    INSERT INTO customers VALUES ('buyer','+919990000000',NULL);
+    INSERT INTO routes VALUES ('route','Collection fixture',1);
+    INSERT INTO customer_addresses VALUES ('address','buyer','411021','Test address','route');
+    INSERT INTO delivery_runs VALUES ('run','route','${date}',2,0);
+  `);
+  const sqliteStatement = (sql, values) => ({
+    async first() { return db.prepare(sql).get(...values) ?? null; },
+    async all() { return { results: db.prepare(sql).all(...values) }; },
+    async run() { return { meta: { changes: db.prepare(sql).run(...values).changes } }; },
+    execute: () => db.prepare(sql).run(...values)
+  });
+  const binding = {
+    prepare: sql => ({ bind: (...values) => sqliteStatement(sql, values) }),
+    async batch(commands) {
+      db.exec("BEGIN");
+      try { commands.forEach(command => command.execute()); db.exec("COMMIT"); }
+      catch (error) { db.exec("ROLLBACK"); throw error; }
+    }
+  };
+  const admin = "admin_fixture_access_code_for_test_only";
+  const guest = "guest_fixture_access_code_for_test_only";
+  const other = "other_fixture_access_code_for_test_only";
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" } });
+  const env = {
+    COMMERCE_DB: binding, COMMERCE_LIMITER: { limit: async () => ({ success: true }) }, CHECKOUT_ENABLED: "true", COMMERCE_ADMIN_TOKEN_HASH: createHash("sha256").update(admin).digest("hex"),
+    GOOGLE_SHEETS_DELIVERY_RATES_ID: "fixture", GOOGLE_PRICING_PRIVATE_KEY: privateKey, GOOGLE_PRICING_CLIENT_EMAIL: "fixture@example.com",
+    RAZORPAY_MODE: "test", RAZORPAY_TEST_KEY_ID: "rzp_test_fixture", RAZORPAY_TEST_KEY_SECRET: "fake-secret", RAZORPAY_TEST_WEBHOOK_SECRET: "fake-hook",
+    RAZORPAY_TEST_PLAN_500_ALTERNATE: "plan_fixture"
+  };
+  const nativeFetch = globalThis.fetch;
+  const providerCalls = [];
+  const mandateCalls = [];
+  const conversionCalls = [];
+  globalThis.fetch = async (url, init) => {
+    if (url.startsWith("https://oauth2.googleapis.com/")) return Response.json({ access_token: "fixture" });
+    if (url.startsWith("https://sheets.googleapis.com/")) return Response.json({ valueRanges: [
+      { values: fixture.pricing }, { values: fixture.approvedDelivery }
+    ] });
+    if (url === "https://api.razorpay.com/v1/orders") {
+      const body = JSON.parse(init.body);
+      providerCalls.push(body);
+      return Response.json({ id: providerCalls.length === 1 ? "order_abc" : "order_def", amount: body.amount, currency: body.currency });
+    }
+    if (url === "https://api.razorpay.com/v1/payments/pay_abc") {
+      return Response.json({ id: "pay_abc", order_id: "order_abc", amount: 26500, currency: "INR", status: "captured", captured: true, created_at: now });
+    }
+    if (url === "https://api.razorpay.com/v1/orders/order_def/payments?count=100") {
+      return Response.json({ count: 0, items: [] });
+    }
+    if (url.startsWith("https://www.google-analytics.com/mp/collect?")) {
+      conversionCalls.push(JSON.parse(init.body));
+      return new Response(null, { status: 204 });
+    }
+    if (url === "https://api.razorpay.com/v1/orders/order_abc/payments") {
+      return Response.json({ items: [{ id: "pay_failed", order_id: "order_abc", amount: 26500, currency: "INR", status: "failed", captured: false, created_at: now }] });
+    }
+    if (url === "https://api.razorpay.com/v1/plans/plan_fixture") {
+      return Response.json({ id: "plan_fixture", period: "weekly", interval: 4, item: { amount: 343000, currency: "INR" } });
+    }
+    if (url === "https://api.razorpay.com/v1/subscriptions") {
+      mandateCalls.push(JSON.parse(init.body));
+      return Response.json({ id: "sub_fixture", status: "created", plan_id: "plan_fixture" });
+    }
+    if (url === "https://api.razorpay.com/v1/subscriptions/sub_fixture") {
+      return Response.json({ id: "sub_fixture", status: "active", plan_id: "plan_fixture" });
+    }
+    if (url === "https://api.razorpay.com/v1/payments/pay_subscription") {
+      return Response.json({ id: "pay_subscription", invoice_id: "inv_fixture", amount: 343000, currency: "INR",
+        status: "captured", captured: true, created_at: now });
+    }
+    if (url === "https://api.razorpay.com/v1/invoices/inv_fixture") {
+      return Response.json({ subscription_id: "sub_fixture", payment_id: "pay_subscription", amount: 343000, currency: "INR",
+        status: "paid", billing_start: now, billing_end: now + 28 * 86400 });
+    }
+    throw new Error("Unexpected network request");
+  };
+  const send = (path, access, payload) => onRequest({
+    request: new Request(`https://hellohoneybunny.com/api/${path}`, {
+      method: payload ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${access}` },
+      body: payload && JSON.stringify(payload)
+    }), env
+  });
+  try {
+    const inventory = { id: "batch", productId: "MILK-500", available: 1, usableUntil: now + 900 };
+    expect((await send("admin/inventory", admin, inventory)).status).toBe(200);
+    const details = { pinCode: "411021", productId: "MILK-500", method: "pickup", phone: "9990000000", expectedTotalPaise: 26500 };
+    expect((await send("checkout/guest-request", guest, { ...details, pinCode: "411000" })).status).toBe(409);
+    expect((await send("checkout/guest-request", guest, { ...details, expectedTotalPaise: 1 })).status).toBe(409);
+    const request = await (await send("checkout/guest-request", guest, details)).json();
+    expect(request).toMatchObject({ state: "pending", method: "pickup", deliveryFeePaise: 0, totalPaise: 26500 });
+    expect(request).not.toHaveProperty("phone");
+    expect((await (await send("checkout/guest-request", guest, details)).json()).requestId).toBe(request.requestId);
+    expect((await send("checkout/guest-status", other, {})).status).toBe(401);
+    expect((await send("checkout/create-order", guest, { quoteId: request.requestId })).status).toBe(401);
+    const approval = { quoteId: request.requestId, customerId: "buyer", addressId: "address", runId: "run", batches: ["batch"], handoverAt: handover };
+    expect((await send("admin/approve-quote", admin, approval)).status).toBe(409);
+    expect((await send("admin/inventory", admin, { ...inventory, usableUntil: now + 7200 })).status).toBe(200);
+    expect((await send("admin/approve-quote", admin, approval)).status).toBe(200);
+    expect((await send("admin/inventory", admin, { ...inventory, available: 0 })).status).toBe(409);
+    expect((await (await send("admin/inventory", admin)).json()).batches[0]).toMatchObject({ available: 1, reserved: 1, sellable: 0 });
+    expect(await (await send("checkout/guest-status", guest, {})).json()).toMatchObject({ state: "approved", handoverAt: handover });
+    expect((await send("checkout/create-order", other, { quoteId: request.requestId })).status).toBe(401);
+    const create = () => send("checkout/create-order", guest, { quoteId: request.requestId });
+    const response = await create();
+    expect(response.status).toBe(201);
+    const order = await response.json();
+    expect(order.amount).toBe(26500);
+    expect((await (await create()).json()).providerOrderId).toBe(order.providerOrderId);
+    expect(providerCalls).toHaveLength(1);
+    expect(providerCalls[0]).toMatchObject({ amount: 26500, notes: { fulfilment: "pickup" } });
+    expect(await (await send("checkout/guest-status", guest, { refreshPayment: true })).json()).toMatchObject({ paymentStatus: "FAILED" });
+    const signature = createHmac("sha256", env.RAZORPAY_TEST_KEY_SECRET).update("order_abc|pay_abc").digest("hex");
+    const verification = { orderId: order.orderId, razorpay_order_id: "order_abc", razorpay_payment_id: "pay_abc", razorpay_signature: signature };
+    expect((await send("checkout/verify", guest, { ...verification, razorpay_order_id: "order_wrong" })).status).toBe(400);
+    expect((await send("checkout/verify", guest, { ...verification, razorpay_signature: "0".repeat(64) })).status).toBe(400);
+    expect((await send("checkout/verify", guest, { ...verification, razorpay_order_id: undefined })).status).toBe(400);
+    expect((await (await send("checkout/guest-status", guest, {})).json()).state).toBe("approved");
+    const confirmed = await send("checkout/verify", guest, verification);
+    expect(await confirmed.json()).toEqual({ status: "CAPTURED" });
+    expect((await (await send("checkout/guest-status", guest, {})).json()).state).toBe("recorded");
+    expect((await create()).status).toBe(409);
+
+    const oldAccess = "fixture_previous_guest_waiting_for_manual_approval";
+    const newAccess = "fixture_new_guest_pressing_the_payment_button";
+    const spareAccess = "fixture_guest_checking_the_last_remaining_pack";
+    const previous = await (await send("checkout/guest-request", oldAccess, details)).json();
+    expect(previous.state).toBe("pending");
+    db.exec("INSERT INTO checkout_stock VALUES ('MILK-500',1), ('MILK-1L',1)");
+    env.INSTANT_CHECKOUT_ENABLED = "true";
+    const resumed = await (await send("checkout/guest-status", oldAccess, {})).json();
+    expect(resumed).toMatchObject({ state: "approved", instant: true, requestId: previous.requestId });
+    expect((await send("checkout/guest-request", newAccess, details)).status).toBe(409);
+    expect((await (await send("checkout/guest-status", newAccess, {})).json()).state).toBe("sold_out");
+    expect(db.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-500'").get().available).toBe(0);
+
+    db.prepare("UPDATE quotes SET expires_at=? WHERE id=?").run(now - 1, previous.requestId);
+    const [resultA, resultB] = await Promise.all([
+      send("checkout/guest-status", newAccess, {}),
+      send("checkout/guest-request", spareAccess, details)
+    ]);
+    const attempts = await Promise.all([resultA.json(), resultB.json()]);
+    expect(attempts.filter(attempt => attempt.state === "approved")).toHaveLength(1);
+    expect(db.prepare("SELECT COUNT(*) AS total FROM checkout_stock_holds").get().total).toBe(1);
+
+    db.prepare("UPDATE checkout_stock SET available=2 WHERE product_id='MILK-1L'").run();
+    const oneLitre = { ...details, pinCode: "", productId: "MILK-1L", quantity: 2, expectedTotalPaise: 73000 };
+    const litreAccess = "fixture_immediate_live_checkout_for_a_single_litre";
+    const direct = await (await send("checkout/guest-request", litreAccess, oneLitre)).json();
+    expect(direct).toMatchObject({ state: "approved", instant: true, totalPaise: 73000, deliveryFeePaise: 0 });
+    expect(db.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-1L'").get().available).toBe(0);
+    const directOrder = await send("checkout/create-order", litreAccess, { quoteId: direct.requestId });
+    expect(directOrder.status).toBe(201);
+    const directIdentity = await directOrder.json();
+    expect(await (await send("checkout/guest-options", litreAccess, oneLitre)).json()).toMatchObject({ stockAvailable: false });
+    db.prepare("UPDATE quotes SET expires_at=? WHERE id=?").run(now - 360, direct.requestId);
+    expect(await recoverExpiredCheckoutStock(binding, razorpayConfig(env))).toMatchObject({ released: 1, errors: 0 });
+    expect(await (await send("checkout/guest-options", litreAccess, oneLitre)).json()).toMatchObject({ stockAvailable: true });
+    const lateOrder = db.prepare("SELECT * FROM orders WHERE id=?").get(directIdentity.orderId);
+    await reconcileOrder(binding, lateOrder, { id: "pay_late", order_id: "order_def", amount: 73000, currency: "INR",
+      status: "captured", captured: true, created_at: now });
+    expect(db.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-1L'").get().available).toBe(0);
+    expect(db.prepare("SELECT fulfilment_status FROM orders WHERE id=?").get(lateOrder.id).fulfilment_status).toBe("CONFIRMED");
+    expect(providerCalls[1]).toMatchObject({ amount: 73000, notes: { sku: "MILK-1L", quantity: "2" } });
+
+    const subAccess = "fixture_subscription_session_access_token";
+    const sub = { pinCode: "411021", planId: "HHB-500-A14-V1", totalPaise: 343000, cycleCount: 6,
+      accepted: true, name: "Fixture Customer", phone: "9990000000", address: "Fixture delivery address", house: "Flat 2", mapLocation: "Fixture Building" };
+    expect(await (await send("subscription-checkout/options", subAccess, { ...sub, pinCode: "411000" })).json())
+      .toEqual({ eligible: false, enabled: false });
+    expect(await (await send("subscription-checkout/options", subAccess, { ...sub, verifyPlan: true })).json())
+      .toMatchObject({ eligible: true, enabled: true, cycleCount: 6, totalPaise: 343000, deliveryFeePaise: 21000 });
+    expect((await send("subscription-checkout/create", subAccess, { ...sub, totalPaise: 1 })).status).toBe(409);
+    expect((await send("subscription-checkout/create", subAccess, { ...sub, house: " " })).status).toBe(400);
+    const mandate = await (await send("subscription-checkout/create", subAccess, sub)).json();
+    expect(mandate).toMatchObject({ providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" });
+    expect(await (await send("subscription-checkout/create", subAccess, sub)).json()).toEqual(mandate);
+    expect(db.prepare("SELECT contact_name, map_location FROM subscription_checkouts").get()).toMatchObject({ contact_name: sub.name, map_location: sub.mapLocation });
+    expect(mandateCalls).toHaveLength(1);
+    expect(mandateCalls[0]).toMatchObject({ total_count: 6, quantity: 1, plan_id: "plan_fixture" });
+    expect((await send("subscription-checkout/status", other, {})).status).toBe(401);
+    const authorization = { razorpay_payment_id: "pay_subscription", razorpay_subscription_id: "sub_fixture",
+      razorpay_signature: createHmac("sha256", "fake-secret").update("pay_subscription|sub_fixture").digest("hex") };
+    expect((await send("subscription-checkout/verify", subAccess, { ...authorization, razorpay_subscription_id: "sub_wrong" })).status).toBe(401);
+    expect(await (await send("subscription-checkout/verify", subAccess, authorization)).json()).toEqual({ mandateStatus: "active", funded: true });
+    expect(await (await send("subscription-checkout/verify", subAccess, authorization)).json()).toEqual({ mandateStatus: "active", funded: true });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM scheduled_deliveries").get().n).toBe(14);
+
+    const analytics = { GA4_MEASUREMENT_ID: "G-FIXTURE", GA4_MEASUREMENT_PROTOCOL_SECRET: "fixture" };
+    const identity = { clientId: "123.456", sessionId: 42, advertising: false, personalization: true };
+    await storeCheckoutAttribution(binding, analytics, direct.requestId, identity);
+    await storeCheckoutAttribution(binding, analytics, mandate.subscriptionId, identity);
+    expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 2 });
+    expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 0 });
+    expect(conversionCalls.map(call => call.events[0].params)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ transaction_id: lateOrder.id, currency: "INR", value: 730, shipping: 0 }),
+      expect.objectContaining({ transaction_id: `sub-${mandate.subscriptionId}`, currency: "INR", value: 3220, shipping: 210, form_type: "subscription" })
+    ]));
+    expect(conversionCalls.every(call => call.consent.ad_personalization === "DENIED")).toBeTruthy();
+    expect(JSON.stringify(conversionCalls)).not.toMatch(/411021|9990000000|Fixture delivery address/);
+  } finally {
+    globalThis.fetch = nativeFetch;
+    db.close();
+  }
+});
+
+test("temporary delivery lookup errors can be retried without a WhatsApp handoff", async ({ page }) => {
+  let attempts = 0;
+  await page.route("**/api/checkout/guest-options", route => {
+    attempts++;
+    return route.fulfill(attempts === 1 ? { status: 503, json: {} } : { json: { enabled: true, stockAvailable: true, deliveryAvailable: true, subtotalPaise: 26500, deliveryFeePaise: 12000 } });
+  });
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  await page.getByLabel("Delivery PIN code").fill("411016");
+  const form = page.locator("#trial-form");
+  const retry = form.getByRole("button", { name: "Retry delivery check" });
+  await expect(retry).toBeVisible();
+  await expect(form).not.toContainText("Delivery Available");
+  await expect(form.getByRole("button", { name: "Ask on WhatsApp" })).toBeHidden();
+  await retry.click();
+  await expect(form.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
+  await expect(form).toContainText("Delivery Available");
+});
+
+test("Maps quota exhaustion keeps the typed address and Baner collection available", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("hhb_consent_v2", '{"analytics":false,"advertising":false,"personalization":false}'));
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.route("**/api/delivery-estimate?pin=411016", route => route.fulfill({ json: { feePaise: 12000 } }));
+  await page.route("**/api/checkout/guest-options", route => route.fulfill({
+    json: { enabled: true, instant: true, subtotalPaise: 26500, deliveryFeePaise: 12000 }
+  }));
+  let addressLoads = 0;
+  await page.route("**/api/address-search", route => {
+    addressLoads++;
+    return route.fulfill({ json: { key: "fixture" } });
+  });
+  await page.route("https://maps.googleapis.com/maps/api/js?*", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `window.google = { maps: { importLibrary: async () => ({
+      AutocompleteSessionToken: class {},
+      AutocompleteSuggestion: { fetchAutocompleteSuggestions: async () => {
+        window.addressRequests = (window.addressRequests || 0) + 1;
+        throw Object.assign(new Error("Daily quota exceeded"), { code: 8 });
+      } }
+    }) } }; window.hhbMapsReady();`
+  }));
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  await page.getByLabel("Delivery PIN code").fill("411016");
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
+  const checkout = page.locator("#trial-online-payment");
+  await expect(checkout.getByRole("radio", { name: /pick it up.*Baner, Pune/i })).toBeVisible();
+  await expect(checkout.getByRole("radio", { name: /book your own Porter.*Baner, Pune/i })).toBeVisible();
+  const search = checkout.getByRole("combobox", { name: "Search delivery address" });
+  expect(addressLoads).toBe(0);
+  const manual = checkout.getByRole("button", { name: "Use typed address" });
+  await search.fill("Test Road");
+  await expect(manual).toBeVisible();
+  await search.fill("Test Road, Baner, Pune");
+  await expect(manual).toBeVisible();
+  expect(await page.evaluate(() => window.addressRequests)).toBe(1);
+  await manual.click();
+  const address = checkout.getByLabel("Delivery address", { exact: true });
+  await expect(address).toHaveValue("Test Road, Baner, Pune");
+  await expect(search).toHaveValue("");
+  await expect(address).toBeFocused();
+  await expect(checkout.locator("[data-active-total]")).toHaveText("₹385");
+});
+
+test("delivery repricing failure keeps pickup and Porter usable and allows retry", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 4800 } }));
+  await page.route("**/api/address-search", route => route.fulfill({ json: { key: "fixture" } }));
+  await page.route("https://maps.googleapis.com/maps/api/js?*", route => route.fulfill({
+    contentType: "application/javascript",
+    body: googleAddressFixture("", "411016")
+  }));
+  let reprices = 0;
+  await page.route("**/api/checkout/guest-options", route => {
+    const changed = route.request().postDataJSON().pinCode === "411016";
+    if (changed && ++reprices === 1) return route.fulfill({ status: 503, json: { error: "Temporarily unavailable" } });
+    return route.fulfill({ json: { enabled: true, instant: true, subtotalPaise: 26500, deliveryFeePaise: changed ? 12000 : 4800 } });
+  });
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  await page.getByRole("button", { name: "Customise" }).click();
+  await page.getByRole("button", { name: "Reject all" }).click();
+  await page.getByLabel("Delivery PIN code").fill("411008");
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
+  const box = page.locator("#trial-online-payment");
+  const search = box.getByRole("combobox", { name: "Search delivery address" });
+  await search.fill("Pune");
+  const suggestions = box.getByRole("listbox");
+  await expect(suggestions).toBeVisible();
+  await expect(suggestions).toHaveCSS("position", "static");
+  await expect(box.getByRole("img", { name: "Google Maps" })).toBeVisible();
+  const boxBounds = await box.boundingBox();
+  const listBounds = await suggestions.boundingBox();
+  expect(listBounds.height).toBeLessThan(180);
+  expect(listBounds.width).toBeLessThan(boxBounds.width);
+  await suggestions.getByRole("option").click();
+  await expect(box.getByText("Couldn’t update delivery fees.", { exact: false })).toBeVisible();
+  await expect(box.getByRole("button", { name: "Pay with Razorpay" })).toBeHidden();
+  await box.getByRole("radio", { name: /pick it up/i }).check();
+  await expect(box.locator("[data-active-total]")).toHaveText("₹265");
+  await expect(box.getByRole("button", { name: "Pay with Razorpay" })).toBeVisible();
+  await box.getByRole("radio", { name: /book your own porter/i }).check();
+  await expect(box.locator("[data-active-total]")).toHaveText("₹265");
+  await box.getByRole("radio", { name: /deliver to me/i }).check();
+  await box.getByRole("button", { name: "Retry delivery quote" }).click();
+  await expect(box.locator("[data-active-total]")).toHaveText("₹385");
+  await expect(box.getByRole("button", { name: "Pay with Razorpay" })).toBeVisible();
+  expect(await box.locator("#trial-active-totals").evaluate(el => el.compareDocumentPosition(document.querySelector("#trial-checkout-phone")) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+});
+
+test("public milk checkout quotes delivery on the second step and hands off only to WhatsApp", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("hhb_consent_v2", '{"analytics":true,"advertising":false,"personalization":false}'); });
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  const quotePins = [];
+  await page.route("**/api/delivery-estimate?pin=*", route => {
+    const pin = new URL(route.request().url()).searchParams.get("pin");
+    quotePins.push(pin);
+    return route.fulfill({ json: { feePaise: pin === "411016" ? 12000 : null } });
+  });
+  const paymentRequests = [];
+  await page.route(/razorpay\.com|\/api\/(checkout|subscription-checkout)\//, route => {
+    paymentRequests.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto("/fresh-goat-milk");
+  await expect(page).toHaveURL(/\/fresh-goat-milk$/);
+  await expect(page.locator("meta[name=robots]")).toHaveAttribute("content", "index, follow");
+  const select = page.locator("#trial-form");
+  await select.getByRole("radio", { name: "1 litre" }).check();
+  await select.getByLabel("Delivery PIN code").fill("411016");
+  expect(quotePins).toEqual([]);
+  await select.getByRole("button", { name: "Continue to checkout" }).click();
+  const checkout = page.locator("#fresh-milk-checkout");
+  await expect(checkout.getByRole("heading", { name: "Checkout" })).toBeFocused();
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹485");
+  await checkout.getByLabel("Delivery PIN code").fill("411555");
+  await expect(checkout.locator("[data-checkout-fee]")).toHaveText("To confirm on WhatsApp");
+  await expect(checkout.locator("[data-checkout-total-row]")).toBeHidden();
+  await checkout.getByLabel("Delivery PIN code").fill("411016");
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹485");
+  await checkout.getByRole("radio", { name: /Book your own Porter/ }).check();
+  await expect(checkout.getByLabel("Delivery PIN code")).toBeHidden();
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹365");
+  await checkout.getByRole("radio", { name: /Deliver to me/ }).check();
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹485");
+  await page.route("https://wa.me/**", route => route.fulfill({ status: 204 }));
+  const [handoff] = await Promise.all([
+    page.waitForRequest(request => request.url().startsWith("https://wa.me/")),
+    checkout.getByRole("button", { name: "Continue on WhatsApp" }).click()
+  ]);
+  const message = new URL(handoff.url()).searchParams.get("text");
+  expect(message).toContain("*New website order request*\n\n*Product:* Fresh goat milk");
+  expect(message).toMatch(/\*Reference:\* HHB-[A-F0-9]{11}/);
+  expect(message).toContain("*Fulfilment:* Home delivery\n*Delivery PIN:* 411016");
+  expect(message).toContain("*Milk subtotal:* ₹365\n*Delivery fee:* ₹120 estimated\n*Estimated total:* ₹485");
+  await checkout.getByRole("radio", { name: /Book your own Porter/ }).check();
+  const [porterHandoff] = await Promise.all([
+    page.waitForRequest(request => request.url().startsWith("https://wa.me/")),
+    checkout.getByRole("button", { name: "Continue on WhatsApp" }).click()
+  ]);
+  const porter = new URL(porterHandoff.url()).searchParams.get("text");
+  expect(porter).toContain("*Fulfilment:* Customer-booked Porter\n*Collection area:* Baner, Pune");
+  expect(porter).toContain("*Milk total:* ₹365\n*Porter fee:* Customer pays Porter directly");
+  expect(porter).not.toContain("Delivery PIN");
+  const events = await page.evaluate(() => window.dataLayer.map(entry => Array.from(entry)).filter(entry => entry[0] === "event"));
+  expect(JSON.stringify(events)).toContain("order_enquiry_handoff");
+  expect(JSON.stringify(events)).not.toMatch(/411016|411555|"purchase"/);
+  expect(paymentRequests).toEqual([]);
+});
+
+test("public milk checkout supports pickup without a PIN and subscription without card details", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hhb_consent_v2", '{"analytics":false,"advertising":false,"personalization":false}'));
+  await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp fixture" }));
+  await page.goto("/fresh-goat-milk");
+  const select = page.locator("#trial-form");
+  const checkout = page.locator("#fresh-milk-checkout");
+  await select.getByRole("button", { name: "Continue to checkout" }).click();
+  await checkout.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  await expect(checkout.getByLabel("Delivery PIN code")).toBeFocused();
+  await checkout.getByRole("radio", { name: /Pick it up.*Baner, Pune/ }).check();
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹265");
+  await checkout.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
+  const pickup = new URL(page.url()).searchParams.get("text");
+  expect(pickup).toContain("*Fulfilment:* Customer pickup\n*Collection area:* Baner, Pune");
+  expect(pickup).not.toContain("Delivery PIN");
+  await page.goto("/fresh-goat-milk?subscription=1&size=500&frequency=alternate_days");
+  await select.getByLabel("Delivery PIN code").fill("411016");
+  await select.getByRole("button", { name: "Continue to checkout" }).click();
+  await expect(checkout.locator("[data-checkout-selection]")).toHaveText("500 ml per delivery · Alternate days");
+  await expect(checkout.locator("[data-checkout-fee]")).toHaveText("₹210");
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹3,430");
+  await expect(checkout.getByRole("radio", { name: /Pick it up/ })).toBeHidden();
+  await checkout.getByRole("button", { name: "Back to packs" }).click();
+  await expect(select.getByRole("radio", { name: "Subscription" })).toBeChecked();
+  await expect(select.getByLabel("Delivery PIN code")).toHaveValue("411016");
+  await select.getByRole("button", { name: "Continue to checkout" }).click();
+  await checkout.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
+  const plan = new URL(page.url()).searchParams.get("text");
+  expect(plan).toContain("*Schedule:* Alternate days, 14 deliveries every four weeks");
+  expect(plan).toContain("*Four-week total:* ₹3,430 including delivery");
+});
+
+test("paneer request carries pack, quantity and fulfilment into WhatsApp", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hhb_consent_v2", '{"analytics":true,"advertising":false,"personalization":false}'));
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.route("**/api/delivery-estimate?pin=*", route => route.fulfill({ json: {
+    feePaise: new URL(route.request().url()).searchParams.get("pin") === "411016" ? 12000 : null
+  } }));
+  await page.route("https://wa.me/**", route => route.fulfill({ status: 204 }));
+  await page.goto("/goat-milk-paneer");
+  const form = page.locator("#paneer-order-form");
+  const submit = form.getByRole("button", { name: "Continue on WhatsApp" });
+  await form.getByRole("radio", { name: "400 g", exact: true }).check();
+  await form.getByLabel("Quantity").fill("2");
+  await submit.click();
+  await expect(form.getByLabel("Delivery PIN code")).toBeFocused();
+  await form.getByLabel("Delivery PIN code").fill("411011");
+  await expect(form.getByRole("status")).toHaveText("Delivery fee confirmed on WhatsApp.");
+  await expect(submit).toBeEnabled();
+  await form.getByLabel("Delivery PIN code").fill("411016");
+  await expect(form.getByRole("status")).toContainText("₹120");
+  const submitRequest = async () => {
+    const [request] = await Promise.all([
+      page.waitForRequest(item => item.url().startsWith("https://wa.me/")), submit.click()
+    ]);
+    return new URL(request.url()).searchParams.get("text");
+  };
+  const delivery = await submitRequest();
+  expect(delivery).toContain("*Product:* Goat milk paneer\n*Preferred pack:* 400 g\n*Quantity:* 2");
+  expect(delivery).toContain("*Delivery PIN:* 411016\n*Estimated delivery fee:* ₹120");
+  await form.getByLabel("How would you like it?").selectOption("pickup");
+  await expect(form.getByLabel("Delivery PIN code")).toBeHidden();
+  const pickup = await submitRequest();
+  expect(pickup).toContain("*Fulfilment:* Customer pickup\n*Collection area:* Baner, Pune");
+  expect(pickup).not.toMatch(/Delivery PIN|delivery fee/);
+  await form.getByLabel("How would you like it?").selectOption("courier");
+  const porter = await submitRequest();
+  expect(porter).toContain("*Fulfilment:* Customer-booked Porter\n*Collection area:* Baner, Pune");
+  const events = await page.evaluate(() => window.dataLayer.map(entry => Array.from(entry)).filter(entry => entry[0] === "event"));
+  expect(events).toEqual(expect.arrayContaining([
+    ["event", "order_enquiry_handoff", expect.objectContaining({ placement: "paneer_order", product_id: "goat-milk-paneer", quantity: 2 })]
+  ]));
+  expect(JSON.stringify(events)).not.toMatch(/411016|411011|"purchase"/);
+});
