@@ -57,6 +57,7 @@ export async function checkoutAnalyticsIdentity() {
   if (typeof clientId !== "string" || !analyticsConsent()) return;
   try {
     const choices = JSON.parse(localStorage.getItem("hhb_consent_v2") ?? "null");
-    return { clientId, sessionId: Number(session), advertising: choices?.advertising === true, personalization: choices?.personalization === true };
+    const sessionId = Number(session);
+    return { clientId, sessionId: Number.isSafeInteger(sessionId) && sessionId > 0 ? sessionId : undefined, advertising: choices?.advertising === true, personalization: choices?.personalization === true };
   } catch { return; }
 }

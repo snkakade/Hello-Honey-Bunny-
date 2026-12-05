@@ -243,7 +243,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune$/);
   const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
   expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
-    "checkout_eligibility", "begin_checkout", "checkout_fulfilment_select", "add_shipping_info", "checkout_payment_open", "add_payment_info", "purchase"
+    "checkout_eligibility", "begin_checkout", "checkout_form_ready", "checkout_fulfilment_select", "add_shipping_info", "checkout_payment_open", "add_payment_info", "purchase"
   ]));
   expect(events.find(entry => entry[1] === "add_shipping_info")[2]).toMatchObject({ shipping_tier: "courier", currency: "INR", value: 265 });
   expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({ shipping: 0, payment_type: "upi", transaction_id: "fixture" });
@@ -543,7 +543,11 @@ test("Maps quota exhaustion keeps the typed address and Baner collection availab
   await page.route("**/api/checkout/guest-options", route => route.fulfill({
     json: { enabled: true, instant: true, subtotalPaise: 26500, deliveryFeePaise: 12000 }
   }));
-  await page.route("**/api/address-search", route => route.fulfill({ json: { key: "fixture" } }));
+  let addressLoads = 0;
+  await page.route("**/api/address-search", route => {
+    addressLoads++;
+    return route.fulfill({ json: { key: "fixture" } });
+  });
   await page.route("https://maps.googleapis.com/maps/api/js?*", route => route.fulfill({
     contentType: "application/javascript",
     body: `window.google = { maps: { importLibrary: async () => ({
@@ -561,6 +565,7 @@ test("Maps quota exhaustion keeps the typed address and Baner collection availab
   await expect(checkout.getByRole("radio", { name: /pick it up.*Baner, Pune/i })).toBeVisible();
   await expect(checkout.getByRole("radio", { name: /book your own Porter.*Baner, Pune/i })).toBeVisible();
   const search = checkout.getByRole("combobox", { name: "Search delivery address" });
+  expect(addressLoads).toBe(0);
   const manual = checkout.getByRole("button", { name: "Use typed address" });
   await search.fill("Test Road");
   await expect(manual).toBeVisible();

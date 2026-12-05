@@ -2,13 +2,15 @@
 const campaignKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term", "gclid", "gbraid", "wbraid"];
 const campaignValue = /^[a-z0-9 _+.~-]{1,100}$/i;
 
-export function analyticsContext(location, referrer) {
+export function analyticsContext(location, referrer, includeAdClick = false) {
   const page = new URL(location);
   const cleanLocation = new URL(page.pathname, page.origin);
   for (const key of campaignKeys) {
     const value = page.searchParams.get(key);
-    if (!value || !campaignValue.test(value)) continue;
-    if (key.startsWith("utm_") && /(?:\d[ .+~-]*){7,}/.test(value)) continue;
+    if (!value) continue;
+    if (key.startsWith("utm_")) {
+      if (!campaignValue.test(value) || /(?:\d[ .+~-]*){7,}/.test(value)) continue;
+    } else if (!includeAdClick || !/^[a-z0-9_-]{1,256}$/i.test(value)) continue;
     cleanLocation.searchParams.set(key, value);
   }
 

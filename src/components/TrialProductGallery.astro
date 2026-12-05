@@ -13,13 +13,19 @@ const slides = [
   { title: "Goat vs cow", image: comparisonPhoto, alt: "Goat and cow milk side by side. Both contain protein, calcium and lactose." },
   { title: "Dietary guidance", image: milkArt, alt: "Illustrated goat dairy. Ask a clinician about goat milk for medical diets or dairy allergies." }
 ];
+const imageSizes = "(max-width: 739px) calc(100vw - 24px), (max-width: 999px) 52vw, (max-width: 1310px) 57vw, 735px";
 ---
 <section class="trial-gallery" aria-label="Goat milk product gallery" data-trial-gallery>
   <div class="gallery-frame">
     <div class="gallery-track" data-gallery-track tabindex="0" role="group" aria-label="Swipe or use arrow keys to browse product images">
       {slides.map((slide, index) => (
         <figure class="gallery-slide" id={`trial-gallery-${index + 1}`}>
-          <Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 560, 800, 1100]} sizes="(max-width: 739px) calc(100vw - 24px), (max-width: 999px) 52vw, (max-width: 1280px) 43vw, 532px" alt={slide.alt} fetchpriority={index === 0 ? "high" : undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />
+          {index === 0
+            ? <Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 420, 560, 800, 1100]} sizes={imageSizes} alt={slide.alt} fetchpriority={index === 0 ? "high" : "low"} loading={index === 0 ? "eager" : "lazy"} decoding="async" />
+            : <>
+                <template data-gallery-image><Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 420, 560, 800, 1100]} sizes={imageSizes} alt={slide.alt} fetchpriority={index === 0 ? "high" : "low"} loading={index === 0 ? "eager" : "lazy"} decoding="async" /></template>
+                <noscript><img src={slide.image.src} width={slide.image.width} height={slide.image.height} alt={slide.alt} loading="lazy" /></noscript>
+              </>}
         </figure>
       ))}
     </div>
@@ -47,6 +53,20 @@ const slides = [
   if (gallery && track && arrows) {
     const thumbnails = [...gallery.querySelectorAll<HTMLAnchorElement>(".gallery-thumbnails a")];
     const [previous, next] = [...arrows.querySelectorAll("button")];
+    const slides = [...track.querySelectorAll<HTMLElement>(".gallery-slide")];
+    const loadSlide = (slide?: HTMLElement) => {
+      const image = slide?.querySelector<HTMLTemplateElement>("[data-gallery-image]");
+      if (image) image.replaceWith(image.content.cloneNode(true));
+    };
+    const visibleSlides = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting) {
+          loadSlide(target as HTMLElement);
+          visibleSlides.unobserve(target);
+        }
+      }
+    }, { root: track, threshold: .01 });
+    slides.slice(1).forEach(slide => visibleSlides.observe(slide));
     const activeIndex = () => Math.round(track.scrollLeft / track.clientWidth);
     let current = 0;
     const syncControls = () => {
@@ -65,6 +85,7 @@ const slides = [
 
     const select = (index: number) => {
       const target = (index + thumbnails.length) % thumbnails.length;
+      loadSlide(slides[target]);
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       track.scrollTo({ left: target * track.clientWidth, behavior: reduceMotion ? "instant" : "smooth" });
     };

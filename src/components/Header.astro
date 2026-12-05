@@ -6,7 +6,7 @@ const { activePage = "", batchCtaHref = withBase("/request-a-batch") } = Astro.p
 <header class="site-header">
   <div class="container header-inner">
     <a class="wordmark" href={withBase("/")} aria-label="Hello Honey Bunny home">
-      <img class="wordmark-mark" src={withBase("/assets/brand/header-logo.webp")} width="224" height="224" alt="" fetchpriority="high" />
+      <img class="wordmark-mark" src={withBase("/assets/brand/header-logo.webp")} width="224" height="224" alt="" decoding="async" />
       <img class="wordmark-name" src={withBase("/assets/brand/header-wordmark.svg")} width="809" height="94" alt="" />
     </a>
     <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav">

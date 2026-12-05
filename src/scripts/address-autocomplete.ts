@@ -42,10 +42,7 @@ async function loadPlaces() {
       reject(new Error("Google address search unavailable"));
     }
     host.hhbMapsReady = () => { window.clearTimeout(timer); resolve(); };
-    host.gm_authFailure = () => {
-      fail();
-      document.querySelectorAll<HTMLElement>("[data-address-search]").forEach(row => { row.hidden = true; });
-    };
+    host.gm_authFailure = fail;
     const params = new URLSearchParams({ key, loading: "async", v: "weekly", callback: "hhbMapsReady", language: "en", region: "IN" });
     script.src = `https://maps.googleapis.com/maps/api/js?${params}`;
     script.async = true;
@@ -73,14 +70,27 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
   const input = row.querySelector<HTMLInputElement>("[data-address-input]")!;
   const status = row.querySelector<HTMLElement>("[data-address-search-status]")!;
   row.hidden = false;
-  input.disabled = true;
+  if (document.activeElement !== input) {
+    await new Promise<void>(resolve => input.addEventListener("focus", () => resolve(), { once: true }));
+  }
+  status.textContent = "Loading address suggestions…";
   library ??= loadPlaces().catch(() => null);
   const places = await library;
+  status.textContent = "";
   if (!places?.AutocompleteSuggestion || !places.AutocompleteSessionToken) {
-    row.hidden = true;
+    status.textContent = "Address search is unavailable. You can enter your address below.";
+    const useTyped = row.querySelector<HTMLButtonElement>("[data-address-manual]")!;
+    useTyped.hidden = !input.value.trim();
+    input.addEventListener("input", () => { useTyped.hidden = !input.value.trim(); });
+    useTyped.addEventListener("click", () => {
+      if (address.disabled || !canEdit()) return;
+      address.value = input.value.trim();
+      input.value = "";
+      useTyped.hidden = true;
+      address.focus();
+    });
     return;
   }
-  input.disabled = false;
   const results = row.querySelector<HTMLElement>("[data-address-results]")!;
   const list = row.querySelector<HTMLUListElement>("[data-address-list]")!;
   const manual = row.querySelector<HTMLButtonElement>("[data-address-manual]")!;
@@ -212,6 +222,7 @@ export async function enableAddressSearch(form: HTMLFormElement, activePin: () =
     const revision = queryRevision;
     timer = window.setTimeout(() => { void search(value, revision); }, 400);
   });
+  if (input.value && document.activeElement === input) input.dispatchEvent(new Event("input"));
   input.addEventListener("blur", () => { closeResults(); session = undefined; });
   input.addEventListener("keydown", event => {
     if (event.isComposing) return;

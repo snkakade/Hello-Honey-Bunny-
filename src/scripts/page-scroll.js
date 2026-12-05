@@ -12,7 +12,7 @@ export function scrollToSection(section) {
 export function attachPageScroll(lenis) {
   controller = lenis;
   const stopOnHistory = () => {
-    if (lenis.isScrolling !== "smooth" || lenis.isStopped) return;
+    if (lenis?.isScrolling !== "smooth" || lenis.isStopped) return;
     lenis.stop();
     lenis.start();
   };

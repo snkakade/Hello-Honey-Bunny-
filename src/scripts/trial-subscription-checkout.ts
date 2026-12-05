@@ -119,6 +119,7 @@ if (panel && orderForm) {
 
   document.addEventListener("hhb-subscription-checkout-open", async event => {
     if (!panel.hidden) return;
+    const started = performance.now();
     const previous = selection;
     selection = (event as CustomEvent<Selection>).detail;
     options = null;
@@ -146,6 +147,7 @@ if (panel && orderForm) {
       void enableAddressSearch(form, () => options ? selection?.pinCode : undefined, updateDeliveryPin, () => !busy && !submitted);
       track("begin_checkout", { currency: "INR", value: options.subtotalPaise / 100, form_type: "subscription",
         pack_size: pack, subscription_frequency: selection.frequency });
+      track("checkout_form_ready", { form_type: "subscription", duration_ms: Math.round(performance.now() - started) });
     } catch {
       outcome("subscription_options", "load_error");
       status.textContent = "Online checkout could not load. Go back and try again.";

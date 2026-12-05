@@ -20,7 +20,6 @@ const enabled = /^G-[A-Z0-9]+$/i.test(measurementId);
       window.gtag("set", "url_passthrough", true);
       window.hhbAnalytics = { measurementId, preferenceKey };
     </script>
-    <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`} data-google-tag></script>
     <script is:inline>
       window.gtag("js", new Date());
     </script>

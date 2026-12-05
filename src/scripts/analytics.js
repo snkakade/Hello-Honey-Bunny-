@@ -30,9 +30,24 @@ if (analytics) {
   const destination = (url) => { try { const parsed = new URL(url, location.origin); return parsed.origin === location.origin ? parsed.pathname : parsed.hostname; } catch { return "unknown"; } };
   const readChoices = () => { try { return JSON.parse(localStorage.getItem(analytics.preferenceKey) || "null"); } catch { return null; } };
   let choices = readChoices();
+  let tagRequested = false;
+  let vitalsRequested = false;
+
+  function startGoogleTag() {
+    if (tagRequested || !(choices?.analytics || choices?.advertising)) return;
+    tagRequested = true;
+    const tag = document.createElement("script");
+    tag.async = true;
+    tag.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(analytics.measurementId)}`;
+    tag.dataset.googleTag = "";
+    tag.onerror = () => { tag.remove(); tagRequested = false; };
+    document.head.append(tag);
+  }
   const canonicalPath = document.querySelector('link[rel="canonical"]')?.getAttribute("href");
   const isMissingPage = canonicalPath && new URL(canonicalPath).pathname === "/404";
-  const context = analyticsContext(isMissingPage ? new URL("/404", location.origin) : location.href, document.referrer);
+  const landingUrl = isMissingPage ? new URL("/404", location.origin) : location.href;
+  const landingReferrer = document.referrer;
+  const context = () => analyticsContext(landingUrl, landingReferrer, choices?.advertising === true);
   const pagePath = isMissingPage ? "/404" : location.pathname.replace(/\/$/, "") || "/";
   const groups = {
     "/": "home",
@@ -47,14 +62,14 @@ if (analytics) {
   };
   const pageGroup = groups[pagePath.replace(/^\/Hello-Honey-Bunny-/, "") || "/"] || (pagePath.startsWith("/journal") ? "journal" : "information");
   window.gtag("config", analytics.measurementId, {
-    ...context, send_page_view: false, allow_google_signals: true,
+    ...context(), send_page_view: false, allow_google_signals: true,
     allow_ad_personalization_signals: choices?.personalization === true
   });
 
   const track = (name, parameters = {}) => {
     if (choices?.analytics !== true || typeof window.gtag !== "function") return false;
     const clean = Object.fromEntries(Object.entries(parameters).filter(([, value]) => value !== undefined && value !== null && value !== ""));
-    window.gtag("event", name, { ...clean, ...context, page_path: pagePath, content_group: pageGroup });
+    window.gtag("event", name, { ...clean, ...context(), page_path: pagePath, content_group: pageGroup });
     return true;
   };
   window.hhbTrack = track;
@@ -240,7 +255,24 @@ if (analytics) {
   }
 
   function syncMeasurement() {
+    startGoogleTag();
     if (choices?.analytics === true) {
+      if (pageGroup === "buying_landing" && !vitalsRequested) {
+        vitalsRequested = true;
+        const startVitals = () => {
+          if (!choices?.analytics) { vitalsRequested = false; return; }
+          void import("web-vitals").then(({ onLCP, onCLS, onINP }) => {
+            const report = ({ name, value, rating }) => track("web_vital", {
+              metric_name: name, metric_rating: rating, metric_value: name === "CLS" ? value : Math.round(value)
+            });
+            onLCP(report);
+            onCLS(report);
+            onINP(report);
+          }).catch(() => { vitalsRequested = false; });
+        };
+        if ("requestIdleCallback" in window) window.requestIdleCallback(startVitals, { timeout: 2000 });
+        else setTimeout(startVitals, 0);
+      }
       if (!pageRecorded) {
         pageRecorded = track("page_view", { element_type: "page" });
       }

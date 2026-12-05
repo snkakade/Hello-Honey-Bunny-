@@ -382,6 +382,7 @@ test("batch request validates fields and creates the approved WhatsApp message w
 test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed lead", async ({ page }) => {
   await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
   await page.goto("/");
+  await expect(page.locator("script[data-google-tag]")).toHaveCount(0);
   const initialCommands = await page.evaluate(() => window.dataLayer.map((entry) => Array.from(entry)));
   expect(initialCommands).toEqual(expect.arrayContaining([
     expect.arrayContaining(["consent", "default", expect.objectContaining({ analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" })]),
@@ -391,6 +392,7 @@ test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed 
   await page.getByRole("button", { name: "Customise" }).click();
   await page.locator("[data-cookie-manager] input[name=analytics]").check();
   await page.getByRole("button", { name: "Save choices" }).click();
+  await expect(page.locator("script[data-google-tag]")).toHaveCount(1);
   const whatsapp = page.locator("a[href*='wa.me/']").first();
   await whatsapp.evaluate((link) => link.addEventListener("click", (event) => event.preventDefault(), { once: true }));
   await whatsapp.click();
@@ -402,6 +404,17 @@ test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed 
     expect.arrayContaining(["event", "contact_intent", expect.objectContaining({ contact_method: "whatsapp", content_group: "home" })])
   ]));
   expect(eventCommands.some((entry) => entry[1] === "generate_lead" || entry[1] === "order_enquiry_handoff")).toBeFalsy();
+  const longClickId = "test-click_" + "a".repeat(120);
+  await page.goto(`/try-fresh-goat-milk-in-pune?utm_source=google&gclid=${longClickId}&pin=411008`);
+  await page.getByRole("button", { name: "Cookie settings" }).click();
+  await page.getByLabel("Advertising measurement").check();
+  await page.getByRole("button", { name: "Save choices" }).click();
+  // A new paid landing visit with Advertising consent retains the click ID in the sanitized URL.
+  await page.reload();
+  const paidView = await page.evaluate(() => Array.from(window.dataLayer.find(entry => entry[0] === "event" && entry[1] === "page_view") ?? []));
+  expect(paidView[2].page_location).toContain(`gclid=${longClickId}`);
+  expect(paidView[2].page_location).not.toContain("411008");
+
 });
 
 test("the pickup and delivery guide links directly to checkout and reports buying intent", async ({ page }) => {
@@ -445,7 +458,7 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp handoff" }));
   const handoffs = [];
   await page.exposeFunction("captureOrderIntent", payload => handoffs.push(payload));
-  await page.goto("/try-fresh-goat-milk-in-pune?utm_source=example&utm_campaign=launch&email=hidden@example.com&pin=411008");
+  await page.goto("/try-fresh-goat-milk-in-pune?utm_source=example&utm_campaign=launch&gclid=click_Id-example&email=hidden@example.com&pin=411008");
   await page.getByRole("button", { name: "Customise" }).click();
   await page.getByRole("button", { name: "Reject all" }).click();
   await page.getByRole("radio", { name: "1 litre" }).check();
@@ -475,7 +488,7 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   expect(events.find(entry => entry[1] === "page_view")[2]).toMatchObject({
     content_group: "buying_landing", page_location: expect.stringContaining("utm_source=example&utm_campaign=launch")
   });
-  expect(JSON.stringify(events)).not.toMatch(/411008|hidden@example.com/);
+  expect(JSON.stringify(events)).not.toMatch(/411008|hidden@example.com|click_Id-example/);
   await page.getByLabel("Delivery PIN code").fill("411038");
   await page.getByRole("button", { name: "Ask on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
@@ -561,7 +574,7 @@ test("one bottom cookie banner opens inline preferences and saves choices", asyn
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("hhb_consent_v2")))).toEqual({ analytics: true, advertising: true, personalization: true });
 });
 
-test("Lenis aligns section links below the header and respects reduced motion", async ({ page }) => {
+test("the buying page aligns native section links and skips the animation bundle", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
   await page.addInitScript(() => localStorage.setItem("hhb_consent_v2", '{"analytics":false,"advertising":false,"personalization":false}'));
@@ -571,8 +584,9 @@ test("Lenis aligns section links below the header and respects reduced motion", 
     const element = document.getElementById(id);
     return Math.abs(element.getBoundingClientRect().top - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
   }, target);
-  await expect(root).toHaveClass(/\blenis\b/);
-  await expect(root).toHaveCSS("scroll-behavior", "auto");
+  await expect(root).not.toHaveClass(/\blenis\b/);
+  await expect(page.locator("body")).toHaveAttribute("data-native-scroll", "");
+  await expect(root).toHaveCSS("scroll-behavior", "smooth");
   await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to content" });
   await expect(skip).toBeFocused();
@@ -585,7 +599,7 @@ test("Lenis aligns section links below the header and respects reduced motion", 
   await page.getByRole("link", { name: "Choose your pack" }).click();
   await expect.poll(() => offset("trial-request")).toBeLessThan(2);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(root).not.toHaveClass(/\blenis\b/);
+  await expect(root).toHaveCSS("scroll-behavior", "auto");
 });
 
 test("mobile menu supports keyboard, Escape and focus return", async ({ page }) => {

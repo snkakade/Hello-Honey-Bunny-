@@ -45,12 +45,16 @@ const schemas = (Array.isArray(schema) ? schema : [schema]).filter(Boolean);
     <link rel="icon" type="image/png" href={withBase("/assets/brand/official-white-favicon.png")}><link rel="apple-touch-icon" href={withBase("/assets/brand/official-logo-mark.png")}>
     {schemas.map((item) => <script is:inline type="application/ld+json" set:html={JSON.stringify(item)} />)}
   </head>
-  <body>
+  <body data-native-scroll={noindex && compactMobileHeader ? "" : undefined}>
     <a class="skip-link" href="#main">Skip to content</a>
     <Header activePage={activePage} batchCtaHref={batchCtaHref} />
     <slot />
     <Footer><Analytics slot="analytics" /></Footer>
     <script>import "../scripts/navigation.js";</script>
-    <script>import "../scripts/motion.js";</script>
+    <script>
+      import { attachPageScroll } from "../scripts/page-scroll";
+      if (document.body.hasAttribute("data-native-scroll")) attachPageScroll();
+      else void import("../scripts/motion.js");
+    </script>
   </body>
 </html>

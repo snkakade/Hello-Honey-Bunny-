@@ -233,6 +233,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
 
   document.addEventListener("hhb-trial-checkout-open", async event => {
     if (!panel.hidden) return;
+    const started = performance.now();
     const { pinCode, productId, quantity = 1, preflight, collectionOnly } = (event as CustomEvent<Selection & { preflight?: Options; collectionOnly?: boolean }>).detail;
     const preserveAddress = selection?.pinCode === pinCode;
     if (!preserveAddress) {
@@ -276,8 +277,10 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       updateOptions();
       status.textContent = options.stockAvailable === false ? "That quantity is unavailable. Go back to choose fewer packs or another size." : options.enabled ? (options.instant ? "Safe payment through Razorpay." : "We’ll confirm availability and timing before you pay.") :
         "Online payment is temporarily unavailable. Please check back to place your order.";
-      if (options.enabled) track("begin_checkout", commerce(selection.productId, options.subtotalPaise));
-      else outcome("options", "payments_unavailable");
+      if (options.enabled) {
+        track("begin_checkout", commerce(selection.productId, options.subtotalPaise));
+        if (options.stockAvailable !== false) track("checkout_form_ready", { form_type: "one_off", duration_ms: Math.round(performance.now() - started) });
+      } else outcome("options", "payments_unavailable");
     } catch {
       outcome("options", "load_error");
       status.textContent = "Online checkout could not load. Please go back and try again.";
@@ -342,11 +345,13 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     status.textContent = "Opening Razorpay…";
     const release = () => { paymentInProgress = false; pay.disabled = false; };
     try {
-      const order = await post<{ orderId: string; providerOrderId: string; keyId: string; amount: number; currency: string }>(
-        "create-order", { quoteId: approved.requestId }, credential
-      );
+      const [order, Razorpay] = await Promise.all([
+        post<{ orderId: string; providerOrderId: string; keyId: string; amount: number; currency: string }>(
+          "create-order", { quoteId: approved.requestId }, credential
+        ),
+        loadCheckout()
+      ]);
       if (order.amount !== approved.totalPaise || order.currency !== "INR") throw new Error("The payment total changed. Check the order status before paying.");
-      const Razorpay = await loadCheckout();
       let verifying = false;
       const checkout = new Razorpay({
         key: order.keyId, order_id: order.providerOrderId, amount: order.amount, currency: order.currency, name: "Hello Honey Bunny",

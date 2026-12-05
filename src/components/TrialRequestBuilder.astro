@@ -76,6 +76,7 @@ const fallback = whatsappUrl(whatsAppOnly
     </a>
     <a class="trial-subscription-fallback" href={withBase("/goat-milk-subscription")}>Explore subscription options</a>
   </div>
+  {!whatsAppOnly && <p class="trial-handling">Keep refrigerated. Follow the storage guidance for your batch.</p>}
   <p class="trial-reassurance">{whatsAppOnly ? "We confirm your order on WhatsApp." : "Try one pack or stock up. Delivery fees are shown at checkout."}</p>
   {whatsAppOnly ? <WhatsAppMilkCheckout /> : <TrialPayment />}
 </section>
@@ -517,6 +518,8 @@ const fallback = whatsappUrl(whatsAppOnly
     .trial-order:not([data-order-mode="whatsapp"]) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .trial-order { border-radius: var(--radius-sm); }
   }
+  .trial-handling { margin: .65rem 0 0; font-size: .84rem; line-height: 1.4; }
+  .trial-order:has(.checkout-panel:not([hidden])) .trial-handling { display: none; }
   .pack-value { grid-column: 1 / -1; align-self: end; font-size: .75rem; line-height: 1.25; }
   .trial-quantity-row:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-block: .65rem; }
   .trial-quantity-row select { width: 5rem; margin: 0; }
