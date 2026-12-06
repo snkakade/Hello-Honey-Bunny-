@@ -21,7 +21,7 @@ type Quote = {
   mode?: "test" | "live";
   instant?: boolean;
 };
-type Options = { enabled: boolean; deliveryAvailable?: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean; stockAvailable?: boolean; whatsappUpdatesAvailable?: boolean };
+type Options = { enabled: boolean; discountPaise?: number; deliveryAvailable?: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean; stockAvailable?: boolean; whatsappUpdatesAvailable?: boolean };
 
 const panel = document.querySelector<HTMLElement>("#trial-online-payment");
 const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
@@ -57,6 +57,14 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   const deliveryQuoteStatus = form.querySelector<HTMLElement>("#trial-delivery-quote-status")!;
   const retryDelivery = form.querySelector<HTMLButtonElement>("#trial-delivery-retry")!;
   const deliveryFee = panel.querySelector<HTMLElement>("[data-option-delivery-fee]")!;
+  const couponInput = form.querySelector<HTMLInputElement>("#trial-coupon")!;
+  const couponApply = form.querySelector<HTMLButtonElement>("#trial-coupon-apply")!;
+  const couponRemove = form.querySelector<HTMLButtonElement>("#trial-coupon-remove")!;
+  const couponStatus = form.querySelector<HTMLElement>("#trial-coupon-status")!;
+  let appliedCoupon = "";
+  let applyingCoupon = false;
+  const couponPayload = () => appliedCoupon ? { couponCode: appliedCoupon } : {};
+
   const packLabel = (id: Selection["productId"] | undefined) => id === "MILK-1L" ? "1 litre" : "500 ml";
   const commerce = (productId: Selection["productId"] | undefined, subtotal: number) => ({
     currency: "INR", value: subtotal / 100,
@@ -110,7 +118,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     if (!options) return;
     const soldOut = options.stockAvailable === false;
     if (delivery && options.enabled && !soldOut) {
-      void enableAddressSearch(form, () => pendingDeliveryPin ? undefined : selection?.pinCode, updateDeliveryPin, () => !paymentInProgress && !repricingDelivery);
+      void enableAddressSearch(form, () => pendingDeliveryPin ? undefined : selection?.pinCode, updateDeliveryPin, () => !paymentInProgress && !repricingDelivery && !applyingCoupon);
     }
     const awaitingDelivery = delivery && !!pendingDeliveryPin;
     deliveryFee.textContent = pendingDeliveryPin ? "" : formatTrialPrice(options.deliveryFeePaise);
@@ -126,13 +134,18 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     const fee = delivery ? options.deliveryFeePaise : 0;
     activeTotals.hidden = awaitingDelivery;
     activeTotals.querySelector("[data-active-pack]")!.textContent = `${selection?.quantity ?? 1} × ${packLabel(selection?.productId)}`;
-    activeTotals.querySelector("[data-active-subtotal]")!.textContent = formatTrialPrice(options.subtotalPaise);
+    const discount = options.discountPaise ?? 0;
+    activeTotals.querySelector("[data-active-subtotal]")!.textContent = formatTrialPrice(options.subtotalPaise + discount);
+    activeTotals.querySelector<HTMLElement>("[data-coupon-discount]")!.hidden = !discount;
+    activeTotals.querySelector("[data-coupon-saving]")!.textContent = discount ? `−${formatTrialPrice(discount)}` : "";
+    couponRemove.hidden = !appliedCoupon;
+    couponApply.disabled = couponRemove.disabled = applyingCoupon || repricingDelivery || submit.disabled;
     activeTotals.querySelector("[data-active-delivery]")!.textContent = formatTrialPrice(fee);
     activeTotals.querySelector("[data-active-total]")!.textContent = formatTrialPrice(options.subtotalPaise + fee);
     contactFields.hidden = !options.enabled || soldOut;
     retryDelivery.disabled = submit.disabled;
-    back.disabled = repricingDelivery || submit.disabled;
-    submit.hidden = !options.enabled || soldOut || awaitingDelivery;
+    back.disabled = repricingDelivery || applyingCoupon || submit.disabled;
+    submit.hidden = !options.enabled || soldOut || awaitingDelivery || applyingCoupon;
   };
   window.setInterval(() => { if (!form.hidden && !panel.hidden) updateOptions(); }, 15_000);
   form.addEventListener("change", event => {
@@ -199,15 +212,55 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     }
   };
 
+  const updateCoupon = async (code: string) => {
+    if (!selection || !options?.enabled || repricingDelivery || applyingCoupon || submit.disabled) return;
+    applyingCoupon = true;
+    updateOptions();
+    couponStatus.hidden = false;
+    couponStatus.textContent = "Checking coupon…";
+    try {
+      const updated = await post<Options>("guest-options", { ...selection, couponCode: code }, "");
+      if (!updated.enabled || !Number.isSafeInteger(updated.subtotalPaise) ||
+          !Number.isSafeInteger(updated.deliveryFeePaise) || (code && !updated.discountPaise)) {
+        throw new Error("The coupon could not be applied. Try again.");
+      }
+      appliedCoupon = code;
+      couponInput.value = code;
+      couponInput.removeAttribute("aria-invalid");
+      options = updated;
+      couponStatus.textContent = code ? "Coupon applied." : "Coupon removed.";
+    } catch (error) {
+      couponInput.setAttribute("aria-invalid", "true");
+      couponStatus.textContent = error instanceof Error ? error.message : "Couldn’t check the coupon. Try again.";
+    } finally {
+      applyingCoupon = false;
+      updateOptions();
+    }
+  };
+
+  couponApply.addEventListener("click", () => {
+    if (!couponInput.value.trim()) {
+      couponStatus.hidden = false;
+      couponStatus.textContent = "Enter a coupon code.";
+      couponInput.focus();
+      return;
+    }
+    void updateCoupon(couponInput.value.trim());
+  });
+  couponInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); couponApply.click(); }
+  });
+  couponRemove.addEventListener("click", () => { void updateCoupon(""); });
+
   const updateDeliveryPin = async (pinCode: string) => {
-    if (!selection || !options || paymentInProgress || repricingDelivery) return "Please wait for the current checkout update.";
+    if (!selection || !options || paymentInProgress || repricingDelivery || applyingCoupon) return "Please wait for the current checkout update.";
     const destination = { ...selection, pinCode };
     pendingDeliveryPin = pinCode;
     repricingDelivery = true;
     deliveryMessage = "Updating delivery quote…";
     updateOptions();
     try {
-      const updated = await post<Options>("guest-options", destination, "");
+      const updated = await post<Options>("guest-options", { ...destination, ...couponPayload() }, "");
       if (!Number.isSafeInteger(updated.subtotalPaise) || !Number.isSafeInteger(updated.deliveryFeePaise) || !updated.enabled || updated.deliveryAvailable === false) {
         deliveryMessage = "Delivery is unavailable for this address. Try another address, pickup or your own Porter.";
         return "";
@@ -246,6 +299,10 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       house.value = "";
       form.querySelector<HTMLInputElement>("[data-address-input]")!.value = "";
     }
+    appliedCoupon = "";
+    couponInput.value = "";
+    couponInput.removeAttribute("aria-invalid");
+    couponStatus.hidden = true;
     selection = { pinCode, productId, quantity };
     const deliveryOption = form.querySelector<HTMLElement>("[data-delivery-option]")!;
     const deliveryRadio = deliveryOption.querySelector<HTMLInputElement>("input")!;
@@ -294,7 +351,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   });
 
   back.addEventListener("click", () => {
-    if (repricingDelivery || paymentInProgress || quote?.paymentStatus === "AUTHORIZED") return;
+    if (repricingDelivery || applyingCoupon || paymentInProgress || quote?.paymentStatus === "AUTHORIZED") return;
     window.clearInterval(poll);
     poll = 0;
     quote = null;
@@ -313,7 +370,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const choice = method();
-    if (!selection || !options?.enabled || options.stockAvailable === false || submit.disabled ||
+    if (!selection || !options?.enabled || options.stockAvailable === false || submit.disabled || applyingCoupon ||
         (choice === "delivery" && (pendingDeliveryPin || form.dataset.addressPending))) return;
     access ||= Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
     saveAccess(access);
@@ -322,7 +379,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     status.textContent = options.instant ? "Preparing your payment…" : "Sending your request…";
     try {
       const next = await post<Quote>("guest-request", {
-        ...selection, phone: phone.value, address: choice === "delivery" ? address.value : undefined, house: choice === "delivery" ? house.value : undefined, method: choice,
+        ...selection, ...couponPayload(), phone: phone.value, address: choice === "delivery" ? address.value : undefined, house: choice === "delivery" ? house.value : undefined, method: choice,
         expectedTotalPaise: options.subtotalPaise + (choice === "delivery" ? options.deliveryFeePaise : 0),
         ...(new FormData(form).has("whatsappUpdates") ? { whatsappUpdates: true } : {}),
         analyticsClient: await checkoutAnalyticsIdentity()

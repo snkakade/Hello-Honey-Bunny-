@@ -31,8 +31,18 @@ import { site, withBase } from "../config/site";
     </fieldset>
     <p class="checkout-status" id="trial-delivery-quote-status" role="status" hidden></p>
     <button type="button" class="checkout-back" id="trial-delivery-retry" hidden>Retry delivery quote</button>
+    <div class="checkout-fields">
+      <label for="trial-coupon">Coupon code</label>
+      <input id="trial-coupon" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="Enter coupon code" />
+      <div class="checkout-coupon-actions">
+        <button type="button" class="checkout-back" id="trial-coupon-apply">Apply coupon</button>
+        <button type="button" class="checkout-back" id="trial-coupon-remove" hidden>Remove coupon</button>
+      </div>
+      <p id="trial-coupon-status" class="checkout-status" role="status" hidden></p>
+    </div>
     <dl class="checkout-breakdown checkout-totals" id="trial-active-totals" hidden>
       <div><dt>Milk · <span data-active-pack></span></dt><dd data-active-subtotal></dd></div>
+      <div data-coupon-discount hidden><dt>Coupon discount</dt><dd data-coupon-saving></dd></div>
       <div><dt>Delivery fee</dt><dd data-active-delivery></dd></div>
       <div><dt><strong>Total</strong></dt><dd><strong data-active-total></strong></dd></div>
     </dl>
@@ -152,7 +162,8 @@ import { site, withBase } from "../config/site";
   .checkout-option small { display: block; margin-top: .08rem; font-size: var(--checkout-note); line-height: 1.4; }
   .subscription-delivery-note { margin: .6rem 0 0; font-size: var(--checkout-note); }
   #trial-delivery-retry { margin-inline-start: -.25rem; }
-  #trial-active-totals[hidden], #trial-delivery-retry[hidden] { display: none; }
+  .checkout-coupon-actions { display: flex; gap: 1rem; align-items: center; }
+  [data-coupon-discount][hidden], #trial-coupon-remove[hidden], #trial-coupon-status[hidden], #trial-active-totals[hidden], #trial-delivery-retry[hidden] { display: none; }
   .trial-checkout-consent:not([hidden]) { display: flex; align-items: baseline; gap: .5rem; }
   .subscription-consent { margin-top: .65rem; }
   .checkout-fields:not([hidden]) { display: grid; gap: .4rem; margin-top: .75rem; }

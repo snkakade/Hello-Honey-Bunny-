@@ -4,7 +4,7 @@ import { deliverDispatchNotifications, scanDispatchExceptions, type Notification
 import { claimOrderBrowserPurchase, deliverCheckoutConversions, hasServerMeasurement, storeCheckoutAttribution } from "../../src/server/commerce/checkout-measurement";
 import { deliveryRoutes } from "../../src/data/deliveryRoutes";
 import { calculateQuote, pinPattern, productIds } from "../../src/server/commerce/pricing";
-import { guestByHash, guestById, guestPrice, guestStatus, guestTotals, submitGuest } from "../../src/server/commerce/guest-checkout";
+import { applyGuestCoupon, validGuestCoupon, guestByHash, guestById, guestPrice, guestStatus, guestTotals, submitGuest } from "../../src/server/commerce/guest-checkout";
 import { recoverExpiredCheckoutStock } from "../../src/server/commerce/checkout-recovery";
 import { releaseUnusedCheckoutStock, reserveGuestCheckout } from "../../src/server/commerce/instant-checkout";
 import { readPricing, type PricingEnv } from "../../src/server/commerce/sheets";
@@ -149,14 +149,17 @@ async function handle(request: Request, env: Env) {
   }
 
   if (post && route === "checkout/guest-options") {
-    const { body: { pinCode, productId, quantity = 1 } } = await getBody(request);
+    const { body: { pinCode, productId, quantity = 1, couponCode } } = await getBody(request);
     if (typeof pinCode !== "string" || (pinCode !== "" && !pinPattern.test(pinCode)) || !productIds.some(id => id === productId) ||
         typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > 24) return bad();
     const catalog = await readPricing(env, true);
     const deliveryAvailable = catalog.fees.has(pinCode);
     if (!deliveryAvailable && !instant) return json({ enabled: false });
-    const quote = calculateQuote(catalog, pinCode, [{ productId, quantity }], !deliveryAvailable)!;
-    const pricing = { subtotalPaise: quote.subtotalPaise, deliveryFeePaise: quote.deliveryFeePaise };
+    const applied = await validGuestCoupon(couponCode, env);
+    if (couponCode !== undefined && couponCode !== "" && !applied) return json({ error: "That coupon code is invalid." }, 400);
+    const quote = applyGuestCoupon(calculateQuote(catalog, pinCode, [{ productId, quantity }], !deliveryAvailable)!, applied);
+    const pricing = { subtotalPaise: quote.subtotalPaise, deliveryFeePaise: quote.deliveryFeePaise,
+      ...(applied ? { discountPaise: quote.discountPaise } : {}) };
     if (env.CHECKOUT_ENABLED === "true" && env.COMMERCE_DB && env.COMMERCE_ADMIN_TOKEN_HASH) {
       try {
         const mode = paymentConfig(env).mode;
@@ -472,7 +475,8 @@ async function handle(request: Request, env: Env) {
     const method = guest?.method ?? "delivery";
     const amount = guestTotals(quote.subtotal_paise, quote.delivery_paise, method).totalPaise;
     if (!Number.isSafeInteger(amount) || amount < 100) return bad();
-    const current = calculateQuote(await readPricing(env), quote.pin, items, Boolean(guest && instant && method !== "delivery"));
+    const currentQuote = calculateQuote(await readPricing(env), quote.pin, items, Boolean(guest && instant && method !== "delivery"));
+    const current = currentQuote && applyGuestCoupon(currentQuote, !!guest && (guestPrice(guest).discountPaise ?? 0) > 0);
     if (!current || guestTotals(current.subtotalPaise, current.deliveryFeePaise, method).totalPaise !== amount ||
         current.items.some((item,index) => item.unitPricePaise !== items[index].unitPricePaise)) {
       return json({ error: "Pricing changed. Please request and approve a new quote." }, 409);

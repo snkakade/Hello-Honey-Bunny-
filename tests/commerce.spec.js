@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { googleAddressFixture } from "./fixtures/address-autocomplete.js";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { calculateQuote, parsePricing, toPaise } from "../src/server/commerce/pricing.ts";
@@ -386,7 +386,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     if (url === "https://api.razorpay.com/v1/orders") {
       const body = JSON.parse(init.body);
       providerCalls.push(body);
-      return Response.json({ id: providerCalls.length === 1 ? "order_abc" : "order_def", amount: body.amount, currency: body.currency });
+      return Response.json({ id: ["order_abc", "order_def", "order_coupon"][providerCalls.length - 1], amount: body.amount, currency: body.currency });
     }
     if (url === "https://api.razorpay.com/v1/payments/pay_abc") {
       return Response.json({ id: "pay_abc", order_id: "order_abc", amount: 26500, currency: "INR", status: "captured", captured: true, created_at: now });
@@ -547,6 +547,22 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     ]));
     expect(conversionCalls.every(call => call.consent.ad_personalization === "DENIED")).toBeTruthy();
     expect(JSON.stringify(conversionCalls)).not.toMatch(/411021|9990000000|Fixture delivery address/);
+
+    db.exec("DELETE FROM commerce_rate_limits; UPDATE checkout_stock SET available=1 WHERE product_id='MILK-1L'");
+    const couponAccess = "fixture_coupon_razorpay_checkout_access";
+    env.CHECKOUT_TEST_COUPON_HASH = createHash("sha256").update("TESTDISCOUNT").digest("hex");
+    const couponOrder = { ...oneLitre, quantity: 1, couponCode: "testdiscount" };
+    expect(await (await send("checkout/guest-options", couponAccess, couponOrder)).json())
+      .toMatchObject({ subtotalPaise: 400, discountPaise: 39600, deliveryFeePaise: 0 });
+    expect((await send("checkout/guest-options", couponAccess, { ...couponOrder, couponCode: "invalid" })).status).toBe(400);
+    expect((await send("checkout/guest-request", couponAccess, { ...couponOrder, expectedTotalPaise: 100 })).status).toBe(409);
+    const discounted = await (await send("checkout/guest-request", couponAccess, { ...couponOrder, expectedTotalPaise: 400 })).json();
+    expect(discounted).toMatchObject({ state: "approved", totalPaise: 400 });
+    const discountedPayment = await send("checkout/create-order", couponAccess, { quoteId: discounted.requestId });
+    expect(discountedPayment.status).toBe(201);
+    expect(await discountedPayment.json()).toMatchObject({ providerOrderId: "order_coupon", amount: 400 });
+    expect(providerCalls[2]).toMatchObject({ amount: 400, currency: "INR" });
+
   } finally {
     globalThis.fetch = nativeFetch;
     db.close();

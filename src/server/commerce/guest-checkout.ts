@@ -6,6 +6,26 @@ import { readPricing, type PricingEnv } from "./sheets";
 import { nowSeconds, statement, type CommerceDb, type Order, type Quote } from "./store";
 
 type Price = NonNullable<ReturnType<typeof calculateQuote>>;
+const paymentTestCouponHash = "c8241cbe13ead9f8f9c495bf67e648b16c6d48e42de6f20a6b7314e8f87436d5";
+
+export async function validGuestCoupon(code: unknown, env: PricingEnv) {
+  const hash = env.RAZORPAY_MODE === "test" && env.COMMERCE_ENVIRONMENT !== "production"
+    ? env.CHECKOUT_TEST_COUPON_HASH ?? paymentTestCouponHash : paymentTestCouponHash;
+  return typeof code === "string" && /^[a-z0-9]{1,40}$/i.test(code.trim()) &&
+    await accessHash(code.trim().toUpperCase()) === hash;
+}
+
+export function applyGuestCoupon(quote: Price, applied: boolean) {
+  if (!applied) return { ...quote, discountPaise: 0 };
+  const items = quote.items.map(item => {
+    const unitPricePaise = Math.round(item.unitPricePaise / 100);
+    return { ...item, unitPricePaise, lineTotalPaise: unitPricePaise * item.quantity };
+  });
+  const subtotalPaise = items.reduce((sum, item) => sum + item.lineTotalPaise, 0);
+  return { ...quote, items, subtotalPaise, totalPaise: subtotalPaise + quote.deliveryFeePaise,
+    discountPaise: quote.subtotalPaise - subtotalPaise };
+}
+
 type Health = "pending" | "approved" | "expired" | "declined" | "recorded";
 export type GuestRequest = {
   id: string;
@@ -36,7 +56,7 @@ export function guestByHash(db: CommerceDb, hash: string) {
 }
 
 export function guestPrice(request: GuestRequest) {
-  return JSON.parse(request.snapshot) as Price & { pricingVersion: string; catalogSnapshot: string };
+  return JSON.parse(request.snapshot) as Price & { pricingVersion: string; catalogSnapshot: string; discountPaise?: number };
 }
 
 export async function guestStatus(db: CommerceDb, request: GuestRequest) {
@@ -73,8 +93,13 @@ export async function submitGuest(db: CommerceDb, env: PricingEnv, body: Record<
   }
   const savedAddress = method === "delivery" ? address : null;
   const pricing = await readPricing(env);
-  const quote = calculateQuote(pricing, pinCode, [{ productId, quantity }], allowUnlistedCollection && method !== "delivery");
-  if (!quote) return { status: 409, data: { error: "Online checkout is unavailable for this PIN." } };
+  const baseQuote = calculateQuote(pricing, pinCode, [{ productId, quantity }], allowUnlistedCollection && method !== "delivery");
+  if (!baseQuote) return { status: 409, data: { error: "Online checkout is unavailable for this PIN." } };
+  const applied = await validGuestCoupon(body.couponCode, env);
+  if (body.couponCode !== undefined && body.couponCode !== "" && !applied) {
+    return { status: 400, data: { error: "That coupon code is invalid." } };
+  }
+  const quote = applyGuestCoupon(baseQuote, applied);
   const total = guestTotals(quote.subtotalPaise, quote.deliveryFeePaise, method).totalPaise;
   if (body.expectedTotalPaise !== total) {
     return { status: 409, data: { error: "The price has changed. Check the total and try again." } };
@@ -88,7 +113,8 @@ export async function submitGuest(db: CommerceDb, env: PricingEnv, body: Record<
     JSON.stringify({ ...quote, pricingVersion, catalogSnapshot }), nowSeconds() + 7200).run();
   const saved = await guestByHash(db, hash);
   if (!saved || saved.pin !== pinCode || saved.product_id !== productId || saved.method !== method ||
-      saved.phone !== "+91" + phone || saved.address !== savedAddress || guestPrice(saved).items[0]?.quantity !== quantity) {
+      saved.phone !== "+91" + phone || saved.address !== savedAddress || guestPrice(saved).items[0]?.quantity !== quantity ||
+      (guestPrice(saved).discountPaise ?? 0) !== quote.discountPaise) {
     return { status: 409, data: { error: "This checkout already has a request. Check its status first." } };
   }
   return { status: 201, data: await guestStatus(db, saved) };
