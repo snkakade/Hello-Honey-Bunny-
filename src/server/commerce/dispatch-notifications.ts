@@ -75,9 +75,9 @@ async function sendCustomerMessages(db: CommerceDb, env: NotificationEnv) {
   if (!env.WHATSAPP_ACCESS_TOKEN || !/^\d+$/.test(env.WHATSAPP_PHONE_NUMBER_ID ?? "") ||
     !/^v\d+\.\d+$/.test(env.WHATSAPP_GRAPH_VERSION ?? "") || !env.WHATSAPP_ORDER_TEMPLATE || !env.ORDER_STATUS_SECRET) return "not configured";
   await statement(db, `UPDATE customer_order_messages SET state='REVIEW'
-    WHERE state='SENDING' AND next_attempt_at<=?`, nowSeconds()).run();
+    WHERE stage!='receipt-email' AND state='SENDING' AND next_attempt_at<=?`, nowSeconds()).run();
   const { results } = await statement(db, `SELECT id,order_id,stage AS kind,attempts FROM customer_order_messages
-    WHERE state='PENDING' AND next_attempt_at<=? ORDER BY next_attempt_at LIMIT 5`, nowSeconds()).all<Job>();
+    WHERE stage!='receipt-email' AND state='PENDING' AND next_attempt_at<=? ORDER BY next_attempt_at LIMIT 5`, nowSeconds()).all<Job>();
   let sent = 0;
   for (const job of results) {
     const order = await dispatchOrder(db, job.order_id);

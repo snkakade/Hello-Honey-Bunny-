@@ -25,3 +25,13 @@ The website database records payment and dispatch states. The existing logistics
 ### Existing Gmail sender and workbook without a service account
 
 Use [Code.gs](../scripts/operations-workbook/Code.gs) as a bound Apps Script on the logistics workbook. Install from the Google account that owns the workbook and should send staff email. Set `WORKBOOK_BRIDGE_TOKEN` as a Script Property and the matching SHA-256 hash as `WORKBOOK_BRIDGE_TOKEN_HASH` in Cloudflare. Keep the token inside the secret stores. Run `setupHelloHoneyBunnyOperations` once and authorise spreadsheet access, email sending, external requests and the time trigger. The script uses MailApp to send to hellohoneybunnyfarms@gmail.com and reads or writes only the operations tabs. Keep the direct service-account writer off when using this script. Order contact details stay in the private staff page.
+
+### Customer payment receipts
+
+Update the existing bound Apps Script from `scripts/operations-workbook/Code.gs`. While signed in as **hellohoneybunnyfarms@gmail.com**, run `enableHelloHoneyBunnyReceipts` and authorize the same workbook, URL fetch and email services. Installable triggers send mail as their creator. This setup installs a five-minute trigger if this account has none, and starts with captures from the time receipts were enabled. It does not send confirmations for earlier payments. Confirm staff alerts still arrive before disabling a redundant trigger owned by a different account.
+
+Captured one-time orders with a checkout email receive an order summary and a PDF payment receipt. Home-delivery emails explain that the team will contact the customer about the timing. Pickup and Porter emails can include the existing private collection map and tell the customer to wait until the order is ready. The PDF is a payment receipt. Confirm the supplier and GST details before issuing a statutory invoice or bill of supply.
+
+Gmail's consumer Apps Script quota is 100 email recipients per day and is shared by customer receipts and staff alerts. The worker leaves new receipts queued when the quota runs low. If Gmail may have sent an email but the outcome is uncertain, the job goes to review. Check Sent for the order reference before retrying it manually.
+
+For zero API messaging cost, staff can use the private dispatch page to open the customer's WhatsApp conversation and attach the receipt from Sent. Automatic outbound WhatsApp requires the configured business sender, customer opt-in, an approved utility template and Meta's applicable message rate.

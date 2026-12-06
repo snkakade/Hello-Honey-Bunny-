@@ -230,3 +230,41 @@ test("the private workbook updates one checkout row when payment is captured", a
     sqlite.close();
   }
 });
+
+test("receipt polling claims one captured order and keeps pickup details out of delivery jobs", async () => {
+  const fixture = database();
+  const { sqlite, db, insert } = fixture;
+  try {
+    const now = Math.floor(Date.now()/1000);
+    checkout(fixture,"pickup");
+    insert("UPDATE checkout_requests SET snapshot=? WHERE id='request-fixture'",JSON.stringify({
+      checkoutContact: { name:"Fixture Customer",firstName:"Fixture",email:"buyer@example.com" }
+    }));
+    insert("UPDATE orders SET provider_order_id='order_fixture',payment_status='PROCESSING' WHERE id='order-fixture'");
+    const env = { PICKUP_MAP_URL:"https://maps.app.goo.gl/Fixture" };
+    const poll = () => workbookBridge(db,env,{action:"receipts",since:now-60});
+    expect(await poll()).toEqual({receipts:[]});
+    insert("INSERT INTO payments(id,order_id,amount_paise,captured_at) VALUES ('pay_fixture','order-fixture',26500,?)",now);
+    insert("UPDATE orders SET payment_status='CAPTURED' WHERE id='order-fixture'");
+    const { receipts:[pickup] } = await poll();
+    expect(pickup).toMatchObject({recipient:"buyer@example.com",paymentId:"pay_fixture",providerOrderId:"order_fixture",
+      pickupMap:env.PICKUP_MAP_URL,method:"pickup",items:[{quantity:1,unitPaise:26500}]});
+    expect(await poll()).toEqual({receipts:[]});
+    const complete = outcome => workbookBridge(db,env,{action:"complete",type:"receipt",id:pickup.id,attempt:pickup.attempt,outcome});
+    await complete("retry");
+    insert("UPDATE customer_order_messages SET next_attempt_at=0 WHERE id=?",pickup.id);
+    insert("UPDATE checkout_requests SET method='delivery',address='Fixture address' WHERE id='request-fixture'");
+    insert("UPDATE orders SET total_paise=31300 WHERE id='order-fixture'");
+    insert("UPDATE payments SET amount_paise=31300 WHERE id='pay_fixture'");
+    const { receipts:[delivery] } = await poll();
+    expect(delivery).toMatchObject({method:"delivery",totalPaise:31300,deliveryPaise:4800,attempt:2});
+    expect(delivery.pickupMap).toBeUndefined();
+    await complete("sent");
+    expect(sqlite.prepare("SELECT state FROM customer_order_messages WHERE id=?").get(delivery.id).state).toBe("SENDING");
+    await workbookBridge(db,env,{action:"complete",type:"receipt",id:delivery.id,attempt:delivery.attempt,outcome:"sent"});
+    expect(sqlite.prepare("SELECT state FROM customer_order_messages WHERE id=?").get(delivery.id).state).toBe("ACCEPTED");
+    expect(await poll()).toEqual({receipts:[]});
+  } finally {
+    sqlite.close();
+  }
+});

@@ -1,3 +1,5 @@
+import { completeOrderReceipt, pollOrderReceipts } from "./order-receipts";
+import type { DispatchEnv } from "./dispatch";
 import { orderAlertRecipient } from "./dispatch-notifications";
 import { applyDispatchAction, dispatchActionKey } from "./dispatch";
 import { nowSeconds, statement, type CommerceDb } from "./store";
@@ -7,12 +9,13 @@ type Pending = { id: string; entity_type: keyof typeof projections; entity_id: s
 type Alert = { id: string; order_id: string; kind: string; owner: string | null; attempts: number };
 type Cell = string | number | null;
 
-export type BridgeEnv = {
+export type BridgeEnv = DispatchEnv & {
   WORKBOOK_BRIDGE_TOKEN_HASH?: string;
 };
 
-export async function workbookBridge(db: CommerceDb, _env: BridgeEnv, body: Record<string, unknown>) {
+export async function workbookBridge(db: CommerceDb, env: BridgeEnv, body: Record<string, unknown>) {
   const now = nowSeconds();
+  if (body.action === "receipts") return pollOrderReceipts(db,env,body.since);
   if (body.action === "sheetAction") {
     const { row, tab } = body;
     if (typeof row !== "number" || !Number.isInteger(row) || row<2 || row>2000 ||
@@ -28,6 +31,7 @@ export async function workbookBridge(db: CommerceDb, _env: BridgeEnv, body: Reco
   if (body.action === "complete") {
     const { id, attempt, type, delivered } = body;
     if (typeof id !== "string" || id.length>180 || !Number.isSafeInteger(attempt) || typeof attempt!=="number") return {error:"Check the job reference."};
+    if (type === "receipt") return completeOrderReceipt(db,id,attempt,body.outcome);
     if (type === "sheet") {
       await statement(db,"UPDATE sync_jobs SET status='COMPLETE' WHERE id=? AND attempts=? AND status='RUNNING'",id,attempt).run();
     } else if (type === "email" && delivered === true) {

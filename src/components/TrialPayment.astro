@@ -89,7 +89,7 @@ const nameFields = [
   <button class="button button-light" id="trial-payment-refresh" type="button" hidden>Check status</button>
   <button class="button button-accent" id="trial-payment-pay" type="button" data-analytics-location="trial_razorpay_pay" data-analytics-label="Pay Now" hidden>Pay Now</button>
   <p class="checkout-status checkout-privacy" id="trial-payment-privacy" hidden>
-    By selecting Pay Now, you submit your contact details so we can process your order and contact you about it.
+    <span>We use your contact details to process your order and share updates.</span>
     <a href={withBase("/privacy")} target="_blank" rel="noopener">Privacy notice</a>
   </p>
   <p class="checkout-status" id="trial-payment-status" role="status"></p>
@@ -248,6 +248,8 @@ const nameFields = [
   @media (min-width: 64rem) {
     .checkout-name-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  .checkout-privacy a { color: inherit; display: inline-block; }
+  .checkout-privacy { display: flex; flex-wrap: wrap; gap: .2rem .55rem; }
+  .checkout-privacy[hidden] { display: none; }
+  .checkout-privacy a { color: inherit; }
   .checkout-help { display: inline-flex; align-items: center; min-height: 44px; }
 </style>
