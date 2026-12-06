@@ -268,8 +268,10 @@ async function handle(request: Request, env: Env) {
       }
       const order = await dispatchOrder(db,reference);
       if (!order?.stage) return json({error:"Paid order unavailable."},404);
+      const { results: updates } = await statement(db, `SELECT kind,actor,created_at FROM dispatch_actions
+        WHERE order_id=? AND result='Applied' ORDER BY created_at DESC,rowid DESC LIMIT 12`, order.id).all();
       return json({ ...(await dispatchMessage(order,env,new URL(request.url).origin)),
-        address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at });
+        address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at, updates });
     }
     if (!await requireAdmin(env, request)) return unauthorized();
     if (post && route === "admin/sync-operations") return json(await syncOperations(db, env));

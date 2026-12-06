@@ -1,30 +1,63 @@
 ---
 import OrderUtility from "../layouts/OrderUtility.astro";
 const actions = [
-  ["CLAIM","Claim order"],["SCHEDULE","Set handover time"],["PACKED","Mark packed"],["READY","Mark ready for collection"],
-  ["DISPATCHED","Mark out for delivery"],["DELIVERED","Complete handover"],["FAILED","Record failed handover"],
-  ["CUSTOMER_NOTIFIED","Record customer notification"],["RETURN_BOTTLES","Record bottle return"],["REFUND_REVIEW","Request refund review"]
+  ["CLAIM", "Take this order"], ["SCHEDULE", "Set pickup or delivery time"], ["PACKED", "Order packed"],
+  ["READY", "Ready for pickup"], ["DISPATCHED", "Sent out for delivery"], ["DELIVERED", "Handed to customer or driver"],
+  ["FAILED", "Pickup or delivery didn’t happen"], ["CUSTOMER_NOTIFIED", "Customer was contacted"],
+  ["RETURN_BOTTLES", "Customer returned bottles"], ["REFUND_REVIEW", "Ask the team to review a refund"]
 ];
 ---
 <OrderUtility title="Staff dispatch">
+  <p>Open a paid order, choose what happened, and save the update.</p>
   <form id="dispatch-form">
-    <label>Staff access key<input name="access" type="password" autocomplete="off" required minlength="32" /></label>
+    <label>Your name
+      <select name="actor" required>
+        <option value="">Choose your name</option>
+        <option value="SK">Shrey Kakade</option>
+        <option value="MW">Manas Wagh</option>
+        <option value="KS">Kaustubh Shelar</option>
+      </select>
+    </label>
+    <label>Staff access key<input name="access" type="password" autocomplete="off" required minlength="32" aria-describedby="dispatch-key-help" /></label>
+    <small id="dispatch-key-help">Enter the private dispatch key shared with you by the order desk.</small>
     <label>Order reference<input name="reference" autocomplete="off" maxlength="80" /></label>
-    <label>Action<select name="action"><option value="">Open order</option>{actions.map(([value,label])=><option value={value}>{label}</option>)}</select></label>
-    <label>Staff initials<input name="actor" autocomplete="off" maxlength="40" /></label>
-    <label>Handover time, reason or returned bottle count<input name="note" autocomplete="off" maxlength="160" placeholder="Handover format: YYYY-MM-DD HH:MM" /></label>
-    <button class="button" type="submit">Apply</button>
-    <button class="button button-outline" id="dispatch-list" type="button">Load paid order queue</button>
+    <label>What would you like to do?
+      <select name="action"><option value="">View order details</option>{actions.map(([value,label])=><option value={value}>{label}</option>)}</select>
+    </label>
+    <fieldset id="dispatch-schedule" hidden>
+      <legend>Pickup or delivery schedule (India time)</legend>
+      <label>Date<input name="handoverDate" type="date" /></label>
+      <label>Time<input name="handoverTime" type="time" /></label>
+    </fieldset>
+    <label id="dispatch-reason" hidden>What happened?
+      <select name="reason">
+        <option value="">Choose a reason</option>
+        <option>Customer unavailable</option><option>Pickup missed</option><option>Driver delayed</option><option>Address issue</option>
+        <option>Other</option>
+      </select>
+    </label>
+    <label id="dispatch-other" hidden>Briefly describe what happened<input name="other" maxlength="160" /></label>
+    <label id="dispatch-bottles" hidden>Number of bottles returned
+      <select name="bottles"><option value="">Choose a number</option>{Array.from({length:24}, (_, i) => <option value={i + 1}>{i + 1}</option>)}</select>
+    </label>
+    <button class="button button-primary" type="submit">Open order</button>
+    <button class="button button-outline" id="dispatch-list" type="button">Show paid orders</button>
   </form>
   <p id="dispatch-result" role="status"></p>
   <section id="dispatch-queue" aria-label="Paid order queue" hidden><h2>Paid order queue</h2><ul id="dispatch-list-items"></ul></section>
   <section id="dispatch-details" aria-label="Private order details" hidden>
     <dl><dt>Order and owner</dt><dd id="dispatch-order"></dd><dt>Address</dt><dd id="dispatch-address"></dd><dt>Phone</dt><dd id="dispatch-phone"></dd></dl>
+    <div><h2>Recent updates</h2><ul id="dispatch-history"></ul></div>
     <label>Customer update<textarea id="dispatch-message" readonly></textarea></label>
     <button class="button" id="dispatch-copy" type="button">Copy update</button>
     <a href="https://web.whatsapp.com/" rel="noreferrer" target="_blank">Open WhatsApp Business</a>
   </section>
 </OrderUtility>
+<style>
+  #dispatch-form [hidden] { display: none; }
+  #dispatch-schedule { display: grid; gap: .75rem; }
+  #dispatch-form small { color: var(--ink); }
+</style>
 <script>
   const form = document.querySelector<HTMLFormElement>("#dispatch-form")!;
   const reference = form.elements.namedItem("reference") as HTMLInputElement;
@@ -33,6 +66,38 @@ const actions = [
   const message = document.querySelector<HTMLTextAreaElement>("#dispatch-message")!;
   const submit = form.querySelector<HTMLButtonElement>("button")!;
   reference.value = location.hash.slice(1);
+  const actionField = form.elements.namedItem("action") as HTMLSelectElement;
+  const reason = form.elements.namedItem("reason") as HTMLSelectElement;
+  const handoverDate = form.elements.namedItem("handoverDate") as HTMLInputElement;
+  const handoverTime = form.elements.namedItem("handoverTime") as HTMLInputElement;
+  const other = form.elements.namedItem("other") as HTMLInputElement;
+  const bottles = form.elements.namedItem("bottles") as HTMLSelectElement;
+  const labels: Record<string, string> = {
+    CLAIM:"Took this order", SCHEDULE:"Set pickup or delivery time", PACKED:"Packed order",
+    READY:"Ready for pickup", DISPATCHED:"Sent out for delivery", DELIVERED:"Completed handover",
+    FAILED:"Pickup or delivery didn’t happen", CUSTOMER_NOTIFIED:"Contacted customer",
+    RETURN_BOTTLES:"Recorded returned bottles", REFUND_REVIEW:"Requested refund review",
+    WAITING:"Waiting to be packed", OUT_FOR_DELIVERY:"Out for delivery", FAILED_DELIVERY:"Needs follow-up",
+    REQUESTED:"Needs confirmation", CONFIRMED:"Confirmed", CAPTURED:"Paid",
+    pickup:"Customer pickup", courier:"Porter pickup", delivery:"Delivery"
+  };
+  const friendly = (value: string) => labels[value] ?? value;
+  const timestamp = new Intl.DateTimeFormat("en-IN", {dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kolkata"});
+  function showFields() {
+    const action = actionField.value;
+    handoverDate.required = handoverTime.required = action === "SCHEDULE";
+    reason.required = action === "FAILED";
+    other.required = reason.required && reason.value === "Other";
+    bottles.required = action === "RETURN_BOTTLES";
+    document.querySelector<HTMLElement>("#dispatch-schedule")!.hidden = !handoverDate.required;
+    document.querySelector<HTMLElement>("#dispatch-reason")!.hidden = !reason.required;
+    document.querySelector<HTMLElement>("#dispatch-other")!.hidden = !other.required;
+    document.querySelector<HTMLElement>("#dispatch-bottles")!.hidden = !bottles.required;
+    submit.textContent = action ? "Save update" : "Open order";
+  }
+  actionField.addEventListener("change", showFields);
+  reason.addEventListener("change", showFields);
+
   document.querySelector("#dispatch-copy")!.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(message.value);
@@ -62,10 +127,11 @@ const actions = [
         const button=document.createElement("button");
         button.type="button";
         button.className="button button-outline";
-        button.textContent=[order.reference,order.service_date,order.method,order.status,order.owner ?? "Unclaimed"].filter(Boolean).join(" · ");
+        button.textContent=[order.reference,order.service_date,friendly(order.method),friendly(order.stage || order.status),order.owner ?? "Unassigned"].filter(Boolean).join(" · ");
         button.addEventListener("click",()=>{
           reference.value=order.reference;
-          (form.elements.namedItem("action") as HTMLSelectElement).value="";
+          actionField.value="";
+          showFields();
           form.requestSubmit();
         });
         entry.append(button);
@@ -90,20 +156,35 @@ const actions = [
     const action = String(values.get("action"));
     const actor = String(values.get("actor")).trim();
     if (action && actor.length < 2) {
-      result.textContent = "Enter your staff initials before updating the order.";
+      result.textContent = "Choose your name before updating the order.";
       return;
     }
+    const note = action === "SCHEDULE" ? `${handoverDate.value} ${handoverTime.value}`
+      : action === "FAILED" ? (reason.value === "Other" ? other.value.trim() : reason.value)
+      : action === "RETURN_BOTTLES" ? bottles.value : "";
     submit.disabled = true;
     details.hidden = true;
     result.textContent = "Checking the order…";
     try {
-      const response=await send({ reference:reference.value.trim(), ...(action ? {action,actor,note:String(values.get("note"))} : {}) });
+      const response=await send({ reference:reference.value.trim(), ...(action ? {action,actor,note} : {}) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Couldn’t load the order.");
-      document.querySelector("#dispatch-order")!.textContent = [data.details.reference,data.details.payment,data.details.stage,data.owner].filter(Boolean).join(" · ");
+      document.querySelector("#dispatch-order")!.textContent = [data.details.reference,friendly(data.details.payment),friendly(data.details.stage),data.owner].filter(Boolean).join(" · ");
       document.querySelector("#dispatch-address")!.textContent = data.address ?? "Baner collection";
       document.querySelector("#dispatch-phone")!.textContent = data.recipient ?? "Unavailable";
       message.value = data.body;
+      const history = document.querySelector("#dispatch-history")!;
+      history.replaceChildren();
+      for (const update of data.updates ?? []) {
+        const item = document.createElement("li");
+        item.textContent = `${friendly(update.kind)} · ${update.actor} · ${timestamp.format(update.created_at * 1000)}`;
+        history.append(item);
+      }
+      if (!history.childElementCount) {
+        const item = document.createElement("li");
+        item.textContent = "No staff updates yet.";
+        history.append(item);
+      }
       details.hidden = false;
       result.textContent = action ? "Order updated." : "Order loaded.";
     } catch (error) {

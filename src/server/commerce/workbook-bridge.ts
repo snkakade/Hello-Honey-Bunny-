@@ -1,3 +1,4 @@
+import { orderAlertRecipient } from "./dispatch-notifications";
 import { applyDispatchAction, dispatchActionKey } from "./dispatch";
 import { nowSeconds, statement, type CommerceDb } from "./store";
 import { allocateManualOrder, dispatchProjection, projections } from "./sync";
@@ -8,11 +9,9 @@ type Cell = string | number | null;
 
 export type BridgeEnv = {
   WORKBOOK_BRIDGE_TOKEN_HASH?: string;
-  OPERATIONS_PRIMARY_EMAIL?: string;
-  OPERATIONS_BACKUP_EMAIL?: string;
 };
 
-export async function workbookBridge(db: CommerceDb, env: BridgeEnv, body: Record<string, unknown>) {
+export async function workbookBridge(db: CommerceDb, _env: BridgeEnv, body: Record<string, unknown>) {
   const now = nowSeconds();
   if (body.action === "sheetAction") {
     const { row, tab } = body;
@@ -62,7 +61,7 @@ export async function workbookBridge(db: CommerceDb, env: BridgeEnv, body: Recor
     rows.push({ id:job.id, attempt:job.attempts+1, tab:projection.tab, row:target.row_number+1, values });
   }
   const alerts=[];
-  if (env.OPERATIONS_PRIMARY_EMAIL && body.emailReady===true) {
+  if (body.emailReady===true) {
     const {results}=await statement(db,`SELECT a.id,a.order_id,a.kind,a.attempts,w.owner FROM operations_alerts a
       LEFT JOIN fulfilment_work w ON w.order_id=a.order_id WHERE a.sent_at IS NULL AND a.next_attempt_at<=?
       ORDER BY a.next_attempt_at LIMIT 10`,now).all<Alert>();
@@ -75,7 +74,7 @@ export async function workbookBridge(db: CommerceDb, env: BridgeEnv, body: Recor
         continue;
       }
       alerts.push({id:job.id,attempt:job.attempts+1,reference:job.order_id,
-        kind:job.kind,to:job.kind==="overdue" ? env.OPERATIONS_BACKUP_EMAIL ?? env.OPERATIONS_PRIMARY_EMAIL : env.OPERATIONS_PRIMARY_EMAIL});
+        kind:job.kind,to:orderAlertRecipient});
     }
   }
   return { rows,alerts };

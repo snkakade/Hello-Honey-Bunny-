@@ -106,14 +106,14 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
     change = statement(db, "UPDATE fulfilment_work SET owner=?,claimed_at=?,updated_at=? WHERE order_id=? AND owner IS NULL",
       actor, now, now, order.id);
   } else {
-    if (order.owner !== actor) return "Claim the order before updating it.";
+    if (order.owner !== actor) return "Choose Take this order before making updates.";
     if (action === "CUSTOMER_NOTIFIED") {
       change = statement(db, "UPDATE fulfilment_work SET customer_notified_at=?,updated_at=? WHERE order_id=?", now, now, order.id);
     } else if (action === "SCHEDULE") {
       const [day,time] = note.trim().split(" ");
       const timestamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(note.trim()) ? Date.parse(`${day}T${time}:00+05:30`) / 1000 : NaN;
       if (!Number.isSafeInteger(timestamp) || timestamp <= now ||
-        new Date((timestamp + 19800) * 1000).toISOString().slice(0,16) !== `${day}T${time}`) return "Enter a future handover as YYYY-MM-DD HH:MM.";
+        new Date((timestamp + 19800) * 1000).toISOString().slice(0,16) !== `${day}T${time}`) return "Choose a handover date and time in the future.";
       change = statement(db,`UPDATE checkout_requests SET service_date=?,handover_at=?
         WHERE quote_id=(SELECT o.quote_id FROM orders o JOIN fulfilment_work w ON w.order_id=o.id
         WHERE o.id=? AND o.payment_status='CAPTURED' AND o.fulfilment_status='CONFIRMED' AND w.owner=?

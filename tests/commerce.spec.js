@@ -237,7 +237,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   const box = page.locator("#trial-online-payment");
   await expect(box).toBeVisible();
   await expect(box).not.toContainText("Safe payment through Razorpay.");
-  await expect(box).toContainText(/Estimated (today|tomorrow|within 2 hours)/);
+  await expect(box).toContainText(/Estimated (today|later today|tomorrow|within 2 hours)/);
   await expect(box.locator("[data-active-total]")).toHaveText("₹313");
   await expect(box.getByLabel("Delivery address", { exact: true })).toBeVisible();
   await expect(box.getByLabel("House name or house/flat number")).toHaveJSProperty("required", true);

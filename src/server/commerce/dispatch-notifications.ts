@@ -4,14 +4,14 @@ import { nowSeconds, statement, type CommerceDb } from "./store";
 export type NotificationEnv = DispatchEnv & {
   OPERATIONS_EMAIL_KEY?: string;
   OPERATIONS_EMAIL_FROM?: string;
-  OPERATIONS_PRIMARY_EMAIL?: string;
-  OPERATIONS_BACKUP_EMAIL?: string;
   WHATSAPP_GRAPH_VERSION?: string;
   WHATSAPP_PHONE_NUMBER_ID?: string;
   WHATSAPP_ACCESS_TOKEN?: string;
   WHATSAPP_ORDER_TEMPLATE?: string;
   WHATSAPP_ORDER_LANGUAGE?: string;
 };
+
+export const orderAlertRecipient = "hellohoneybunnyfarms@gmail.com";
 
 type Job = { id: string; order_id: string; kind: string; attempts: number };
 
@@ -38,7 +38,7 @@ export async function scanDispatchExceptions(db: CommerceDb) {
 }
 
 async function sendStaffAlerts(db: CommerceDb, env: NotificationEnv, origin: string) {
-  if (!env.OPERATIONS_EMAIL_KEY || !env.OPERATIONS_EMAIL_FROM || !env.OPERATIONS_PRIMARY_EMAIL) return "not configured";
+  if (!env.OPERATIONS_EMAIL_KEY || !env.OPERATIONS_EMAIL_FROM) return "not configured";
   const { results } = await statement(db, `SELECT id,order_id,kind,attempts FROM operations_alerts
     WHERE sent_at IS NULL AND next_attempt_at<=? AND attempts<8 ORDER BY next_attempt_at LIMIT 5`, nowSeconds()).all<Job>();
   let sent = 0;
@@ -52,13 +52,12 @@ async function sendStaffAlerts(db: CommerceDb, env: NotificationEnv, origin: str
       await statement(db,"UPDATE operations_alerts SET sent_at=? WHERE id=?", now, job.id).run();
       continue;
     }
-    const to = job.kind === "overdue" ? env.OPERATIONS_BACKUP_EMAIL ?? env.OPERATIONS_PRIMARY_EMAIL : env.OPERATIONS_PRIMARY_EMAIL;
     try {
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST", signal: AbortSignal.timeout(3000),
         headers: { Authorization: `Bearer ${env.OPERATIONS_EMAIL_KEY}`, "Content-Type": "application/json", "Idempotency-Key": job.id },
         body: JSON.stringify({
-          from: env.OPERATIONS_EMAIL_FROM, to: [to],
+          from: env.OPERATIONS_EMAIL_FROM, to: [orderAlertRecipient],
           subject: `Hello Honey Bunny · ${job.kind === "paid" ? "Paid web order" : job.kind === "overdue" ? "Unclaimed paid order" : "Refund update"}`,
           text: `Order ${job.order_id}\nReview and claim it in the private fulfilment queue.\n${origin}/staff-dispatch#${job.order_id}`
         })

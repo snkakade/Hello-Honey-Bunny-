@@ -66,7 +66,7 @@ test("one paid order creates one task and only its owner can release paid pickup
   expect(await tokenOrder(db,env,token.replace("order-fixture","other-fixture"))).toBeNull();
   expect(await applyDispatchAction(db,"request-fixture","CLAIM","SK","")).toBe("Applied");
   expect(await applyDispatchAction(db,"request-fixture","CLAIM","OP","")).toContain("another");
-  expect(await applyDispatchAction(db,"request-fixture","PACKED","OP","")).toContain("Claim");
+  expect(await applyDispatchAction(db,"request-fixture","PACKED","OP","")).toContain("Take this order");
   expect(await applyDispatchAction(db,"request-fixture","PACKED","SK","")).toBe("Applied");
   expect(await applyDispatchAction(db,"request-fixture","READY","SK","")).toBe("Applied");
   expect(publicOrder(await tokenOrder(db,env,token),env).pickupMap).toBe(env.PICKUP_MAP_URL);
@@ -106,6 +106,21 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
   await page.getByLabel("Staff access key").focus();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Order reference")).toBeFocused();
+  await page.getByLabel("Your name").selectOption("MW");
+  await page.getByLabel("Staff access key").fill("fixture".repeat(6));
+  await page.getByLabel("Order reference").fill("request-fixture");
+  await page.getByRole("combobox", {name:"What would you like to do?"}).selectOption("SCHEDULE");
+  await expect(page.getByLabel("Date", {exact:true})).toBeVisible();
+  await expect(page.getByLabel("Number of bottles returned")).toBeHidden();
+  await page.getByLabel("Date", {exact:true}).fill("2030-01-02");
+  await page.getByLabel("Time", {exact:true}).fill("15:30");
+  await page.route("**/api/admin/dispatch", route => {
+    expect(route.request().postDataJSON()).toEqual({ reference:"request-fixture",action:"SCHEDULE",actor:"MW",note:"2030-01-02 15:30" });
+    return route.fulfill({json:{ details:{reference:"request-fixture",payment:"CAPTURED",stage:"WAITING"},
+      updates:[{kind:"SCHEDULE",actor:"MW",created_at:1893588000}], body:"Order update" }});
+  });
+  await page.getByRole("button",{name:"Save update"}).click();
+  await expect(page.locator("#dispatch-history")).toContainText(/Set pickup or delivery time · MW · .+2030/);
 });
 
 
@@ -114,11 +129,11 @@ test("the workbook receives only operational fields, then acknowledges sync and 
   const { sqlite,db,insert }=fixture;
   checkout(fixture);
   insert("INSERT INTO sync_jobs(id,entity_type,entity_id,next_attempt_at) VALUES ('order:fixture','order','order-fixture',0)");
-  const config={OPERATIONS_PRIMARY_EMAIL:"ops@example.invalid"};
+  const config={};
   const pending=await workbookBridge(db,config,{action:"poll",emailReady:true});
   expect(pending.rows[0]).toMatchObject({tab:"Web Orders",row:2,attempt:1});
   expect(JSON.stringify(pending)).not.toContain("+910000000000");
-  expect(pending.alerts[0]).toMatchObject({reference:"order-fixture",to:"ops@example.invalid"});
+  expect(pending.alerts[0]).toMatchObject({reference:"order-fixture",to:"hellohoneybunnyfarms@gmail.com"});
   for (const row of pending.rows) await workbookBridge(db,config,{action:"complete",type:"sheet",id:row.id,attempt:row.attempt});
   for (const mail of pending.alerts) await workbookBridge(db,config,{action:"complete",type:"email",id:mail.id,attempt:mail.attempt,delivered:true});
   expect(await workbookBridge(db,config,{action:"poll",emailReady:true})).toEqual({rows:[],alerts:[]});
