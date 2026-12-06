@@ -139,13 +139,18 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
   .checkout-option:has(input:checked) { border-color: var(--milk); background: var(--milk); color: var(--forest-deep); }
   .checkout-option input { margin: .25em 0 0; accent-color: var(--forest-deep); }
   .checkout-option strong { font-size: var(--checkout-label); }
-  .checkout-porter-option { row-gap: .15rem; }
-  .checkout-porter-option small { grid-column: 2 / -1; }
+  .checkout-porter-option {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: .15rem;
+  }
+  .checkout-porter-option small { grid-column: 2; grid-row: 2; }
   .checkout-porter-logo {
     display: block;
+    grid-column: 3;
+    grid-row: 1 / span 2;
     align-self: center;
-    width: clamp(3.625rem, 17vw, 4.5rem);
-    padding: .25rem .35rem;
+    width: clamp(4.625rem, 21vw, 5.75rem);
+    padding: .35rem .4rem;
     background: var(--milk);
     border-radius: .25rem;
   }
