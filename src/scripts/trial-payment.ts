@@ -2,7 +2,7 @@ import { enableAddressSearch } from "./address-autocomplete";
 import { scrollToSection } from "./page-scroll";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
 import { formatTrialPrice, trialCollectionEstimate, trialDeliveryEstimate } from "../data/trial";
-import { checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, type PaymentReply } from "./razorpay-checkout";
+import { checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type PaymentReply } from "./razorpay-checkout";
 
 type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L"; quantity: number };
 type Quote = {
@@ -63,7 +63,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     items: productId ? [{ item_id: productId, item_name: "Fresh Goat Milk", item_variant: productId === "MILK-500" ? "500 ml" : "1 litre", quantity: selection?.quantity ?? 1, price: subtotal / (100 * (selection?.quantity ?? 1)) }] : undefined
   });
   const outcome = (stage: string, result: string, method?: FulfilmentMethod) =>
-    track("checkout_outcome", { checkout_stage: stage, checkout_result: result, shipping_tier: method });
+    track("checkout_outcome", { checkout_stage: stage, checkout_result: result, checkout_outcome_label: `${stage}: ${result.replaceAll("_", " ")}`, form_type: "one_off", shipping_tier: method });
 
   const saveAccess = (value: string) => {
     try { if (value) sessionStorage.setItem(storageKey, value); else sessionStorage.removeItem(storageKey); } catch {}
@@ -144,11 +144,12 @@ if (panel && orderForm && form && phone && address && house && addressField && c
 
   const checkStatus = async (silent = false) => {
     if (!access || checking || panel.hidden || paymentInProgress) return;
+    const credential = access;
     checking = true;
     refresh.disabled = true;
     try {
-      const next = await post<Quote>("guest-status", { refreshPayment: !silent });
-      renderQuote(next);
+      const next = await post<Quote>("guest-status", { refreshPayment: !silent }, credential);
+      if (access === credential) renderQuote(next);
     } catch (error) {
       if (!silent) status.textContent = error instanceof Error ? error.message : "Could not check the order. Please try again.";
     } finally {
@@ -168,7 +169,8 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     const pendingPayment = next.paymentStatus === "AUTHORIZED";
     refresh.hidden = !(next.state === "pending" || pendingPayment);
     pay.hidden = next.state !== "approved" || pendingPayment;
-    back.hidden = active;
+    back.hidden = pendingPayment || (active && !["UNPAID", "FAILED"].includes(next.paymentStatus));
+    back.disabled = paymentInProgress;
     showTotals(next.subtotalPaise, next.deliveryFeePaise);
     if (!active) window.clearInterval(poll);
     else if (!poll) poll = window.setInterval(() => { if (!document.hidden) void checkStatus(true); }, 10000);
@@ -281,7 +283,6 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       status.textContent = options.stockAvailable === false ? "That quantity is unavailable. Go back to choose fewer packs or another size." : options.enabled ? (options.instant ? "" : "We’ll confirm availability and timing before you pay.") :
         "Online payment is temporarily unavailable. Please check back to place your order.";
       if (options.enabled) {
-        track("begin_checkout", commerce(selection.productId, options.subtotalPaise));
         if (options.stockAvailable !== false) track("checkout_form_ready", { form_type: "one_off", duration_ms: Math.round(performance.now() - started) });
       } else outcome("options", "payments_unavailable");
     } catch {
@@ -293,7 +294,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   });
 
   back.addEventListener("click", () => {
-    if (repricingDelivery) return;
+    if (repricingDelivery || paymentInProgress || quote?.paymentStatus === "AUTHORIZED") return;
     window.clearInterval(poll);
     poll = 0;
     quote = null;
@@ -344,9 +345,10 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     const approved = quote;
     const credential = access;
     paymentInProgress = true;
+    back.disabled = true;
     pay.disabled = true;
     status.textContent = "Opening Razorpay…";
-    const release = () => { paymentInProgress = false; pay.disabled = false; };
+    const release = () => { paymentInProgress = false; pay.disabled = false; back.disabled = false; };
     try {
       const [order, Razorpay] = await Promise.all([
         post<{ orderId: string; providerOrderId: string; keyId: string; amount: number; currency: string }>(
@@ -387,11 +389,14 @@ if (panel && orderForm && form && phone && address && house && addressField && c
         outcome("payment", "failed", approved.method);
         status.textContent = "Payment failed. You can try another method in Razorpay.";
         void post<Quote>("guest-status", { refreshPayment: true }, credential).then(next => {
-          if (quote?.state !== "recorded") renderQuote(next);
+          if (access === credential && quote?.state !== "recorded") renderQuote(next);
         }).catch(() => { refresh.hidden = false; });
       });
       checkout.open();
-      track("checkout_payment_open", { ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise), shipping_tier: approved.method, payment_gateway: "razorpay" });
+      const details = { ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise),
+        shipping_tier: approved.method, form_type: "one_off", payment_gateway: "razorpay" };
+      trackCheckoutOnce("begin_checkout", order.providerOrderId, details);
+      track("checkout_payment_open", details);
     } catch {
       outcome("payment", "open_error", approved.method);
       release();

@@ -40,9 +40,20 @@ export function analyticsConsent() {
   catch { return false; }
 }
 export const track = (event: string, data: object) => {
-  if (analyticsConsent()) Reflect.get(window, "hhbTrack")?.(event, data);
+  return analyticsConsent() && Reflect.get(window, "hhbTrack")?.(event, data) === true;
 };
 
+
+const funnelEvents = new Map<string, string>();
+
+export function trackCheckoutOnce(event: "add_to_cart" | "begin_checkout", key: string, data: object) {
+  const storageKey = `hhb_funnel_${event}`;
+  if (funnelEvents.get(event) === key) return;
+  try { if (sessionStorage.getItem(storageKey) === key) return; } catch {}
+  if (!track(event, data)) return;
+  funnelEvents.set(event, key);
+  try { sessionStorage.setItem(storageKey, key); } catch {}
+}
 
 export async function checkoutAnalyticsIdentity() {
   const host = window as Window & { hhbAnalytics?: { measurementId: string }; gtag?: (...args: unknown[]) => void };
@@ -69,6 +80,8 @@ export function openCheckoutConfirmation(key: string, access: string, subscripti
     if (!access || sessionStorage.getItem(key) !== access) return false;
     sessionStorage.setItem(`${key}_confirmed`, access);
     sessionStorage.removeItem(key);
+    sessionStorage.removeItem("hhb_funnel_add_to_cart");
+    sessionStorage.removeItem("hhb_funnel_begin_checkout");
   } catch { return false; }
   window.location.assign(withBase(subscription ? "/checkout-success?type=subscription" : "/checkout-success"));
   return true;

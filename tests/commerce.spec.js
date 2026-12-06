@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { calculateQuote, parsePricing, toPaise } from "../src/server/commerce/pricing.ts";
 import { capturedPayment, razorpayConfig, verifySignature } from "../src/server/commerce/razorpay.ts";
 import { cycleDates } from "../src/server/commerce/fulfilment.ts";
-import { deliverCheckoutConversions, storeCheckoutAttribution } from "../src/server/commerce/checkout-measurement.ts";
+import { claimOrderBrowserPurchase, claimSubscriptionBrowserPurchase, deliverCheckoutConversions, storeCheckoutAttribution } from "../src/server/commerce/checkout-measurement.ts";
 import { recoverExpiredCheckoutStock } from "../src/server/commerce/checkout-recovery.ts";
 import { reconcileOrder } from "../src/server/commerce/reconcile.ts";
 import { onRequest } from "../functions/api/[[path]].ts";
@@ -177,6 +177,8 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
       on() {}
       open() {
         window.__paymentOpened = { order: this.options.order_id, amount: this.options.amount };
+        window.__paymentAttempts = (window.__paymentAttempts ?? 0) + 1;
+        if (window.__paymentAttempts === 1) { this.options.modal.ondismiss(); return; }
         void this.options.handler({ razorpay_payment_id: "pay_fixture", razorpay_order_id: this.options.order_id, razorpay_signature: "fixture" });
       }
     };
@@ -251,6 +253,11 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box.getByRole("button", { name: /WhatsApp/i })).toHaveCount(0);
   await box.getByLabel("Mobile number").fill("9990000000");
   await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
+  expect(await page.evaluate(() => window.dataLayer.some(e => e[1] === "begin_checkout"))).toBe(false);
+  await expect(box.getByRole("link", { name: "Order help, cancellations and refunds" })).toHaveAttribute("target", "_blank");
+  await box.getByRole("button", { name: "Pay with Razorpay" }).click();
+  await expect(box.getByRole("status").last()).toContainText("Payment window closed");
+  await expect(box.getByRole("button", { name: "Back to pack" })).toBeEnabled();
   await box.getByRole("button", { name: "Pay with Razorpay" }).click();
   await expect(page).toHaveURL(/checkout-success$/);
   await expect(page.getByRole("heading", { name: "Payment successful" })).toBeVisible();
@@ -261,6 +268,12 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
     "checkout_eligibility", "add_to_cart", "begin_checkout", "checkout_form_ready", "checkout_fulfilment_select", "add_shipping_info", "checkout_payment_open", "purchase"
   ]));
+  for (const name of ["add_to_cart", "begin_checkout", "purchase"]) {
+    expect(events.filter(entry => entry[1] === name)).toHaveLength(1);
+  }
+  expect(events.find(entry => entry[1] === "checkout_outcome" && entry[2].checkout_result === "dismissed")[2]).toMatchObject({
+    checkout_outcome_label: "payment: dismissed", checkout_stage: "payment"
+  });
   expect(events.find(entry => entry[1] === "add_shipping_info")[2]).toMatchObject({ shipping_tier: "courier", currency: "INR", value: 265 });
   expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({ shipping: 0, transaction_id: "fixture" });
   expect(JSON.stringify(events)).not.toMatch(/411008|9990000000|preview_request|pay_fixture|order_fixture/);
@@ -526,6 +539,8 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     await storeCheckoutAttribution(binding, analytics, mandate.subscriptionId, identity);
     expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 2 });
     expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 0 });
+    expect(await claimOrderBrowserPurchase(binding, lateOrder.id)).toBeUndefined();
+    expect(await claimSubscriptionBrowserPurchase(binding, mandate.subscriptionId)).toBeUndefined();
     expect(conversionCalls.map(call => call.events[0].params)).toEqual(expect.arrayContaining([
       expect.objectContaining({ transaction_id: lateOrder.id, currency: "INR", value: 800, shipping: 0 }),
       expect.objectContaining({ transaction_id: `sub-${mandate.subscriptionId}`, currency: "INR", value: 3220, shipping: 210, form_type: "subscription" })

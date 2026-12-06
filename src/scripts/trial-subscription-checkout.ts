@@ -1,7 +1,7 @@
 import { enableAddressSearch } from "./address-autocomplete";
 import { scrollToSection } from "./page-scroll";
 import { formatTrialPrice } from "../data/trial";
-import { checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, type SubscriptionReply } from "./razorpay-checkout";
+import { checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type SubscriptionReply } from "./razorpay-checkout";
 
 type Selection = { pinCode: string; planId: string; sizeMl: number; frequency: "daily" | "alternate_days" };
 type Options = {
@@ -52,7 +52,7 @@ if (panel && orderForm) {
   };
   const show = (key: string, text: string) => { panel.querySelector(`[data-subscription-${key}]`)!.textContent = text; };
   const outcome = (stage: string, result: string) => track("checkout_outcome", {
-    checkout_stage: stage, checkout_result: result, form_type: "subscription", subscription_frequency: selection?.frequency
+    checkout_stage: stage, checkout_result: result, checkout_outcome_label: `${stage.replaceAll("_", " ")}: ${result.replaceAll("_", " ")}`, form_type: "subscription", subscription_frequency: selection?.frequency
   });
   async function post<T>(route: string, body: object, credential = access): Promise<T> {
     const response = await fetch(`/api/subscription-checkout/${route}`, {
@@ -138,14 +138,12 @@ if (panel && orderForm) {
         status.textContent = "Online subscription checkout is unavailable right now. Please try again later.";
         return;
       }
-      const pack = renderOptions(options);
+      renderOptions(options);
       form.querySelector<HTMLElement>("[data-subscription-pricing]")!.hidden = false;
       submit.hidden = false;
       status.textContent = "";
       form.hidden = false;
       void enableAddressSearch(form, () => options ? selection?.pinCode : undefined, updateDeliveryPin, () => !busy && !submitted);
-      track("begin_checkout", { currency: "INR", value: options.subtotalPaise / 100, form_type: "subscription",
-        pack_size: pack, subscription_frequency: selection.frequency });
       track("checkout_form_ready", { form_type: "subscription", duration_ms: Math.round(performance.now() - started) });
     } catch {
       outcome("subscription_options", "load_error");
@@ -217,6 +215,13 @@ if (panel && orderForm) {
       status.textContent = "Authorization failed. Try another payment method in Razorpay.";
     });
     checkout.open();
+    const pack = selection?.sizeMl === 1000 ? "1 litre" : "500 ml";
+    const value = options ? options.subtotalPaise / 100 : undefined;
+    trackCheckoutOnce("begin_checkout", mandate.providerSubscriptionId, {
+      currency: "INR", value, form_type: "subscription", pack_size: pack, subscription_frequency: selection?.frequency,
+      items: [{ item_id: pack === "1 litre" ? "MILK-1L" : "MILK-500", item_name: "Fresh Goat Milk", item_variant: pack,
+        quantity: options?.drops, price: value !== undefined && options ? value / options.drops : undefined }]
+    });
     track("checkout_payment_open", { payment_gateway: "razorpay", form_type: "subscription", subscription_frequency: selection?.frequency });
   }
 

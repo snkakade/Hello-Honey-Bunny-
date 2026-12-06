@@ -41,12 +41,21 @@ export async function subscriptionPurchase(db: CommerceDb, id: string) {
     items: [{ item_id: sub.product_id, item_name: "Fresh Goat Milk", item_variant: itemLabel(sub.product_id), quantity, price: value / quantity }] };
 }
 
+// Browser confirmation and server recovery use the same transaction claim.
+async function claimBrowserConversion(db: CommerceDb, transactionId: string) {
+  const now = nowSeconds();
+  const claim = await statement(db, `INSERT INTO checkout_conversion_delivery (transaction_id,lease_until,delivered_at)
+    SELECT ?,0,? WHERE NOT EXISTS (SELECT 1 FROM purchase_measurement WHERE order_id=?)
+    ON CONFLICT(transaction_id) DO UPDATE SET delivered_at=excluded.delivered_at
+    WHERE checkout_conversion_delivery.delivered_at IS NULL AND checkout_conversion_delivery.lease_until<=?`,
+  transactionId, now, transactionId, now).run();
+  return claim.meta.changes === 1;
+}
+
 export async function claimSubscriptionBrowserPurchase(db: CommerceDb, id: string) {
   const purchase = await subscriptionPurchase(db, id);
   if (!purchase) return;
-  const claim = await statement(db, "INSERT OR IGNORE INTO checkout_conversion_delivery VALUES (?,0,?)",
-    purchase.transaction_id, nowSeconds()).run();
-  if (claim.meta.changes === 1) return purchase;
+  if (await claimBrowserConversion(db, purchase.transaction_id)) return purchase;
 }
 
 async function orderPurchase(db: CommerceDb, id: string) {
@@ -66,11 +75,10 @@ async function orderPurchase(db: CommerceDb, id: string) {
 export async function claimOrderBrowserPurchase(db: CommerceDb, id: string) {
   const purchase = await orderPurchase(db, id);
   if (!purchase) return;
-  const claim = await statement(db, "INSERT OR IGNORE INTO purchase_measurement VALUES (?,?)", id, nowSeconds()).run();
-  if (claim.meta.changes === 1) return purchase;
+  if (await claimBrowserConversion(db, purchase.transaction_id)) return purchase;
 }
 
-export async function deliverCheckoutConversions(db: CommerceDb, env: CheckoutMeasurementEnv) {
+export async function deliverCheckoutConversions(db: CommerceDb, env: CheckoutMeasurementEnv, confirmationGraceSeconds = 0) {
   const config = measurementConfig(env);
   if (!config) return { configured: false, delivered: 0 };
   const now = nowSeconds();
@@ -90,8 +98,8 @@ export async function deliverCheckoutConversions(db: CommerceDb, env: CheckoutMe
     )
     SELECT c.* FROM conversions c
     LEFT JOIN checkout_conversion_delivery d ON d.transaction_id=CASE WHEN c.kind='subscription' THEN 'sub-'||c.id ELSE c.id END
-    WHERE c.captured_at>=? AND d.delivered_at IS NULL AND COALESCE(d.lease_until,0)<=?
-    ORDER BY c.captured_at LIMIT 20`, recent, now).all<Conversion>();
+    WHERE c.captured_at BETWEEN ? AND ? AND d.delivered_at IS NULL AND COALESCE(d.lease_until,0)<=?
+    ORDER BY c.captured_at LIMIT 20`, recent, now - confirmationGraceSeconds, now).all<Conversion>();
   let delivered = 0;
   for (const row of results) {
     const identity = await statement(db, "SELECT * FROM checkout_attribution WHERE checkout_id=?", row.checkout_id).first<Identity>();

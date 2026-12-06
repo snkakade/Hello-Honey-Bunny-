@@ -208,7 +208,7 @@ async function handle(request: Request, env: Env) {
     if (!await requireAdmin({ ...env, COMMERCE_ADMIN_TOKEN_HASH: env.CHECKOUT_MAINTENANCE_TOKEN_HASH }, request)) return unauthorized();
     await releaseUnusedCheckoutStock(db, nowSeconds()).run();
     const [stock, conversions] = await Promise.all([
-      recoverExpiredCheckoutStock(db, paymentConfig(env)), deliverCheckoutConversions(db, env)
+      recoverExpiredCheckoutStock(db, paymentConfig(env)), deliverCheckoutConversions(db, env, 60)
     ]);
     const operations = env.FULFILMENT_OPERATIONS_ENABLED === "true" ? await (async () => {
       await scanDispatchExceptions(db);
@@ -384,7 +384,7 @@ async function handle(request: Request, env: Env) {
     }
     const status = await guestStatus(db, guest);
     const paidOrder = status.paymentStatus === "CAPTURED" && analyticsConsent === true && env.RAZORPAY_MODE === "live" && guest.quote_id &&
-      !await hasServerMeasurement(db, env, guest.id)
+      (confirmationPage === true || !await hasServerMeasurement(db, env, guest.id))
       ? await statement(db, "SELECT id FROM orders WHERE quote_id=?", guest.quote_id).first<{ id: string }>() : null;
     const purchase = paidOrder ? await claimOrderBrowserPurchase(db, paidOrder.id).catch(() => undefined) : undefined;
     const dispatch = confirmationPage === true && status.paymentStatus === "CAPTURED"
@@ -602,7 +602,7 @@ export async function onRequest(context: { request: Request; env: Env; waitUntil
     const response = await handle(request, env);
     if (response.ok && env.COMMERCE_DB && env.RAZORPAY_MODE === "live" && context.waitUntil &&
         /^\/api\/(webhooks\/razorpay|checkout\/(verify|guest-status)|subscription-checkout\/(verify|status))$/.test(new URL(request.url).pathname)) {
-      context.waitUntil(deliverCheckoutConversions(env.COMMERCE_DB, env).catch(() => {}));
+      context.waitUntil(deliverCheckoutConversions(env.COMMERCE_DB, env, 60).catch(() => {}));
     }
     return response;
   } catch (error) {

@@ -83,6 +83,7 @@ const fallback = whatsappUrl(whatsAppOnly
 
 <script>
   import { whatsappUrl } from "../config/site";
+  import { trackCheckoutOnce } from "../scripts/razorpay-checkout";
   import { scrollToSection } from "../scripts/page-scroll";
   import {
     formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks,
@@ -342,7 +343,8 @@ const fallback = whatsappUrl(whatsAppOnly
       const plan = isPlan ? subscriptionQuote(order.sizeMl, order.frequency) : null;
       const units = plan?.deliveries ?? quantity();
       const unitPrice = plan ? (plan.pricePaise === null ? null : plan.pricePaise / (100 * units)) : pack?.price;
-      track("add_to_cart", {
+      trackCheckoutOnce("add_to_cart", JSON.stringify([order, units]), {
+        placement,
         currency: "INR", value: unitPrice == null ? undefined : unitPrice * units,
         form_type: isPlan ? "subscription" : "one_off",
         subscription_frequency: isPlan ? order.frequency : undefined,

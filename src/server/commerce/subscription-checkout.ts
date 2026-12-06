@@ -160,7 +160,7 @@ async function readStatus(db: CommerceDb, env: SubscriptionCheckoutEnv, body: Re
     WHERE subscription_id=? AND start_date<=date('now','+330 minutes')
     AND end_date>date('now','+330 minutes') LIMIT 1`, checkout.id).first();
   const purchase = funded && env.RAZORPAY_MODE === "live" && body.analyticsConsent === true &&
-    !(await hasServerMeasurement(db, env, checkout.id))
+    (body.confirmationPage === true || !(await hasServerMeasurement(db, env, checkout.id)))
     ? await claimSubscriptionBrowserPurchase(db, checkout.id).catch(() => undefined) : undefined;
   const checkoutReady = mandateStatus === "created" && !!sub.provider_subscription_id && checkout.expires_at > nowSeconds();
   return reply({

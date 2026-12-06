@@ -65,7 +65,7 @@ import { site, withBase } from "../config/site";
   <button class="button button-light" id="trial-payment-refresh" type="button" hidden>Check status</button>
   <button class="button button-accent" id="trial-payment-pay" type="button" data-analytics-location="trial_razorpay_pay" data-analytics-label="Pay with Razorpay" hidden>Pay with Razorpay</button>
   <p class="checkout-status" id="trial-payment-status" role="status"></p>
-  <a class="checkout-back checkout-help" href={withBase("/contact")} data-analytics-location="trial_checkout" data-analytics-label="Get help with your order">Order help, cancellations and refunds</a>
+  <a class="checkout-back checkout-help" href={withBase("/contact")} target="_blank" rel="noopener" data-analytics-location="trial_checkout" data-analytics-label="Get help with your order">Order help, cancellations and refunds</a>
 </section>
 
 <section class="checkout-panel" id="trial-subscription-checkout" aria-labelledby="trial-subscription-checkout-title" hidden>
