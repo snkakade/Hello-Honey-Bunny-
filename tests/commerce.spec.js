@@ -299,11 +299,17 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   const attribution = events.find(entry => entry[1] === "purchase")[2];
   const campaignUrl = new URL(attribution.page_location);
   expect(campaignUrl.pathname).toBe("/checkout-success");
-  expect(Object.fromEntries(campaignUrl.searchParams)).toEqual({
+  const campaign = {
     utm_source: "Google", utm_medium: "CPC", utm_campaign: "Fresh Milk", utm_content: "Pune West",
     utm_term: "goat milk", placement: "example.com"
-  });
-  expect(attribution.ad_placement).toBe("example.com");
+  };
+  expect(Object.fromEntries(campaignUrl.searchParams)).toEqual(campaign);
+  for (const name of ["page_view", "add_to_cart", "begin_checkout", "purchase"]) {
+    expect(events.filter(entry => entry[1] === name).map(entry => entry[2])).toEqual(
+      expect.arrayContaining([expect.objectContaining({ ...campaign, ad_placement: campaign.placement })])
+    );
+  }
+  expect(events.find(entry => entry[1] === "add_to_cart")[2]).toHaveProperty("element_placement");
   const purchaseLayer = await page.evaluate(() => {
     const index = window.dataLayer.findIndex(entry => entry.event === "purchase");
     return { clear: window.dataLayer[index - 1], purchases: window.dataLayer.filter(entry => entry.event === "purchase") };

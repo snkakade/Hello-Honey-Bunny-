@@ -1,5 +1,6 @@
 // Keep campaign attribution while dropping form parameters and cross-site paths.
-const campaignKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term", "placement", "gclid", "gbraid", "wbraid"];
+const utmKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term"];
+const campaignKeys = [...utmKeys, "placement", "gclid", "gbraid", "wbraid"];
 const campaignValue = /^[a-z0-9 _+.~-]{1,100}$/i;
 
 export function analyticsContext(location, referrer, includeAdClick = false) {
@@ -44,6 +45,11 @@ export function checkoutCampaignContext(context, storage, includeAdClick) {
   } catch { /* Campaign tracking works on the current URL if browser storage is unavailable. */ }
 
   const clean = analyticsContext(page, context.page_referrer, includeAdClick);
-  const placement = new URL(clean.page_location).searchParams.get("placement");
-  return { ...clean, ...(placement ? { ad_placement: placement } : {}) };
+  const params = new URL(clean.page_location).searchParams;
+  const campaign = Object.fromEntries(utmKeys.flatMap(key => {
+    const value = params.get(key);
+    return value ? [[key, value]] : [];
+  }));
+  const placement = params.get("placement");
+  return { ...clean, ...campaign, ...(placement ? { placement, ad_placement: placement } : {}) };
 }

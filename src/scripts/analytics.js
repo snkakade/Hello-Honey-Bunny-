@@ -80,6 +80,11 @@ if (analytics) {
   const track = (name, parameters = {}) => {
     if (choices?.analytics !== true || typeof window.gtag !== "function") return false;
     const clean = Object.fromEntries(Object.entries(parameters).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    // In checkout, placement refers to the ad. Keep the position of the site element separately.
+    if (pageGroup === "buying_landing" && Object.hasOwn(clean, "placement")) {
+      clean.element_placement = clean.placement;
+      delete clean.placement;
+    }
     window.gtag("event", name, { ...clean, ...context(), page_path: pagePath, content_group: pageGroup,
       ...(name === "add_to_cart" ? { send_to: analytics.measurementId } : {}) });
     return true;
