@@ -22,9 +22,13 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
         <input type="radio" name="fulfilment" value="pickup" />
         <span><strong>Pick it up</strong><small>{site.collectionArea}<span data-collection-timing></span></small></span>
       </label>
-      <label class="checkout-option">
+      <label class="checkout-option checkout-porter-option">
         <input type="radio" name="fulfilment" value="courier" />
-        <span><strong>Book your own Porter</strong><small>{site.collectionArea}<span data-collection-timing></span>. Pay Porter separately.</small></span>
+        <strong>Book your own Porter</strong>
+        <span class="checkout-porter-logo">
+          <img src={withBase("/assets/brand/porter.svg")} width="610" height="100" alt="" />
+        </span>
+        <small>{site.collectionArea}<span data-collection-timing></span></small>
       </label>
     </fieldset>
     <p class="checkout-status" id="trial-delivery-quote-status" role="status" hidden></p>
@@ -135,6 +139,17 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
   .checkout-option:has(input:checked) { border-color: var(--milk); background: var(--milk); color: var(--forest-deep); }
   .checkout-option input { margin: .25em 0 0; accent-color: var(--forest-deep); }
   .checkout-option strong { font-size: var(--checkout-label); }
+  .checkout-porter-option { row-gap: .15rem; }
+  .checkout-porter-option small { grid-column: 2 / -1; }
+  .checkout-porter-logo {
+    display: block;
+    align-self: center;
+    width: clamp(3.625rem, 17vw, 4.5rem);
+    padding: .25rem .35rem;
+    background: var(--milk);
+    border-radius: .25rem;
+  }
+  .checkout-porter-logo img { display: block; width: 100%; height: auto; }
   .checkout-option small { display: block; margin-top: .08rem; font-size: var(--checkout-note); line-height: 1.4; }
   .subscription-terms { margin-top: .75rem; font-size: var(--checkout-note); }
   .subscription-terms p { margin: .35rem 0; }

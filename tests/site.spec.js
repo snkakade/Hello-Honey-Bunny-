@@ -221,7 +221,9 @@ test("delivery and pickup give realistic estimates across midnight and the 8 pm 
   const estimate = page.locator("#trial-checkout-delivery-date");
   const checkout = page.locator("#trial-online-payment");
   await expect(checkout.getByRole("radio", { name: /pick it up/i })).toHaveAccessibleName("Pick it up Baner, Pune · until midnight");
-  await expect(checkout.getByRole("radio", { name: /book your own porter/i })).toHaveAccessibleName("Book your own Porter Baner, Pune · until midnight. Pay Porter separately.");
+  const porter = checkout.getByRole("radio", { name: /book your own porter/i });
+  await expect(porter).toHaveAccessibleName("Book your own Porter Baner, Pune · until midnight");
+  await expect(porter.locator("..").locator("img")).toHaveAttribute("src", "/assets/brand/porter.svg");
   await checkout.getByRole("radio", { name: /pick it up/i }).check();
   await expect(checkout.locator("#trial-collection-note")).toHaveText("We’ll send the handover details on WhatsApp once your order is confirmed.");
   await expect(estimate).toHaveText("Estimated within 2 hours of payment, subject to stock.");
