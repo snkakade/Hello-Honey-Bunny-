@@ -1,4 +1,5 @@
 import { subscriptionDeliveryPaise } from "../../data/deliveryPricing";
+import { subscriptionFrequencies } from "../../data/trial";
 import { nowSeconds, statement, type CommerceDb } from "./store";
 
 export type CheckoutMeasurementEnv = { GA4_MEASUREMENT_ID?: string; GA4_MEASUREMENT_PROTOCOL_SECRET?: string };
@@ -28,16 +29,21 @@ export async function hasServerMeasurement(db: CommerceDb, env: CheckoutMeasurem
 
 const itemLabel = (id: string) => id === "MILK-500" ? "500 ml" : "1 litre";
 export async function subscriptionPurchase(db: CommerceDb, id: string) {
-  const sub = await statement(db, `SELECT s.agreed_paise,p.product_id,p.frequency,c.delivery_fee_paise
+  const sub = await statement(db, `SELECT s.agreed_paise,p.product_id,p.frequency,c.delivery_fee_paise,
+      s.provider_subscription_id,cycle.provider_payment_id
     FROM subscriptions s JOIN subscription_plans p ON p.id=s.plan_id
-    LEFT JOIN subscription_checkouts c ON c.subscription_id=s.id WHERE s.id=?`, id)
-    .first<{ agreed_paise: number; product_id: string; frequency: string; delivery_fee_paise: number | null }>();
-  if (!sub) return;
-  const quantity = sub.frequency === "daily" ? 28 : 14;
+    JOIN subscription_cycles cycle ON cycle.subscription_id=s.id
+    LEFT JOIN subscription_checkouts c ON c.subscription_id=s.id
+    WHERE s.id=? ORDER BY cycle.start_date LIMIT 1`, id)
+    .first<{ agreed_paise: number; product_id: string; frequency: string; delivery_fee_paise: number | null;
+      provider_subscription_id: string | null; provider_payment_id: string }>();
+  const quantity = subscriptionFrequencies.find(schedule => schedule.id === sub?.frequency)?.deliveries;
+  if (!sub || !quantity) return;
   const shipping = (sub.delivery_fee_paise ?? quantity * subscriptionDeliveryPaise) / 100;
   const value = sub.agreed_paise / 100 - shipping;
   return { transaction_id: `sub-${id}`, currency: "INR", value, shipping, form_type: "subscription",
     subscription_frequency: sub.frequency, shipping_tier: "delivery",
+    razorpay_subscription_id: sub.provider_subscription_id ?? undefined, razorpay_payment_id: sub.provider_payment_id,
     items: [{ item_id: sub.product_id, item_name: "Fresh Goat Milk", item_variant: itemLabel(sub.product_id), quantity, price: value / quantity }] };
 }
 
@@ -64,9 +70,13 @@ export async function claimSubscriptionBrowserPurchase(db: CommerceDb, id: strin
 }
 
 async function orderPurchase(db: CommerceDb, id: string) {
-  const data = await statement(db, `SELECT o.total_paise,COALESCE(c.method,'delivery') AS method FROM orders o LEFT JOIN checkout_requests c ON c.quote_id=o.quote_id
-    WHERE o.id=? AND o.payment_status='CAPTURED' AND o.fulfilment_status!='REQUESTED'`, id)
-    .first<{ total_paise: number; method: string }>();
+  const data = await statement(db, `SELECT o.total_paise,COALESCE(c.method,'delivery') AS method,
+      o.provider_order_id,p.id AS provider_payment_id
+    FROM orders o JOIN payments p ON p.order_id=o.id
+    LEFT JOIN checkout_requests c ON c.quote_id=o.quote_id
+    WHERE o.id=? AND o.payment_status='CAPTURED' AND o.fulfilment_status!='REQUESTED'
+    ORDER BY p.captured_at,p.id LIMIT 1`, id)
+    .first<{ total_paise: number; method: string; provider_order_id: string | null; provider_payment_id: string }>();
   if (!data) return;
   const { results } = await statement(db, "SELECT product_id,quantity,unit_paise FROM order_items WHERE order_id=?", id)
     .all<{ product_id: string; quantity: number; unit_paise: number }>();
@@ -74,6 +84,7 @@ async function orderPurchase(db: CommerceDb, id: string) {
   const value = results.reduce((sum, item) => sum + item.quantity * item.unit_paise, 0) / 100;
   return { transaction_id: id, currency: "INR", value, shipping: data.total_paise / 100 - value,
     shipping_tier: data.method, form_type: "one_off",
+    razorpay_order_id: data.provider_order_id ?? undefined, razorpay_payment_id: data.provider_payment_id,
     items: results.map(item => ({ item_id: item.product_id, item_name: "Fresh Goat Milk", item_variant: itemLabel(item.product_id), quantity: item.quantity, price: item.unit_paise / 100 })) };
 }
 

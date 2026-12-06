@@ -65,7 +65,8 @@ import { withBase } from "../config/site";
       }
       if (order.purchase && analyticsConsent()) {
         const analytics = Reflect.get(window, "hhbAnalytics");
-        const { transaction_id, value, currency, shipping, items, coupon } = order.purchase;
+        const { transaction_id, value, currency, shipping, items, coupon, razorpay_order_id,
+          razorpay_payment_id, razorpay_subscription_id } = order.purchase;
         const ecommerce = { transaction_id, value, currency, shipping, items,
           ...(coupon ? { coupon } : {}) };
         const dataLayer = Reflect.get(window, "dataLayer");
@@ -74,6 +75,9 @@ import { withBase } from "../config/site";
         const clickIds = analytics?.checkoutAdClicks?.() ?? {};
         dataLayer?.push({ ecommerce: null, ad_click_ids: null });
         dataLayer?.push({ event: "purchase", ecommerce, ga4_delivery: "site",
+          ...(razorpay_order_id ? { razorpay_order_id } : {}),
+          ...(razorpay_payment_id ? { razorpay_payment_id } : {}),
+          ...(razorpay_subscription_id ? { razorpay_subscription_id } : {}),
           ...(Object.keys(clickIds).length ? { ad_click_ids: clickIds } : {}) });
         track("purchase", {
           ...order.purchase,

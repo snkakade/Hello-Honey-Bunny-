@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { calculateQuote, parsePricing, toPaise } from "../src/server/commerce/pricing.ts";
 import { capturedPayment, razorpayConfig, verifySignature } from "../src/server/commerce/razorpay.ts";
 import { cycleDates } from "../src/server/commerce/fulfilment.ts";
-import { claimOrderBrowserPurchase, claimSubscriptionBrowserPurchase, deliverCheckoutConversions, storeCheckoutAttribution } from "../src/server/commerce/checkout-measurement.ts";
+import { acknowledgeBrowserPurchase, claimOrderBrowserPurchase, claimSubscriptionBrowserPurchase, deliverCheckoutConversions, storeCheckoutAttribution } from "../src/server/commerce/checkout-measurement.ts";
 import { recoverExpiredCheckoutStock } from "../src/server/commerce/checkout-recovery.ts";
 import { reconcileOrder } from "../src/server/commerce/reconcile.ts";
 import { onRequest } from "../functions/api/[[path]].ts";
@@ -213,6 +213,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     }
     const purchase = purchaseClaimed ? undefined : {
       transaction_id: "fixture", currency: "INR", value: 265, shipping: 0, shipping_tier: "courier",
+      razorpay_order_id: "order_verified", razorpay_payment_id: "pay_verified",
       items: [{ item_id: "MILK-500", quantity: 1, price: 265 }]
     };
     purchaseClaimed = true;
@@ -313,7 +314,9 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   });
   expect(events.find(entry => entry[1] === "begin_checkout")[2]).toMatchObject({ click_text: "Pay Now" });
   expect(events.find(entry => entry[1] === "add_shipping_info")[2]).toMatchObject({ shipping_tier: "courier", currency: "INR", value: 265 });
-  expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({ shipping: 0, transaction_id: "fixture" });
+  expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({
+    shipping: 0, transaction_id: "fixture", razorpay_order_id: "order_verified", razorpay_payment_id: "pay_verified"
+  });
   const attribution = events.find(entry => entry[1] === "purchase")[2];
   const campaignUrl = new URL(attribution.page_location);
   expect(campaignUrl.pathname).toBe("/checkout-success");
@@ -336,6 +339,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(purchaseLayer.clear).toEqual({ ecommerce: null, ad_click_ids: null });
   expect(purchaseLayer.purchases).toEqual([{
     event: "purchase", ga4_delivery: "site",
+    razorpay_order_id: "order_verified", razorpay_payment_id: "pay_verified",
     ad_click_ids: { gclid: "GoogleClick-fixture", fbclid: "MetaClick_fixture" },
     ecommerce: { transaction_id: "fixture", value: 265, currency: "INR", shipping: 0,
       items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
@@ -690,6 +694,13 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
 
     const analytics = { GA4_MEASUREMENT_ID: "G-FIXTURE", GA4_MEASUREMENT_PROTOCOL_SECRET: "fixture" };
     const identity = { clientId: "123.456", sessionId: 42, advertising: false, personalization: true };
+    await storeCheckoutAttribution(binding, analytics, request.requestId, identity);
+    const browserPurchase = await claimOrderBrowserPurchase(binding, order.orderId, true);
+    expect(browserPurchase).toMatchObject({
+      transaction_id: order.orderId, razorpay_order_id: "order_abc", razorpay_payment_id: "pay_abc", value: 265
+    });
+    expect(await claimOrderBrowserPurchase(binding, order.orderId, true)).toBeUndefined();
+    await acknowledgeBrowserPurchase(binding, order.orderId);
     await storeCheckoutAttribution(binding, analytics, direct.requestId, identity);
     await storeCheckoutAttribution(binding, analytics, mandate.subscriptionId, identity);
     expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 2 });
@@ -697,8 +708,10 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(await claimOrderBrowserPurchase(binding, lateOrder.id)).toBeUndefined();
     expect(await claimSubscriptionBrowserPurchase(binding, mandate.subscriptionId)).toBeUndefined();
     expect(conversionCalls.map(call => call.events[0].params)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ transaction_id: lateOrder.id, currency: "INR", value: 800, shipping: 0 }),
-      expect.objectContaining({ transaction_id: `sub-${mandate.subscriptionId}`, currency: "INR", value: 3220, shipping: 210, form_type: "subscription" })
+      expect.objectContaining({ transaction_id: lateOrder.id, currency: "INR", value: 800, shipping: 0,
+        razorpay_order_id: "order_def", razorpay_payment_id: "pay_late", session_id: 42 }),
+      expect.objectContaining({ transaction_id: `sub-${mandate.subscriptionId}`, currency: "INR", value: 3220, shipping: 210, form_type: "subscription",
+        razorpay_subscription_id: "sub_fixture", razorpay_payment_id: "pay_subscription", session_id: 42 })
     ]));
     expect(conversionCalls.every(call => call.consent.ad_personalization === "DENIED")).toBeTruthy();
     expect(JSON.stringify(conversionCalls)).not.toMatch(/411021|9990000000|Fixture delivery address/);
