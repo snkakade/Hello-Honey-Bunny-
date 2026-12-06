@@ -276,7 +276,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     return { text: context["gtm.elementText"], element: context["gtm.element"].tagName, id: context["gtm.elementId"] };
   });
   expect(builtInClickContext).toEqual({ text: "Pay Now", element: "BUTTON", id: "trial-payment-request" });
-  await expect(box.getByRole("button", { name: "Back to pack" })).toBeEnabled();
+  await expect(box.getByRole("button", { name: "Change pack" })).toBeEnabled();
   await box.getByRole("button", { name: "Pay Now" }).click();
   await expect(page).toHaveURL(/checkout-success$/);
   await expect(page.getByRole("heading", { name: "Payment successful" })).toBeVisible();
@@ -326,6 +326,52 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(await page.evaluate(() => window.dataLayer.some(e => e.event === "purchase" || e[0] === "event" && e[1] === "purchase"))).toBe(false);
   await page.getByRole("link", { name: "Back to the buying page" }).click();
   await expect(page.getByRole("button", { name: "Check delivery PIN code" })).toBeVisible();
+});
+
+test("closing Razorpay on a processing checkout lets a shopper reselect a pack", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    sessionStorage.setItem("hhb_checkout_session", "fixture".repeat(8));
+    window.Razorpay = class {
+      constructor(options) { this.options = options; }
+      on() {}
+      open() { this.options.modal.ondismiss(); }
+    };
+  });
+  const quote = {
+    requestId: "fixture", state: "approved", paymentStatus: "PROCESSING", instant: true, method: "pickup",
+    subtotalPaise: 26500, deliveryFeePaise: 0, totalPaise: 26500
+  };
+  let refreshed = false;
+  let authorized = false;
+  await page.route("**/api/checkout/guest-status", route => {
+    const refresh = route.request().postDataJSON().refreshPayment === true;
+    refreshed ||= refresh;
+    return route.fulfill({ json: { ...quote, paymentStatus: refresh && authorized ? "AUTHORIZED" : "PROCESSING" } });
+  });
+  await page.route("**/api/checkout/create-order", route => route.fulfill({
+    json: { orderId: "fixture", providerOrderId: "order_fixture", keyId: "rzp_test_fixture", amount: 26500, currency: "INR" }
+  }));
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  const checkout = page.getByRole("region", { name: "Checkout", exact: true });
+  await checkout.getByRole("button", { name: "Pay Now" }).click();
+  const changePack = checkout.getByRole("button", { name: "Change pack" });
+  await expect(changePack).toBeFocused();
+  await changePack.press("Enter");
+  await expect(checkout).toBeHidden();
+  await expect(page.getByRole("radio", { name: "500 ml", exact: true })).toBeFocused();
+  await page.getByRole("radio", { name: "1 litre", exact: true }).check();
+  await expect(page.locator("#trial-pack-price")).toHaveText("₹400");
+  expect(refreshed).toBe(true);
+  expect(await page.evaluate(() => sessionStorage.getItem("hhb_checkout_session"))).toBeNull();
+
+  authorized = true;
+  await page.reload();
+  await checkout.getByRole("button", { name: "Pay Now" }).click();
+  await changePack.click();
+  await expect(checkout.getByRole("status").last()).toContainText("Payment is awaiting verification");
+  await expect(changePack).toBeHidden();
+  await expect(checkout.getByRole("button", { name: "Check status" })).toBeVisible();
 });
 
 test("unlisted PIN keeps WhatsApp and a listed PIN can review prices with payments disabled", async ({ page }) => {

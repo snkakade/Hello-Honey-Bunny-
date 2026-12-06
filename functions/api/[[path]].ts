@@ -392,9 +392,9 @@ async function handle(request: Request, env: Env) {
         const payments = await razorpay<{ items: ProviderPayment[] }>(config, `orders/${order.provider_order_id}/payments`);
         const matches = payments.items.filter(payment => payment.order_id === order.provider_order_id &&
           payment.currency === "INR" && payment.amount === order.total_paise && /^pay_[A-Za-z0-9]+$/.test(payment.id));
-        const captured = matches.find(payment => payment.captured);
-        if (captured) await reconcileOrder(db, order, captured);
-        else if (matches.length && matches.every(payment => payment.status === "failed")) await reconcileOrder(db, order, matches[0]);
+        const payment = matches.find(candidate => candidate.captured) ?? matches.find(candidate => candidate.status === "authorized");
+        if (payment) await reconcileOrder(db, order, payment);
+        else if (matches.length && matches.every(candidate => candidate.status === "failed")) await reconcileOrder(db, order, matches[0]);
       }
     }
     if (instant && env.CHECKOUT_ENABLED === "true" && !guest.quote_id) {

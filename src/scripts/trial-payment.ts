@@ -50,9 +50,13 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   let poll = 0;
   let checking = false;
   let paymentInProgress = false;
+  let paymentAttempted = false;
+  let paymentDismissed = false;
   let pendingDeliveryPin = "";
   let repricingDelivery = false;
   let deliveryMessage = "";
+  const checkoutHeading = panel.querySelector("#trial-payment-heading")!;
+  const packActions = panel.querySelector("#trial-payment-pack-actions")!;
   const activeTotals = form.querySelector<HTMLElement>("#trial-active-totals")!;
   const deliveryQuoteStatus = form.querySelector<HTMLElement>("#trial-delivery-quote-status")!;
   const retryDelivery = form.querySelector<HTMLButtonElement>("#trial-delivery-retry")!;
@@ -95,7 +99,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       panel.querySelector("h3")?.focus({ preventScroll: true });
       scrollToSection(panel);
     }
-    else orderForm.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+    else orderForm.querySelector<HTMLInputElement>('input[name="pack"]:checked')?.focus();
   };
   const method = () => {
     const value = new FormData(form).get("fulfilment");
@@ -155,6 +159,9 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     }
   });
 
+  const canChangePack = (next: Quote | null) => !next ||
+    (next.state !== "recorded" && ["UNPAID", "PROCESSING", "FAILED"].includes(next.paymentStatus));
+
   const checkStatus = async (silent = false) => {
     if (!access || checking || panel.hidden || paymentInProgress) return;
     const credential = access;
@@ -162,7 +169,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     refresh.disabled = true;
     try {
       const next = await post<Quote>("guest-status", { refreshPayment: !silent }, credential);
-      if (access === credential) renderQuote(next);
+      if (access === credential && !paymentInProgress) renderQuote(next);
     } catch (error) {
       if (!silent) status.textContent = error instanceof Error ? error.message : "Could not check the order. Please try again.";
     } finally {
@@ -182,7 +189,9 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     const pendingPayment = next.paymentStatus === "AUTHORIZED";
     refresh.hidden = !(next.state === "pending" || pendingPayment);
     pay.hidden = next.state !== "approved" || pendingPayment;
-    back.hidden = pendingPayment || (active && !["UNPAID", "FAILED"].includes(next.paymentStatus));
+    if (back.parentElement !== packActions) packActions.append(back);
+    back.textContent = "Change pack";
+    back.hidden = !canChangePack(next);
     back.disabled = paymentInProgress;
     showTotals(next.subtotalPaise, next.deliveryFeePaise);
     if (!active) window.clearInterval(poll);
@@ -195,7 +204,8 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     } else if (next.state === "approved") {
       const label = next.method === "delivery" ? "Delivery booked for" : "Collection booked for";
       status.textContent = pendingPayment ? "Payment is awaiting verification." + reference
-        : next.paymentStatus === "FAILED" ? "Payment failed. You can try again with Razorpay."
+        : paymentDismissed ? "Payment window closed. Pay now to retry, or change your pack."
+        : next.paymentStatus === "FAILED" ? "Payment failed. You can retry or change your pack."
         : next.instant ? "Pay securely with Razorpay to place your order."
         : `${label} ${when}. Select Pay Now to complete your order.`;
     } else if (next.state === "recorded") {
@@ -312,6 +322,8 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     }
     pendingDeliveryPin = "";
     deliveryMessage = "";
+    checkoutHeading.append(back);
+    back.textContent = "Back to pack";
     setOpen(true);
     back.hidden = true;
     if (testMode) testMode.hidden = true;
@@ -350,12 +362,33 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     }
   });
 
-  back.addEventListener("click", () => {
-    if (repricingDelivery || applyingCoupon || paymentInProgress || quote?.paymentStatus === "AUTHORIZED") return;
+  back.addEventListener("click", async () => {
+    if (repricingDelivery || applyingCoupon || paymentInProgress || !canChangePack(quote)) return;
+    if (access && (paymentAttempted || quote?.paymentStatus === "PROCESSING")) {
+      if (checking) {
+        status.textContent = "Checking the order. Try changing the pack again in a moment.";
+        return;
+      }
+      checking = true;
+      back.disabled = pay.disabled = refresh.disabled = true;
+      status.textContent = "Checking payment status before changing your pack…";
+      try {
+        const next = await post<Quote>("guest-status", { refreshPayment: true });
+        if (!canChangePack(next)) { renderQuote(next); return; }
+      } catch {
+        status.textContent = "We couldn’t check the last payment. Select Change pack to try again.";
+        return;
+      } finally {
+        checking = false;
+        back.disabled = pay.disabled = refresh.disabled = false;
+      }
+    }
     window.clearInterval(poll);
     poll = 0;
     quote = null;
     options = null;
+    paymentAttempted = false;
+    paymentDismissed = false;
     access = "";
     saveAccess("");
     form.hidden = true;
@@ -398,10 +431,12 @@ if (panel && orderForm && form && phone && address && house && addressField && c
   });
 
   const openPayment = async (button: HTMLButtonElement) => {
-    if (quote?.state !== "approved" || paymentInProgress) return;
+    if (quote?.state !== "approved" || checking || paymentInProgress || !canChangePack(quote)) return;
     const approved = quote;
     const credential = access;
     paymentInProgress = true;
+    paymentAttempted = true;
+    paymentDismissed = false;
     back.disabled = true;
     pay.disabled = true;
     status.textContent = "Opening Razorpay…";
@@ -418,7 +453,14 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       const checkout = new Razorpay({
         key: order.keyId, order_id: order.providerOrderId, amount: order.amount, currency: order.currency, name: "Hello Honey Bunny",
         timeout: approved.expiresAt ? Math.max(1, approved.expiresAt - Math.floor(Date.now() / 1000)) : undefined,
-        modal: { ondismiss: () => { if (!verifying) { release(); outcome("payment", "dismissed", approved.method); status.textContent = "Payment window closed. You can try again."; } } },
+        modal: { ondismiss: () => {
+          if (verifying) return;
+          release();
+          paymentDismissed = true;
+          outcome("payment", "dismissed", approved.method);
+          status.textContent = "Payment window closed. Pay now to retry, or change your pack.";
+          back.focus({ preventScroll: true });
+        } },
         handler: async (payment: PaymentReply) => {
           verifying = true;
           pay.hidden = true;

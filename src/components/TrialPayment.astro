@@ -3,7 +3,7 @@ import CheckoutAddressSearch from "./CheckoutAddressSearch.astro";
 import { site, withBase } from "../config/site";
 ---
 <section class="trial-checkout checkout-panel" id="trial-online-payment" aria-labelledby="trial-checkout-title" hidden>
-  <div class="checkout-heading">
+  <div class="checkout-heading" id="trial-payment-heading">
     <h3 id="trial-checkout-title" tabindex="-1">Checkout</h3>
     <button type="button" class="checkout-back" id="trial-payment-back">Back to pack</button>
   </div>
@@ -75,6 +75,7 @@ import { site, withBase } from "../config/site";
   <button class="button button-light" id="trial-payment-refresh" type="button" hidden>Check status</button>
   <button class="button button-accent" id="trial-payment-pay" type="button" data-analytics-location="trial_razorpay_pay" data-analytics-label="Pay Now" hidden>Pay Now</button>
   <p class="checkout-status" id="trial-payment-status" role="status"></p>
+  <div class="checkout-pack-actions" id="trial-payment-pack-actions"></div>
   <a class="checkout-back checkout-help" href={withBase("/contact")} target="_blank" rel="noopener" data-analytics-location="trial_checkout" data-analytics-label="Get help with your order">Order help, cancellations and refunds</a>
 </section>
 
@@ -136,6 +137,8 @@ import { site, withBase } from "../config/site";
   .checkout-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; }
   h3 { margin: 0; color: inherit; font-family: var(--font-display); font-size: 1.625rem; line-height: 1.12; }
   .checkout-back { min-height: 44px; padding: .25rem; color: inherit; background: transparent; border: 0; font: inherit; font-size: var(--checkout-note); white-space: nowrap; text-decoration: underline; cursor: pointer; }
+  .checkout-pack-actions:empty { display: none; }
+  .checkout-pack-actions .checkout-back { font-weight: 650; }
   fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   legend { margin-bottom: .5rem; font-size: var(--checkout-label); font-weight: 650; }
   .checkout-option { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: .5rem; padding: .65rem; margin-bottom: .4rem; min-height: 44px; border: 1px solid rgba(255, 250, 240, .36); border-radius: var(--radius-sm); cursor: pointer; }
