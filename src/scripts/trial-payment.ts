@@ -2,7 +2,7 @@ import { enableAddressSearch } from "./address-autocomplete";
 import { scrollToSection } from "./page-scroll";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
 import { formatTrialPrice, trialCollectionEstimate, trialDeliveryEstimate } from "../data/trial";
-import { checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type PaymentReply } from "./razorpay-checkout";
+import { analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type PaymentReply } from "./razorpay-checkout";
 
 type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L"; quantity: number };
 type Quote = {
@@ -387,7 +387,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       renderQuote(next);
       track("add_shipping_info", { ...commerce(selection.productId, next.subtotalPaise), shipping_tier: next.method });
       outcome("order", next.state === "approved" ? "ready" : "pending", next.method);
-      if (options.instant && next.state === "approved" && next.paymentStatus !== "AUTHORIZED") await openPayment();
+      if (options.instant && next.state === "approved" && next.paymentStatus !== "AUTHORIZED") await openPayment(submit);
     } catch (error) {
       outcome("order", "request_error", choice);
       status.textContent = error instanceof Error ? error.message : "Your request could not be sent. Try again.";
@@ -397,7 +397,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     }
   });
 
-  const openPayment = async () => {
+  const openPayment = async (button: HTMLButtonElement) => {
     if (quote?.state !== "approved" || paymentInProgress) return;
     const approved = quote;
     const credential = access;
@@ -450,6 +450,14 @@ if (panel && orderForm && form && phone && address && house && addressField && c
         }).catch(() => { refresh.hidden = false; });
       });
       checkout.open();
+      if (analyticsConsent()) {
+        // GTM's form-submit listener can leave the entire form as the last click element.
+        Reflect.get(window, "dataLayer")?.push({
+          "gtm.element": button,
+          "gtm.elementId": button.id,
+          "gtm.elementText": "Pay Now"
+        });
+      }
       const details = { ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise),
         shipping_tier: approved.method, form_type: "one_off", payment_gateway: "razorpay",
         click_text: "Pay Now", link_text: "Pay Now", cta_name: "Pay Now" };
@@ -462,7 +470,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       refresh.hidden = false;
     }
   };
-  pay.addEventListener("click", openPayment);
+  pay.addEventListener("click", () => { void openPayment(pay); });
 
   try { access = sessionStorage.getItem(storageKey) ?? ""; } catch {}
   if (access) {

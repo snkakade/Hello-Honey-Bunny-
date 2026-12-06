@@ -255,8 +255,21 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
   expect(await page.evaluate(() => window.dataLayer.some(e => e[1] === "begin_checkout"))).toBe(false);
   await expect(box.getByRole("link", { name: "Order help, cancellations and refunds" })).toHaveAttribute("target", "_blank");
+  await page.evaluate(() => {
+    document.querySelector("#trial-payment-form").addEventListener("submit", event => {
+      window.dataLayer.push({ event: "gtm.formSubmit", "gtm.element": event.target,
+        "gtm.elementId": event.target.id, "gtm.elementText": event.target.textContent });
+    }, { capture: true, once: true });
+  });
   await box.getByRole("button", { name: "Pay Now" }).click();
   await expect(box.getByRole("status").last()).toContainText("Payment window closed");
+  const builtInClickContext = await page.evaluate(() => {
+    const entries = window.dataLayer;
+    const begin = entries.findIndex(entry => entry[0] === "event" && entry[1] === "begin_checkout");
+    const context = entries[begin - 1];
+    return { text: context["gtm.elementText"], element: context["gtm.element"].tagName, id: context["gtm.elementId"] };
+  });
+  expect(builtInClickContext).toEqual({ text: "Pay Now", element: "BUTTON", id: "trial-payment-request" });
   await expect(box.getByRole("button", { name: "Back to pack" })).toBeEnabled();
   await box.getByRole("button", { name: "Pay Now" }).click();
   await expect(page).toHaveURL(/checkout-success$/);
