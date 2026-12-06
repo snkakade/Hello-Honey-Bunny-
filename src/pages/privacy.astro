@@ -1,4 +1,53 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro"; import Breadcrumbs from "../components/Breadcrumbs.astro"; import { site } from "../config/site"; import { breadcrumbSchema } from "../utils/schema";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Breadcrumbs from "../components/Breadcrumbs.astro";
+import { site } from "../config/site";
+import { breadcrumbSchema } from "../utils/schema";
+
+const breadcrumbs = [{ name: "Home", path: "/" }, { name: "Privacy", path: "/privacy" }];
 ---
-<BaseLayout title="Privacy & Cookie Notice | Hello Honey Bunny" description="How Hello Honey Bunny handles enquiry details, cookies, Google Analytics and advertising measurement choices." canonicalPath="/privacy" schema={breadcrumbSchema([{name:"Home",path:"/"},{name:"Privacy",path:"/privacy"}])}><main id="main"><Breadcrumbs items={[{name:"Home",path:"/"},{name:"Privacy"}]} /><section class="page-intro"><div class="narrow"><p class="eyebrow">Website information</p><h1>Privacy and cookie notice</h1><p class="lede">This website lets you prepare an enquiry for WhatsApp or email and gives you control over optional measurement.</p></div></section><section class="section section-cream"><div class="narrow"><h2>Enquiry information</h2><p>Form values are processed in your browser to format your request. Checkout can use Google Maps to suggest addresses as you type. Google receives the search terms you enter in address search. You can also type your delivery address directly into the form. Your full enquiry is shared with WhatsApp or your email provider when you send it. For online orders, we save the details needed to take payment and fulfil your order. Optional marketing permission is separate from submitting an enquiry and is unchecked by default.</p><h2>Cookie categories</h2><h3>Essential</h3><p>Essential browser storage remembers your cookie choices and supports security. It is always enabled.</p><h3>Analytics</h3><p>With your permission, Google Analytics helps us understand page visits, how people use site content, and where they leave the ordering process. We record general outcomes such as whether a delivery estimate was available. Google Analytics event data is retained for 14 months. We do not send names, email addresses, telephone numbers, form answers, messages, account identifiers or sensitive URL query values.</p><h3>Advertising measurement</h3><p>With your permission, Google advertising storage and user-data signals may measure whether an advertisement led to a website action. We do not upload contact details as ordinary analytics data. A handoff to WhatsApp or email is not treated as a confirmed lead.</p><h3>Personalized marketing</h3><p>With your separate permission, Google may use advertising personalization signals. This remains off when you reject optional cookies or leave this category unselected.</p><h2>Consent Mode and providers</h2><p>Google Consent Mode v2 starts analytics storage, advertising storage, advertising user data and advertising personalization as denied. The Google tag may send limited, cookieless consent and measurement signals while storage is denied. Optional storage is enabled only after your choice. Google’s own privacy terms apply to its processing.</p><h2>Changing your choice</h2><p>Use the permanent <strong>Cookie settings</strong> button in the footer at any time. Rejecting all keeps every optional category denied.</p><h2>Other services</h2><p>WhatsApp or Meta may process a message after you continue to WhatsApp. Your email provider and the recipient's email provider may process an email after you send it. Their own terms and privacy practices apply.</p><h2>Contact</h2><p>Questions can be sent to <a href={`mailto:${site.email}`}>{site.email}</a> or by WhatsApp at <a href={`https://wa.me/${site.whatsappNumber}`}>{site.phoneDisplay}</a>.</p></div></section></main></BaseLayout>
+<BaseLayout
+  title="Privacy & Cookie Notice | Hello Honey Bunny"
+  description="How Hello Honey Bunny handles checkout, delivery addresses, payments, enquiries, cookies and analytics, and how to manage your privacy choices."
+  canonicalPath="/privacy"
+  schema={breadcrumbSchema(breadcrumbs)}
+>
+  <main id="main">
+    <Breadcrumbs items={breadcrumbs} />
+    <section class="page-intro">
+      <div class="narrow">
+        <p class="eyebrow">Last updated <time datetime="2026-12-06">6 December 2026</time></p>
+        <h1>Privacy and cookie notice</h1>
+        <p class="lede">How Hello Honey Bunny uses your details when you browse, check delivery, place an order or get in touch.</p>
+      </div>
+    </section>
+    <section class="section section-cream">
+      <div class="narrow">
+        <h2>Orders, delivery and enquiries</h2>
+        <ul>
+          <li><strong>Delivery estimates.</strong> We use the PIN code you enter to check service availability and estimate the delivery fee. If you use Google Maps address suggestions, Google receives the words you type. Selecting a result can add address or location details to checkout and update the estimate. You can enter your address manually.</li>
+          <li><strong>Orders and subscriptions.</strong> When you submit checkout, we receive your mobile number, name where requested, selected items or subscription plan, and your delivery or collection choice. For delivery, that also includes your address and any landmark or location you provide. We use this information to prepare and confirm orders, arrange delivery or collection, manage subscriptions, and provide support.</li>
+          <li><strong>WhatsApp and email.</strong> An enquiry form can prepare a message in your browser. When you continue to WhatsApp, the prepared text is passed to WhatsApp for you to review and send. If you email us, your email provider and ours process the message. We use contact details and messages to reply and share order updates. Marketing permission is separate from your enquiry.</li>
+        </ul>
+
+        <h2>Payments and service providers</h2>
+        <p>Razorpay handles online payments and subscription mandates. Payment credentials you enter in Razorpay checkout go to Razorpay. We receive payment references, amounts and status information to confirm orders, reconcile payments and handle refunds or disputes.</p>
+        <p>Cloudflare hosts and protects the website and supports checkout and order storage. Google Sheets may be used to manage delivery rates and track operational order, payment and fulfilment records. We share the details needed to prepare and hand over an order with the people arranging delivery or collection. Google, Razorpay, Cloudflare and WhatsApp also have their own privacy notices.</p>
+
+        <h2>Cookies and measurement</h2>
+        <ul>
+          <li><strong>Essential storage.</strong> We use browser storage to remember your cookie choices and help you resume or check an order or subscription in the same browser tab.</li>
+          <li><strong>Analytics.</strong> With your permission, Google Analytics 4 measures visits, use of site features, and steps in the ordering process. For an eligible checkout, we may send a confirmed purchase from our server with analytics client and session identifiers, an order reference, items and amounts. We exclude names, phone numbers, email addresses, full delivery addresses and message contents from the analytics events we send.</li>
+          <li><strong>Advertising measurement.</strong> With your permission, Google may use advertising cookies and ad-click identifiers to measure actions that follow an ad visit.</li>
+          <li><strong>Personalised marketing.</strong> This separate choice allows Google to use advertising personalisation signals where supported.</li>
+        </ul>
+        <p>Google Analytics and Google Tag Manager are installed across the site, including the buying page. The website loads them after you allow analytics or advertising measurement, including when it remembers an earlier choice. Google Consent Mode passes your preferences to Google and limits storage and data use according to those settings.</p>
+        <p>Use <strong>Cookie settings</strong> in the footer to change your choices or select <strong>Reject all</strong>. You can also clear stored cookies and site data using your browser settings.</p>
+
+        <h2>Retention and privacy requests</h2>
+        <p>How long we keep information depends on what it is needed for, such as fulfilling an order, managing a subscription, supporting a customer, maintaining accounting records or resolving a dispute. Cookie choices stay in your browser until you change them or clear site data. Analytics data is subject to the retention settings of our Google Analytics property.</p>
+        <p>To ask about the personal details we hold, request access, correction or deletion, or raise a privacy concern, email <a href={`mailto:${site.email}`}>{site.email}</a>. We may ask for enough information to verify your request. Some records may need to be kept for legal obligations or unresolved transactions.</p>
+      </div>
+    </section>
+  </main>
+</BaseLayout>
