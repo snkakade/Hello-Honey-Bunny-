@@ -1,6 +1,7 @@
 import { analyticsContext, checkoutCampaignContext } from "./analytics-context";
 
 const analytics = window.hhbAnalytics;
+const checkoutEcommerceEvents = new Set(["add_to_cart", "begin_checkout", "add_shipping_info", "add_payment_info"]);
 
 if (analytics) {
   const banner = document.querySelector("[data-cookie-banner]");
@@ -99,6 +100,17 @@ if (analytics) {
     if (pageGroup === "buying_landing" && Object.hasOwn(clean, "placement")) {
       clean.element_placement = clean.placement;
       delete clean.placement;
+    }
+    // Set GTM's ecommerce data before the existing event, without creating a second trigger.
+    if (checkoutEcommerceEvents.has(name) && Array.isArray(clean.items) && clean.items.length &&
+        Number.isFinite(clean.value) && typeof clean.currency === "string") {
+      const { value, currency, items, coupon, shipping_tier, payment_type } = clean;
+      const ecommerce = { value, currency, items,
+        ...(coupon ? { coupon } : {}),
+        ...(shipping_tier ? { shipping_tier } : {}),
+        ...(payment_type ? { payment_type } : {}) };
+      window.dataLayer.push({ ecommerce: null });
+      window.dataLayer.push({ ecommerce, ga4_delivery: "site" });
     }
     window.gtag("event", name, { ...clean, ...context(), page_path: pagePath, content_group: pageGroup,
       ...(name === "add_to_cart" ? { send_to: analytics.measurementId } : {}) });

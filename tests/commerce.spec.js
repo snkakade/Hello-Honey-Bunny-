@@ -272,10 +272,28 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   const builtInClickContext = await page.evaluate(() => {
     const entries = window.dataLayer;
     const begin = entries.findIndex(entry => entry[0] === "event" && entry[1] === "begin_checkout");
-    const context = entries[begin - 1];
+    const context = entries.slice(0, begin).findLast(entry => entry["gtm.elementText"] !== undefined);
     return { text: context["gtm.elementText"], element: context["gtm.element"].tagName, id: context["gtm.elementId"] };
   });
   expect(builtInClickContext).toEqual({ text: "Pay Now", element: "BUTTON", id: "trial-payment-request" });
+  const checkoutLayer = await page.evaluate(() => {
+    const layer = window.dataLayer;
+    return Object.fromEntries(["add_to_cart", "begin_checkout", "add_shipping_info"].map(name => {
+      const index = layer.findIndex(entry => entry[0] === "event" && entry[1] === name);
+      return [name, {
+        reset: layer[index - 2], payload: layer[index - 1],
+        customEventCount: layer.filter(entry => entry.event === name).length
+      }];
+    }));
+  });
+  for (const event of Object.values(checkoutLayer)) {
+    expect(event.reset).toEqual({ ecommerce: null });
+    expect(event.payload).toMatchObject({
+      ga4_delivery: "site",
+      ecommerce: { value: 265, currency: "INR", items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
+    });
+    expect(event.customEventCount).toBe(0);
+  }
   await expect(box.getByRole("button", { name: "Change pack" })).toBeEnabled();
   await box.getByRole("button", { name: "Pay Now" }).click();
   await expect(page).toHaveURL(/checkout-success$/);
