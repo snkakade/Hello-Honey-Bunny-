@@ -118,7 +118,10 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     deliveryQuoteStatus.textContent = deliveryMessage;
     retryDelivery.hidden = !awaitingDelivery || repricingDelivery;
     const now = new Date();
-    panel.querySelectorAll("[data-collection-timing]").forEach(item => { item.textContent = trialCollectionEstimate(now); });
+    const collectionTiming = trialCollectionEstimate(now);
+    panel.querySelectorAll("[data-collection-timing]").forEach(item => {
+      item.textContent = collectionTiming ? ` · ${collectionTiming}` : "";
+    });
     panel.querySelector("#trial-checkout-delivery-date")!.textContent = pendingDeliveryPin ? "Confirm the updated delivery quote." : trialDeliveryEstimate(now);
     const fee = delivery ? options.deliveryFeePaise : 0;
     activeTotals.hidden = awaitingDelivery;
@@ -185,7 +188,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       status.textContent = next.fulfilmentReview ? "Payment received. We’ll contact you about availability or a refund." + reference
         : next.paymentStatus === "CAPTURED"
         ? (next.instant
-          ? next.method === "delivery" ? "Payment verified. Your delivery order is confirmed." : "Payment verified. Your order is confirmed. We’ll share pickup details."
+          ? next.method === "delivery" ? "Payment verified. Your delivery order is confirmed." : "Payment verified. Your order is confirmed. We’ll share the handover details on WhatsApp."
           : `Payment verified. ${handover} confirmed for ${when}.`) + reference
         : "A payment or refund is already recorded for this order." + reference;
     } else {
@@ -275,7 +278,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       submit.textContent = options.instant ? "Pay with Razorpay" : "Check availability";
       submit.dataset.analyticsLabel = submit.textContent;
       updateOptions();
-      status.textContent = options.stockAvailable === false ? "That quantity is unavailable. Go back to choose fewer packs or another size." : options.enabled ? (options.instant ? "Safe payment through Razorpay." : "We’ll confirm availability and timing before you pay.") :
+      status.textContent = options.stockAvailable === false ? "That quantity is unavailable. Go back to choose fewer packs or another size." : options.enabled ? (options.instant ? "" : "We’ll confirm availability and timing before you pay.") :
         "Online payment is temporarily unavailable. Please check back to place your order.";
       if (options.enabled) {
         track("begin_checkout", commerce(selection.productId, options.subtotalPaise));

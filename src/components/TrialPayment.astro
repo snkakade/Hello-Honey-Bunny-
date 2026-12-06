@@ -20,14 +20,14 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
       </label>
       <label class="checkout-option">
         <input type="radio" name="fulfilment" value="pickup" />
-        <span><strong>Pick it up</strong><small>{site.collectionArea} · <span data-collection-timing></span></small></span>
+        <span><strong>Pick it up</strong><small>{site.collectionArea}<span data-collection-timing></span></small></span>
       </label>
       <label class="checkout-option">
         <input type="radio" name="fulfilment" value="courier" />
-        <span><strong>Book your own Porter</strong><small>{site.collectionArea} · <span data-collection-timing></span> Pay Porter separately.</small></span>
+        <span><strong>Book your own Porter</strong><small>{site.collectionArea}<span data-collection-timing></span>. Pay Porter separately.</small></span>
       </label>
     </fieldset>
-    <p class="checkout-status" id="trial-collection-note" hidden>We’ll send handover details after payment.</p>
+    <p class="checkout-status" id="trial-collection-note" hidden>We’ll send the handover details on WhatsApp once your order is confirmed.</p>
     <p class="checkout-status" id="trial-delivery-quote-status" role="status" hidden></p>
     <button type="button" class="checkout-back" id="trial-delivery-retry" hidden>Retry delivery quote</button>
     <div class="checkout-price-details checkout-totals" id="trial-active-totals" hidden>

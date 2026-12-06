@@ -204,24 +204,29 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
 });
 
 test("delivery and pickup give realistic estimates across midnight and the 8 pm cutoff", async ({ page }) => {
-  expect(trialDeliveryWindow(new Date("2026-11-30T19:59:59+05:30"))).toMatchObject({ date: "30 November", sameDay: true });
-  expect(trialDeliveryWindow(new Date("2026-11-30T20:00:00+05:30"))).toMatchObject({ date: "1 December", sameDay: false });
-  expect(trialDeliveryWindow(new Date("2026-12-01T00:00:00+05:30"))).toMatchObject({ date: "1 December", sameDay: true });
+  expect(trialDeliveryWindow(new Date("2026-11-30T19:59:59+05:30"))).toMatchObject({ serviceDate: "2026-11-30", sameDay: true });
+  expect(trialDeliveryWindow(new Date("2026-11-30T20:00:00+05:30"))).toMatchObject({ serviceDate: "2026-12-01", sameDay: false });
+  expect(trialDeliveryWindow(new Date("2026-12-01T00:00:00+05:30"))).toMatchObject({ serviceDate: "2026-12-01", sameDay: true });
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 4800 } }));
   await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: { enabled: false, subtotalPaise: 26500, deliveryFeePaise: 4800 } }));
   await page.clock.install({ time: new Date("2026-11-30T19:59:00+05:30") });
   await page.goto("/try-fresh-goat-milk-in-pune");
   const overnight = new Date("2026-12-01T00:20:00+05:30");
-  expect(trialDeliveryEstimate(overnight)).toContain("Estimated today, 1 December");
-  expect(trialCollectionEstimate(overnight)).not.toContain("until midnight");
+  expect(trialDeliveryEstimate(overnight)).toBe("Estimated later today. We’ll confirm your window.");
+  expect(trialCollectionEstimate(overnight)).toBe("");
   await page.getByLabel("Delivery PIN code").fill("411008");
   await expect(page.locator("#trial-form")).not.toContainText("Estimated");
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   const estimate = page.locator("#trial-checkout-delivery-date");
+  const checkout = page.locator("#trial-online-payment");
+  await expect(checkout.getByRole("radio", { name: /pick it up/i })).toHaveAccessibleName("Pick it up Baner, Pune · until midnight");
+  await expect(checkout.getByRole("radio", { name: /book your own porter/i })).toHaveAccessibleName("Book your own Porter Baner, Pune · until midnight. Pay Porter separately.");
+  await checkout.getByRole("radio", { name: /pick it up/i }).check();
+  await expect(checkout.locator("#trial-collection-note")).toHaveText("We’ll send the handover details on WhatsApp once your order is confirmed.");
   await expect(estimate).toHaveText("Estimated within 2 hours of payment, subject to stock.");
   await page.clock.fastForward(60_000);
-  await expect(estimate).toHaveText("Estimated tomorrow, 1 December.");
+  await expect(estimate).toHaveText("Estimated tomorrow.");
   await page.getByRole("button", { name: "Back to pack" }).click();
 });
 

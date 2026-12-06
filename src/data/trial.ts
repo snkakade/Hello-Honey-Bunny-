@@ -95,30 +95,24 @@ export function trialOrderMessage({ pack, price, pin }: { pack: string; price: s
 
 const dayMs = 86_400_000;
 const indiaOffsetMs = 19_800_000;
-const deliveryDate = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Kolkata", day: "numeric", month: "long"
-});
 
 export function trialDeliveryWindow(now: Date) {
   const localTime = now.getTime() + indiaOffsetMs;
   const localHour = Math.floor(localTime % dayMs / 3_600_000);
   const sameDay = localHour < 20;
   const serviceDay = new Date(now.getTime() + (sameDay ? 0 : dayMs));
-  return { sameDay, daytime: localHour >= 8 && sameDay, date: deliveryDate.format(serviceDay), serviceDate: new Date(serviceDay.getTime() + indiaOffsetMs).toISOString().slice(0, 10) };
+  return { sameDay, daytime: localHour >= 8 && sameDay, serviceDate: new Date(serviceDay.getTime() + indiaOffsetMs).toISOString().slice(0, 10) };
 }
 
 export function trialDeliveryEstimate(now: Date) {
-  const { sameDay, daytime, date } = trialDeliveryWindow(now);
+  const { sameDay, daytime } = trialDeliveryWindow(now);
   if (daytime) return "Estimated within 2 hours of payment, subject to stock.";
-  return sameDay ? `Estimated today, ${date}. We’ll confirm your window.` : `Estimated tomorrow, ${date}.`;
+  return sameDay ? "Estimated later today. We’ll confirm your window." : "Estimated tomorrow.";
 }
 
 export function trialCollectionEstimate(now: Date) {
-  const { daytime, sameDay, date } = trialDeliveryWindow(now);
-  const today = sameDay ? date : deliveryDate.format(now);
-  return daytime || !sameDay
-    ? `${today}, until midnight. Wait for handover confirmation.`
-    : `${today}. We’ll confirm the handover time.`;
+  const { daytime, sameDay } = trialDeliveryWindow(now);
+  return daytime || !sameDay ? "until midnight" : "";
 }
 
 export const trialConfirmations = [
