@@ -1,3 +1,4 @@
+import { checkoutName } from "./checkout-name";
 import { acknowledgeBrowserPurchase, claimSubscriptionBrowserPurchase, hasServerMeasurement, storeCheckoutAttribution, type CheckoutMeasurementEnv } from "./checkout-measurement";
 import { fullDeliveryAddress } from "./fulfilment";
 import { pinPattern } from "./pricing";
@@ -73,10 +74,10 @@ export async function subscriptionCheckout(route: string, body: Record<string, u
   }
   if (route !== "create" || !hash) return invalid("Subscription checkout session not found.", 401);
 
-  const contactName = typeof body.name === "string" ? body.name.trim() : "";
+  const contactName = checkoutName(body)?.name;
   const mapLocation = typeof body.mapLocation === "string" ? body.mapLocation.trim() : "";
-  if (contactName.length < 2 || contactName.length > 100 || mapLocation.length > 160) {
-    return invalid("Enter your full name and check any landmark you provided.");
+  if (!contactName || mapLocation.length > 160) {
+    return invalid("Enter your first and last name and check any landmark you provided.");
   }
   const phone = typeof body.phone === "string" ? body.phone.trim().replace(/[\s-]/g, "").replace(/^(?:\+91|0091)/, "") : "";
   const address = fullDeliveryAddress(body.house, body.address);

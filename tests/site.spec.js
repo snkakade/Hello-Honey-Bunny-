@@ -292,7 +292,7 @@ test("sheet-listed twice-weekly subscription opens a Razorpay mandate with the s
   });
   await page.route("**/api/subscription-checkout/create", route => {
     expect(route.request().postDataJSON()).toMatchObject({
-      planId: "HHB-500-W8-V1", pinCode: "411005", totalPaise: 196000, cycleCount: 6, accepted: true, name: "Fixture Customer", house: "Flat 2", mapLocation: "Fixture Building"
+      planId: "HHB-500-W8-V1", pinCode: "411005", totalPaise: 196000, cycleCount: 6, accepted: true, firstName: "Fixture", lastName: "Customer", house: "Flat 2", mapLocation: "Fixture Building"
     });
     return route.fulfill({ json: { subscriptionId: "fixture", providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" } });
   });
@@ -318,7 +318,8 @@ test("sheet-listed twice-weekly subscription opens a Razorpay mandate with the s
   await expect(panel).toContainText("₹1,960");
   await expect(panel).toContainText("Delivery dates and time will be shared once order is confirmed");
   await expect(panel).not.toContainText(/automatic payments|Renewals\./);
-  await panel.getByLabel("Full name").fill("Fixture Customer");
+  await panel.getByLabel("First name").fill("Fixture");
+  await panel.getByLabel("Last name").fill("Customer");
   await panel.getByLabel("Mobile number").fill("9990000000");
   const search = panel.getByRole("combobox", { name: "Search delivery address" });
   await search.fill("Fixture");

@@ -26,7 +26,8 @@ type Options = { enabled: boolean; discountPaise?: number; deliveryAvailable?: b
 const panel = document.querySelector<HTMLElement>("#trial-online-payment");
 const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
 const form = document.querySelector<HTMLFormElement>("#trial-payment-form");
-const name = document.querySelector<HTMLInputElement>("#trial-checkout-name");
+const firstName = document.querySelector<HTMLInputElement>("#trial-checkout-first-name");
+const lastName = document.querySelector<HTMLInputElement>("#trial-checkout-last-name");
 const email = document.querySelector<HTMLInputElement>("#trial-checkout-email");
 const privacy = document.querySelector<HTMLElement>("#trial-payment-privacy");
 const phone = document.querySelector<HTMLInputElement>("#trial-checkout-phone");
@@ -43,7 +44,7 @@ const status = document.querySelector<HTMLElement>("#trial-payment-status");
 const testMode = document.querySelector<HTMLElement>("#trial-payment-test-mode");
 const lead = document.querySelector<HTMLElement>(".trial-reassurance");
 
-if (panel && orderForm && form && name && email && privacy && phone && address && house && addressField && contactFields && breakdown && back && submit && refresh && pay && status) {
+if (panel && orderForm && form && firstName && lastName && email && privacy && phone && address && house && addressField && contactFields && breakdown && back && submit && refresh && pay && status) {
   const storageKey = "hhb_checkout_session";
   const handoverDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   let selection: Selection | null = null;
@@ -420,7 +421,7 @@ if (panel && orderForm && form && name && email && privacy && phone && address &
     status.textContent = options.instant ? "Preparing your payment…" : "Sending your request…";
     try {
       const next = await post<Quote>("guest-request", {
-        ...selection, ...couponPayload(), name: name.value, email: email.value, phone: phone.value, address: choice === "delivery" ? address.value : undefined, house: choice === "delivery" ? house.value : undefined, method: choice,
+        ...selection, ...couponPayload(), firstName: firstName.value, lastName: lastName.value, email: email.value, phone: phone.value, address: choice === "delivery" ? address.value : undefined, house: choice === "delivery" ? house.value : undefined, method: choice,
         expectedTotalPaise: options.subtotalPaise + (choice === "delivery" ? options.deliveryFeePaise : 0),
         ...(new FormData(form).has("whatsappUpdates") ? { whatsappUpdates: true } : {}),
         orderAttribution: Reflect.get(window, "hhbAnalytics")?.checkoutOrderAttribution?.(),

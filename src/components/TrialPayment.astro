@@ -1,6 +1,10 @@
 ---
 import CheckoutAddressSearch from "./CheckoutAddressSearch.astro";
 import { site, withBase } from "../config/site";
+const nameFields = [
+  { id: "first-name", label: "First name", autocomplete: "given-name" },
+  { id: "last-name", label: "Last name", autocomplete: "family-name" }
+];
 ---
 <section class="trial-checkout checkout-panel" id="trial-online-payment" aria-labelledby="trial-checkout-title" hidden>
   <div class="checkout-heading" id="trial-payment-heading">
@@ -48,16 +52,16 @@ import { site, withBase } from "../config/site";
     </dl>
     <p class="checkout-status" id="trial-collection-note" hidden>We’ll send the handover details on WhatsApp once your order is confirmed.</p>
     <div class="checkout-fields" id="trial-checkout-contact-fields" hidden>
-      <div class="checkout-contact-grid">
-        <div class="checkout-fields">
-          <label for="trial-checkout-name">Full name</label>
-          <input id="trial-checkout-name" type="text" autocomplete="name" placeholder="Enter your full name" minlength="2" maxlength="100" required />
-        </div>
-        <div class="checkout-fields">
-          <label for="trial-checkout-email">Email address</label>
-          <input id="trial-checkout-email" type="email" autocomplete="email" placeholder="Enter your email address" maxlength="254" required />
-        </div>
+      <div class="checkout-name-grid">
+        {nameFields.map(({ id, label, autocomplete }) => (
+          <div class="checkout-fields">
+            <label for={`trial-checkout-${id}`}>{label}</label>
+            <input id={`trial-checkout-${id}`} type="text" autocomplete={autocomplete} maxlength="60" required />
+          </div>
+        ))}
       </div>
+      <label for="trial-checkout-email">Email address</label>
+      <input id="trial-checkout-email" type="email" autocomplete="email" placeholder="Enter your email address" maxlength="254" required />
       <label for="trial-checkout-phone">Mobile number</label>
       <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
       <div data-whatsapp-update-slot></div>
@@ -110,8 +114,14 @@ import { site, withBase } from "../config/site";
     </details>
     <p class="subscription-delivery-note">Delivery dates and time will be shared once order is confirmed</p>
     <div class="checkout-fields">
-      <label for="trial-subscription-name">Full name</label>
-      <input id="trial-subscription-name" type="text" autocomplete="name" placeholder="Enter your full name" minlength="2" maxlength="100" required />
+      <div class="checkout-name-grid">
+        {nameFields.map(({ id, label, autocomplete }) => (
+          <div class="checkout-fields">
+            <label for={`trial-subscription-${id}`}>{label}</label>
+            <input id={`trial-subscription-${id}`} type="text" autocomplete={autocomplete} maxlength="60" required />
+          </div>
+        ))}
+      </div>
       <label for="trial-subscription-phone">Mobile number</label>
       <input id="trial-subscription-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
       <div class="checkout-fields">
@@ -233,9 +243,10 @@ import { site, withBase } from "../config/site";
   .button[hidden] { display: none; }
   .checkout-status { margin: .65rem 0 0; font-size: var(--checkout-note); line-height: 1.45; overflow-wrap: anywhere; }
   .checkout-status:empty { margin: 0; }
-  .checkout-contact-grid { display: grid; gap: .7rem; }
+  .checkout-name-grid { display: grid; gap: .7rem; }
+  .checkout-name-grid > .checkout-fields { min-width: 0; margin-top: 0; }
   @media (min-width: 64rem) {
-    .checkout-contact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .checkout-name-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   .checkout-privacy a { color: inherit; display: inline-block; }
   .checkout-help { display: inline-flex; align-items: center; min-height: 44px; }

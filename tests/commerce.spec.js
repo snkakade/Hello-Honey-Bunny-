@@ -202,7 +202,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     access = route.request().headers().authorization;
     expect(access).toMatch(/^Bearer [a-f0-9]{64}$/);
     expect(route.request().postDataJSON()).toEqual({
-      pinCode: "411008", productId: "MILK-500", quantity: 1, method: "courier", name: "Fixture Customer", email: "buyer@example.com", phone: "9990000000", expectedTotalPaise: 26500,
+      pinCode: "411008", productId: "MILK-500", quantity: 1, method: "courier", firstName: "Fixture", lastName: "Customer", email: "buyer@example.com", phone: "9990000000", expectedTotalPaise: 26500,
       orderAttribution: { analytics: true, advertising: true, campaign: {
         utm_source: "Google", utm_medium: "CPC", utm_campaign: "Fresh Milk", utm_content: "Pune West",
         utm_term: "goat milk", placement: "example.com", gclid: "GoogleClick-fixture", gbraid: "IosBraid-fixture", fbclid: "MetaClick_fixture"
@@ -256,7 +256,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   for (const width of [320, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const panelBounds = await box.boundingBox();
-    for (const field of ["Full name", "Email address", "Mobile number"]) {
+    for (const field of ["First name", "Last name", "Email address", "Mobile number"]) {
       const bounds = await box.getByLabel(field, { exact: true }).boundingBox();
       expect(bounds.x).toBeGreaterThanOrEqual(panelBounds.x);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(panelBounds.x + panelBounds.width);
@@ -271,10 +271,12 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box.getByLabel("House name or house/flat number")).toBeDisabled();
   await expect(box.locator('a[href*="wa.me"]')).toHaveCount(0);
   await expect(box.getByRole("button", { name: /WhatsApp/i })).toHaveCount(0);
-  await expect(box.getByLabel("Full name")).toHaveJSProperty("required", true);
+  await expect(box.getByLabel("First name")).toHaveJSProperty("required", true);
+  await expect(box.getByLabel("Last name")).toHaveJSProperty("required", true);
   await expect(box.getByLabel("Email address")).toHaveJSProperty("required", true);
   await expect(box.getByRole("link", { name: "Privacy notice", exact: true })).toBeVisible();
-  await box.getByLabel("Full name").fill("Fixture Customer");
+  await box.getByLabel("First name").fill("Fixture");
+  await box.getByLabel("Last name").fill("Customer");
   await box.getByLabel("Email address").fill("buyer@example.com");
   await box.getByLabel("Mobile number").fill("9990000000");
   await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
@@ -605,16 +607,17 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
   try {
     const inventory = { id: "batch", productId: "MILK-500", available: 1, usableUntil: now + 900 };
     expect((await send("admin/inventory", admin, inventory)).status).toBe(200);
-    const details = { pinCode: "411021", productId: "MILK-500", method: "pickup", name: "Fixture Customer", email: "buyer@example.com", phone: "9990000000", expectedTotalPaise: 26500 };
+    const details = { pinCode: "411021", productId: "MILK-500", method: "pickup", firstName: "Fixture", lastName: "Customer", email: "buyer@example.com", phone: "9990000000", expectedTotalPaise: 26500 };
     expect((await send("checkout/guest-request", guest, { ...details, pinCode: "411000" })).status).toBe(409);
     expect((await send("checkout/guest-request", guest, { ...details, expectedTotalPaise: 1 })).status).toBe(409);
     expect((await send("checkout/guest-request", guest, { ...details, email: "invalid" })).status).toBe(400);
+    expect((await send("checkout/guest-request", guest, { ...details, lastName: "" })).status).toBe(400);
     const request = await (await send("checkout/guest-request", guest, {
       ...details, orderAttribution: { analytics: true, advertising: false, campaign: { utm_source: "Google", gbraid: "Ignored" } }
     })).json();
     const saved = db.prepare("SELECT snapshot FROM checkout_requests WHERE id=?").get(request.requestId);
     expect(JSON.parse(saved.snapshot)).toMatchObject({
-      checkoutContact: { name: details.name, email: details.email, submittedAt: expect.any(Number) },
+      checkoutContact: { name: "Fixture Customer", firstName: details.firstName, lastName: details.lastName, email: details.email, submittedAt: expect.any(Number) },
       campaign: { utm_source: "Google" }
     });
     expect(JSON.parse(saved.snapshot).campaign).not.toHaveProperty("gbraid");
@@ -698,7 +701,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
 
     const subAccess = "fixture_subscription_session_access_token";
     const sub = { pinCode: "411021", planId: "HHB-500-A14-V1", totalPaise: 343000, cycleCount: 6,
-      accepted: true, name: "Fixture Customer", phone: "9990000000", address: "Fixture delivery address", house: "Flat 2", mapLocation: "Fixture Building" };
+      accepted: true, firstName: "Fixture", lastName: "Customer", phone: "9990000000", address: "Fixture delivery address", house: "Flat 2", mapLocation: "Fixture Building" };
     expect(await (await send("subscription-checkout/options", subAccess, { ...sub, pinCode: "411000" })).json())
       .toEqual({ eligible: false, enabled: false });
     expect(await (await send("subscription-checkout/options", subAccess, { ...sub, verifyPlan: true })).json())
@@ -708,7 +711,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     const mandate = await (await send("subscription-checkout/create", subAccess, sub)).json();
     expect(mandate).toMatchObject({ providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" });
     expect(await (await send("subscription-checkout/create", subAccess, sub)).json()).toEqual(mandate);
-    expect(db.prepare("SELECT contact_name, map_location FROM subscription_checkouts").get()).toMatchObject({ contact_name: sub.name, map_location: sub.mapLocation });
+    expect(db.prepare("SELECT contact_name, map_location FROM subscription_checkouts").get()).toMatchObject({ contact_name: "Fixture Customer", map_location: sub.mapLocation });
     expect(mandateCalls).toHaveLength(1);
     expect(mandateCalls[0]).toMatchObject({ total_count: 6, quantity: 1, plan_id: "plan_fixture" });
     expect((await send("subscription-checkout/status", other, {})).status).toBe(401);

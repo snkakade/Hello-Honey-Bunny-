@@ -1,3 +1,4 @@
+import { checkoutName } from "./checkout-name";
 import { campaignKeys, campaignParameters } from "../../scripts/analytics-context";
 import { fullDeliveryAddress } from "./fulfilment";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../../data/checkout-fulfilment";
@@ -7,7 +8,7 @@ import { readPricing, type PricingEnv } from "./sheets";
 import { nowSeconds, statement, type CommerceDb, type Order, type Quote } from "./store";
 
 type Price = NonNullable<ReturnType<typeof calculateQuote>>;
-type CheckoutContact = { name: string; email: string; submittedAt: number };
+type CheckoutContact = { name: string; firstName?: string; lastName?: string; email: string; submittedAt: number };
 
 const paymentTestCouponHash = "c8241cbe13ead9f8f9c495bf67e648b16c6d48e42de6f20a6b7314e8f87436d5";
 
@@ -89,16 +90,15 @@ export async function submitGuest(db: CommerceDb, env: PricingEnv, body: Record<
   const quantity = body.quantity ?? 1;
   const phone = typeof body.phone === "string" ? body.phone.trim().replace(/[\s-]/g, "").replace(/^(?:\+91|0091)/, "") : "";
   const address = fullDeliveryAddress(body.house, body.address);
-  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const customerName = checkoutName(body);
   const email = typeof body.email === "string" ? body.email.trim() : "";
   if (typeof pinCode !== "string" || (pinCode !== "" || method === "delivery") && !pinPattern.test(pinCode) ||
       typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > 24 || !productIds.some(id => id === productId) ||
       !isFulfilmentMethod(method) || !/^[6-9]\d{9}$/.test(phone) || (method === "delivery" && !address)) {
     return { status: 400, data: { error: "Enter a valid mobile number and, for delivery, your house or flat and street address." } };
   }
-  if (name.length < 2 || name.length > 100 || !/^[\p{L}\p{M}][\p{L}\p{M} .'’–-]*$/u.test(name) ||
-      email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { status: 400, data: { error: "Enter your full name and a valid email address." } };
+  if (!customerName || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { status: 400, data: { error: "Enter your first name, last name and a valid email address." } };
   }
   const savedAddress = method === "delivery" ? address : null;
   const attribution = body.orderAttribution;
@@ -132,13 +132,17 @@ export async function submitGuest(db: CommerceDb, env: PricingEnv, body: Record<
   const catalogSnapshot = JSON.stringify([pricing.products, pricing.plans]);
   await statement(db, `INSERT OR IGNORE INTO checkout_requests (id,access_hash,pin,product_id,method,phone,address,snapshot,expires_at)
     VALUES (?,?,?,?,?,?,?,?,?)`, crypto.randomUUID(), hash, pinCode, String(productId), method, "+91" + phone, savedAddress,
-    JSON.stringify({ ...quote, pricingVersion, catalogSnapshot, checkoutContact: { name, email, submittedAt: nowSeconds() }, campaign }),
+    JSON.stringify({ ...quote, pricingVersion, catalogSnapshot, checkoutContact: { ...customerName, email, submittedAt: nowSeconds() }, campaign }),
     nowSeconds() + 7200).run();
   const saved = await guestByHash(db, hash);
-  if (!saved || saved.pin !== pinCode || saved.product_id !== productId || saved.method !== method ||
-      saved.phone !== "+91" + phone || saved.address !== savedAddress || guestPrice(saved).items[0]?.quantity !== quantity ||
-      (guestPrice(saved).checkoutContact && (guestPrice(saved).checkoutContact?.name !== name || guestPrice(saved).checkoutContact?.email !== email)) ||
-      (guestPrice(saved).discountPaise ?? 0) !== quote.discountPaise) {
+  const savedPrice = saved && guestPrice(saved);
+  const savedContact = savedPrice?.checkoutContact;
+  if (!saved || !savedPrice || saved.pin !== pinCode || saved.product_id !== productId || saved.method !== method ||
+      saved.phone !== "+91" + phone || saved.address !== savedAddress || savedPrice.items[0]?.quantity !== quantity ||
+      (savedContact && (savedContact.name !== customerName.name || savedContact.email !== email ||
+        (savedContact.firstName !== undefined && customerName.firstName !== undefined &&
+          (savedContact.firstName !== customerName.firstName || savedContact.lastName !== customerName.lastName)))) ||
+      (savedPrice.discountPaise ?? 0) !== quote.discountPaise) {
     return { status: 409, data: { error: "This checkout already has a request. Check its status first." } };
   }
   return { status: 201, data: await guestStatus(db, saved) };

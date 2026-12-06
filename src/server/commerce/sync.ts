@@ -58,7 +58,9 @@ export const dispatchProjection = `SELECT o.id, COALESCE(q.id,o.id) AS reference
   json_extract(q.snapshot,'$.campaign.gclid') AS gclid,
   json_extract(q.snapshot,'$.campaign.gbraid') AS gbraid,
   json_extract(q.snapshot,'$.campaign.wbraid') AS wbraid,
-  json_extract(q.snapshot,'$.campaign.fbclid') AS fbclid
+  json_extract(q.snapshot,'$.campaign.fbclid') AS fbclid,
+  json_extract(q.snapshot,'$.checkoutContact.firstName') AS customer_first_name,
+  json_extract(q.snapshot,'$.checkoutContact.lastName') AS customer_last_name
   FROM orders o LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id
   LEFT JOIN fulfilment_work w ON w.order_id=o.id WHERE o.id=?`;
 
