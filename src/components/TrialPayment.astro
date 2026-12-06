@@ -27,16 +27,14 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
         <span><strong>Book your own Porter</strong><small>{site.collectionArea}<span data-collection-timing></span>. Pay Porter separately.</small></span>
       </label>
     </fieldset>
-    <p class="checkout-status" id="trial-collection-note" hidden>We’ll send the handover details on WhatsApp once your order is confirmed.</p>
     <p class="checkout-status" id="trial-delivery-quote-status" role="status" hidden></p>
     <button type="button" class="checkout-back" id="trial-delivery-retry" hidden>Retry delivery quote</button>
-    <div class="checkout-price-details checkout-totals" id="trial-active-totals" hidden>
-      <dl class="checkout-breakdown">
-        <div><dt>Milk · <span data-active-pack></span></dt><dd data-active-subtotal></dd></div>
-        <div><dt>Delivery fee</dt><dd data-active-delivery></dd></div>
-        <div><dt><strong>Total</strong></dt><dd><strong data-active-total></strong></dd></div>
-      </dl>
-    </div>
+    <dl class="checkout-breakdown checkout-totals" id="trial-active-totals" hidden>
+      <div><dt>Milk · <span data-active-pack></span></dt><dd data-active-subtotal></dd></div>
+      <div><dt>Delivery fee</dt><dd data-active-delivery></dd></div>
+      <div><dt><strong>Total</strong></dt><dd><strong data-active-total></strong></dd></div>
+    </dl>
+    <p class="checkout-status" id="trial-collection-note" hidden>We’ll send the handover details on WhatsApp once your order is confirmed.</p>
     <div class="checkout-fields" id="trial-checkout-contact-fields" hidden>
       <label for="trial-checkout-phone">Mobile number</label>
       <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
@@ -153,6 +151,17 @@ const subscriptionHelp = whatsappUrl("Hello, I’d like help with my goat milk s
   .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: var(--checkout-label); }
   .checkout-breakdown div { display: flex; justify-content: space-between; gap: .6rem; }
   .checkout-breakdown div:last-child { padding-top: .4rem; border-top: 1px solid rgba(255, 250, 240, .3); font-weight: 700; }
+  .checkout-totals:not([hidden]) {
+    gap: .45rem;
+    margin-block: .85rem .55rem;
+    padding: .7rem .8rem;
+    background: rgba(255, 250, 240, .06);
+    border-radius: var(--radius-sm);
+  }
+  .checkout-totals > div { align-items: baseline; }
+  .checkout-totals > div:last-child { margin-top: .1rem; padding-top: .55rem; font-size: 1rem; }
+  .checkout-totals dd { white-space: nowrap; }
+  #trial-collection-note:not([hidden]) { margin: 0 .8rem .8rem; }
   .checkout-price-details { margin-block: .65rem; border-block: 1px solid rgba(255, 250, 240, .3); }
   :is(.checkout-price-details, .checkout-optional-details) summary {
     display: flex;
