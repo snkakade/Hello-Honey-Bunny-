@@ -1,19 +1,26 @@
 // Keep campaign attribution while dropping form parameters and cross-site paths.
-const utmKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term"];
-const campaignKeys = [...utmKeys, "placement", "gclid", "gbraid", "wbraid", "fbclid"];
+export const utmKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term"];
+export const adClickKeys = ["gclid", "gbraid", "wbraid", "fbclid"];
+export const campaignKeys = [...utmKeys, "placement", ...adClickKeys];
 const campaignValue = /^[a-z0-9 _+.~-]{1,100}$/i;
+
+export function campaignParameters(params, includeAdClick = false, includeCampaign = true) {
+  const values = new URLSearchParams();
+  for (const key of campaignKeys) {
+    const value = params.get(key);
+    if (!value) continue;
+    if (key.startsWith("utm_") || key === "placement") {
+      if (!includeCampaign || !campaignValue.test(value) || /(?:\d[ .+~-]*){7,}/.test(value)) continue;
+    } else if (!includeAdClick || !/^[a-z0-9_-]{1,256}$/i.test(value) || !/[a-z]/i.test(value)) continue;
+    values.set(key, value);
+  }
+  return values;
+}
 
 export function analyticsContext(location, referrer, includeAdClick = false) {
   const page = new URL(location);
   const cleanLocation = new URL(page.pathname, page.origin);
-  for (const key of campaignKeys) {
-    const value = page.searchParams.get(key);
-    if (!value) continue;
-    if (key.startsWith("utm_") || key === "placement") {
-      if (!campaignValue.test(value) || /(?:\d[ .+~-]*){7,}/.test(value)) continue;
-    } else if (!includeAdClick || !/^[a-z0-9_-]{1,256}$/i.test(value)) continue;
-    cleanLocation.searchParams.set(key, value);
-  }
+  cleanLocation.search = campaignParameters(page.searchParams, includeAdClick).toString();
 
   let cleanReferrer = "";
   if (referrer) {

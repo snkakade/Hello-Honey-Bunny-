@@ -202,7 +202,11 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     access = route.request().headers().authorization;
     expect(access).toMatch(/^Bearer [a-f0-9]{64}$/);
     expect(route.request().postDataJSON()).toEqual({
-      pinCode: "411008", productId: "MILK-500", quantity: 1, method: "courier", phone: "9990000000", expectedTotalPaise: 26500
+      pinCode: "411008", productId: "MILK-500", quantity: 1, method: "courier", name: "Fixture Customer", email: "buyer@example.com", phone: "9990000000", expectedTotalPaise: 26500,
+      orderAttribution: { analytics: true, advertising: true, campaign: {
+        utm_source: "Google", utm_medium: "CPC", utm_campaign: "Fresh Milk", utm_content: "Pune West",
+        utm_term: "goat milk", placement: "example.com", gclid: "GoogleClick-fixture", gbraid: "IosBraid-fixture", fbclid: "MetaClick_fixture"
+      } }
     });
     return route.fulfill({ json: quote });
   });
@@ -231,7 +235,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     return route.fulfill({ json: { status: "CAPTURED", paymentType: "upi" } });
   });
 
-  await page.goto("/try-fresh-goat-milk-in-pune?utm_source=Google&utm_medium=CPC&utm_campaign=Fresh+Milk&utm_content=Pune+West&utm_term=goat+milk&placement=example.com&gclid=GoogleClick-fixture&fbclid=MetaClick_fixture&pin=411008");
+  await page.goto("/try-fresh-goat-milk-in-pune?utm_source=Google&utm_medium=CPC&utm_campaign=Fresh+Milk&utm_content=Pune+West&utm_term=goat+milk&placement=example.com&gclid=GoogleClick-fixture&gbraid=IosBraid-fixture&fbclid=MetaClick_fixture&pin=411008");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
   await page.getByLabel("Delivery PIN code").fill("411008");
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
@@ -249,6 +253,15 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box.getByLabel("Delivery address", { exact: true })).toBeVisible();
   await expect(box.getByLabel("House name or house/flat number")).toHaveJSProperty("required", true);
   await expect(box.getByLabel("Mobile number")).toHaveJSProperty("required", true);
+  for (const width of [320, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const panelBounds = await box.boundingBox();
+    for (const field of ["Full name", "Email address", "Mobile number"]) {
+      const bounds = await box.getByLabel(field, { exact: true }).boundingBox();
+      expect(bounds.x).toBeGreaterThanOrEqual(panelBounds.x);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(panelBounds.x + panelBounds.width);
+    }
+  }
   await box.getByRole("radio", { name: /pick it up/i }).check();
   await expect(box).toContainText("Baner, Pune");
   await expect(box.locator("[data-active-total]")).toHaveText("₹265");
@@ -258,6 +271,11 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box.getByLabel("House name or house/flat number")).toBeDisabled();
   await expect(box.locator('a[href*="wa.me"]')).toHaveCount(0);
   await expect(box.getByRole("button", { name: /WhatsApp/i })).toHaveCount(0);
+  await expect(box.getByLabel("Full name")).toHaveJSProperty("required", true);
+  await expect(box.getByLabel("Email address")).toHaveJSProperty("required", true);
+  await expect(box.getByRole("link", { name: "Privacy notice", exact: true })).toBeVisible();
+  await box.getByLabel("Full name").fill("Fixture Customer");
+  await box.getByLabel("Email address").fill("buyer@example.com");
   await box.getByLabel("Mobile number").fill("9990000000");
   await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
   expect(await page.evaluate(() => window.dataLayer.some(e => e[1] === "begin_checkout"))).toBe(false);
@@ -324,8 +342,8 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     utm_source: "Google", utm_medium: "CPC", utm_campaign: "Fresh Milk", utm_content: "Pune West",
     utm_term: "goat milk", placement: "example.com"
   };
-  expect(Object.fromEntries(campaignUrl.searchParams)).toEqual({ ...campaign, gclid: "GoogleClick-fixture" });
-  expect(JSON.stringify(events)).not.toContain("MetaClick_fixture");
+  expect(Object.fromEntries(campaignUrl.searchParams)).toEqual({ ...campaign, gclid: "GoogleClick-fixture", gbraid: "IosBraid-fixture" });
+  expect(JSON.stringify(events)).not.toMatch(/MetaClick_fixture|Fixture Customer|buyer@example.com|9990000000/);
   for (const name of ["page_view", "add_to_cart", "begin_checkout", "purchase"]) {
     expect(events.filter(entry => entry[1] === name).map(entry => entry[2])).toEqual(
       expect.arrayContaining([expect.objectContaining({ ...campaign, ad_placement: campaign.placement })])
@@ -340,7 +358,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(purchaseLayer.purchases).toEqual([{
     event: "purchase", ga4_delivery: "site",
     razorpay_order_id: "order_verified", razorpay_payment_id: "pay_verified",
-    ad_click_ids: { gclid: "GoogleClick-fixture", fbclid: "MetaClick_fixture" },
+    ad_click_ids: { gclid: "GoogleClick-fixture", gbraid: "IosBraid-fixture", fbclid: "MetaClick_fixture" },
     ecommerce: { transaction_id: "fixture", value: 265, currency: "INR", shipping: 0,
       items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
   }]);
@@ -587,10 +605,19 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
   try {
     const inventory = { id: "batch", productId: "MILK-500", available: 1, usableUntil: now + 900 };
     expect((await send("admin/inventory", admin, inventory)).status).toBe(200);
-    const details = { pinCode: "411021", productId: "MILK-500", method: "pickup", phone: "9990000000", expectedTotalPaise: 26500 };
+    const details = { pinCode: "411021", productId: "MILK-500", method: "pickup", name: "Fixture Customer", email: "buyer@example.com", phone: "9990000000", expectedTotalPaise: 26500 };
     expect((await send("checkout/guest-request", guest, { ...details, pinCode: "411000" })).status).toBe(409);
     expect((await send("checkout/guest-request", guest, { ...details, expectedTotalPaise: 1 })).status).toBe(409);
-    const request = await (await send("checkout/guest-request", guest, details)).json();
+    expect((await send("checkout/guest-request", guest, { ...details, email: "invalid" })).status).toBe(400);
+    const request = await (await send("checkout/guest-request", guest, {
+      ...details, orderAttribution: { analytics: true, advertising: false, campaign: { utm_source: "Google", gbraid: "Ignored" } }
+    })).json();
+    const saved = db.prepare("SELECT snapshot FROM checkout_requests WHERE id=?").get(request.requestId);
+    expect(JSON.parse(saved.snapshot)).toMatchObject({
+      checkoutContact: { name: details.name, email: details.email, submittedAt: expect.any(Number) },
+      campaign: { utm_source: "Google" }
+    });
+    expect(JSON.parse(saved.snapshot).campaign).not.toHaveProperty("gbraid");
     expect(request).toMatchObject({ state: "pending", method: "pickup", deliveryFeePaise: 0, totalPaise: 26500 });
     expect(request).not.toHaveProperty("phone");
     expect((await (await send("checkout/guest-request", guest, details)).json()).requestId).toBe(request.requestId);

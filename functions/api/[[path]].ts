@@ -517,6 +517,7 @@ async function handle(request: Request, env: Env) {
     if (["CAPTURED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(order?.payment_status ?? "")) return conflict();
     if (order?.provider_order_id) return json({ orderId: order.id, providerOrderId: order.provider_order_id, keyId: config.keyId, amount: order.total_paise, currency: "INR" });
     const orderId = crypto.randomUUID();
+    const syncGuestOrder = guest && config.mode === "live" && env.FULFILMENT_OPERATIONS_ENABLED === "true";
     try {
       await db.batch([
         statement(db, `INSERT INTO orders (id,quote_id,customer_id,total_paise,payment_status,fulfilment_status)
@@ -525,6 +526,7 @@ async function handle(request: Request, env: Env) {
         ...items.map(item => statement(db, "INSERT INTO order_items VALUES (?,?,?,?)", orderId, item.productId, item.quantity, item.unitPricePaise)),
         ...items.map(item => syncJob(db, "order_items", `${orderId}:${item.productId}`)),
         ...(customer.id.startsWith("guest-") ? [] : [syncJob(db, "customer", customer.id)]),
+        ...(syncGuestOrder ? [syncJob(db, "order", orderId)] : []),
         audit(db, customer.id, "order_creation_started", orderId)
       ]);
     } catch {
@@ -539,6 +541,7 @@ async function handle(request: Request, env: Env) {
     if (!/^order_[A-Za-z0-9]+$/.test(provider.id) || provider.amount !== amount || provider.currency !== "INR") throw new Error("Provider order mismatch");
     await db.batch([
       statement(db, "UPDATE orders SET provider_order_id=? WHERE id=?", provider.id, orderId),
+      ...(syncGuestOrder ? [syncJob(db, "order", orderId)] : []),
       audit(db, customer.id, "order_created", orderId)
     ]);
     return json({ orderId, providerOrderId: provider.id, keyId: config.keyId, amount, currency: "INR" }, 201);

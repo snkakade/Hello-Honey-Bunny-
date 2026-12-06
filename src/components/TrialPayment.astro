@@ -48,6 +48,16 @@ import { site, withBase } from "../config/site";
     </dl>
     <p class="checkout-status" id="trial-collection-note" hidden>We’ll send the handover details on WhatsApp once your order is confirmed.</p>
     <div class="checkout-fields" id="trial-checkout-contact-fields" hidden>
+      <div class="checkout-contact-grid">
+        <div class="checkout-fields">
+          <label for="trial-checkout-name">Full name</label>
+          <input id="trial-checkout-name" type="text" autocomplete="name" placeholder="Enter your full name" minlength="2" maxlength="100" required />
+        </div>
+        <div class="checkout-fields">
+          <label for="trial-checkout-email">Email address</label>
+          <input id="trial-checkout-email" type="email" autocomplete="email" placeholder="Enter your email address" maxlength="254" required />
+        </div>
+      </div>
       <label for="trial-checkout-phone">Mobile number</label>
       <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
       <div data-whatsapp-update-slot></div>
@@ -74,6 +84,10 @@ import { site, withBase } from "../config/site";
   <button class="button button-accent" id="trial-payment-request" type="submit" form="trial-payment-form" hidden>Check availability</button>
   <button class="button button-light" id="trial-payment-refresh" type="button" hidden>Check status</button>
   <button class="button button-accent" id="trial-payment-pay" type="button" data-analytics-location="trial_razorpay_pay" data-analytics-label="Pay Now" hidden>Pay Now</button>
+  <p class="checkout-status checkout-privacy" id="trial-payment-privacy" hidden>
+    By selecting Pay Now, you submit your contact details so we can process your order and contact you about it.
+    <a href={withBase("/privacy")} target="_blank" rel="noopener">Privacy notice</a>
+  </p>
   <p class="checkout-status" id="trial-payment-status" role="status"></p>
   <div class="checkout-pack-actions" id="trial-payment-pack-actions"></div>
   <a class="checkout-back checkout-help" href={withBase("/contact")} target="_blank" rel="noopener" data-analytics-location="trial_checkout" data-analytics-label="Get help with your order">Order help, cancellations and refunds</a>
@@ -172,7 +186,7 @@ import { site, withBase } from "../config/site";
   .checkout-fields:not([hidden]) { display: grid; gap: .4rem; margin-top: .75rem; }
   .checkout-fields label { font-size: var(--checkout-label); font-weight: 650; }
   .checkout-fields label:not(:first-child) { margin-top: .35rem; }
-  input[type="text"], input[type="tel"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; font-size: 1rem; }
+  input[type="text"], input[type="tel"], input[type="email"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; font-size: 1rem; }
   textarea { resize: vertical; }
   .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: var(--checkout-label); }
   .checkout-breakdown div { display: flex; justify-content: space-between; gap: .6rem; }
@@ -219,5 +233,10 @@ import { site, withBase } from "../config/site";
   .button[hidden] { display: none; }
   .checkout-status { margin: .65rem 0 0; font-size: var(--checkout-note); line-height: 1.45; overflow-wrap: anywhere; }
   .checkout-status:empty { margin: 0; }
+  .checkout-contact-grid { display: grid; gap: .7rem; }
+  @media (min-width: 64rem) {
+    .checkout-contact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .checkout-privacy a { color: inherit; display: inline-block; }
   .checkout-help { display: inline-flex; align-items: center; min-height: 44px; }
 </style>

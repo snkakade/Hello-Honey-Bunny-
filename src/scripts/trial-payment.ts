@@ -26,6 +26,9 @@ type Options = { enabled: boolean; discountPaise?: number; deliveryAvailable?: b
 const panel = document.querySelector<HTMLElement>("#trial-online-payment");
 const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
 const form = document.querySelector<HTMLFormElement>("#trial-payment-form");
+const name = document.querySelector<HTMLInputElement>("#trial-checkout-name");
+const email = document.querySelector<HTMLInputElement>("#trial-checkout-email");
+const privacy = document.querySelector<HTMLElement>("#trial-payment-privacy");
 const phone = document.querySelector<HTMLInputElement>("#trial-checkout-phone");
 const address = document.querySelector<HTMLTextAreaElement>("#trial-checkout-address");
 const house = document.querySelector<HTMLInputElement>("#trial-checkout-house");
@@ -40,7 +43,7 @@ const status = document.querySelector<HTMLElement>("#trial-payment-status");
 const testMode = document.querySelector<HTMLElement>("#trial-payment-test-mode");
 const lead = document.querySelector<HTMLElement>(".trial-reassurance");
 
-if (panel && orderForm && form && phone && address && house && addressField && contactFields && breakdown && back && submit && refresh && pay && status) {
+if (panel && orderForm && form && name && email && privacy && phone && address && house && addressField && contactFields && breakdown && back && submit && refresh && pay && status) {
   const storageKey = "hhb_checkout_session";
   const handoverDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   let selection: Selection | null = null;
@@ -153,6 +156,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     retryDelivery.disabled = submit.disabled;
     back.disabled = repricingDelivery || applyingCoupon || submit.disabled;
     submit.hidden = !options.enabled || soldOut || awaitingDelivery || applyingCoupon;
+    privacy.hidden = submit.hidden || !options.instant;
   };
   window.setInterval(() => { if (!form.hidden && !panel.hidden) updateOptions(); }, 15_000);
   form.addEventListener("change", event => {
@@ -192,6 +196,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     const pendingPayment = next.paymentStatus === "AUTHORIZED";
     refresh.hidden = !(next.state === "pending" || pendingPayment);
     pay.hidden = next.state !== "approved" || pendingPayment;
+    privacy.hidden = pay.hidden;
     if (back.parentElement !== packActions) packActions.append(back);
     back.textContent = "Change pack";
     back.hidden = !canChangePack(next);
@@ -415,9 +420,10 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     status.textContent = options.instant ? "Preparing your payment…" : "Sending your request…";
     try {
       const next = await post<Quote>("guest-request", {
-        ...selection, ...couponPayload(), phone: phone.value, address: choice === "delivery" ? address.value : undefined, house: choice === "delivery" ? house.value : undefined, method: choice,
+        ...selection, ...couponPayload(), name: name.value, email: email.value, phone: phone.value, address: choice === "delivery" ? address.value : undefined, house: choice === "delivery" ? house.value : undefined, method: choice,
         expectedTotalPaise: options.subtotalPaise + (choice === "delivery" ? options.deliveryFeePaise : 0),
         ...(new FormData(form).has("whatsappUpdates") ? { whatsappUpdates: true } : {}),
+        orderAttribution: Reflect.get(window, "hhbAnalytics")?.checkoutOrderAttribution?.(),
         analyticsClient: await checkoutAnalyticsIdentity()
       });
       renderQuote(next);
@@ -467,6 +473,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
         handler: async (payment: PaymentReply) => {
           verifying = true;
           pay.hidden = true;
+          privacy.hidden = true;
           status.textContent = "Verifying payment…";
           try {
             const result = await post<{ status: string; purchase?: object; paymentType?: string; fulfilmentReview?: boolean }>("verify", {

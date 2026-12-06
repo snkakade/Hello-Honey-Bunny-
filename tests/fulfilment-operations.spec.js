@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { onRequest } from "../functions/api/[[path]].ts";
+import { syncJob } from "../src/server/commerce/store.ts";
 import { workbookBridge } from "../src/server/commerce/workbook-bridge.ts";
 import { applyDispatchAction, dispatchOrder, orderStatusToken, publicOrder, tokenOrder } from "../src/server/commerce/dispatch.ts";
 
@@ -196,4 +197,36 @@ test("the workbook receives only operational fields, then acknowledges sync and 
   for (const mail of pending.alerts) await workbookBridge(db,config,{action:"complete",type:"email",id:mail.id,attempt:mail.attempt,delivered:true});
   expect(await workbookBridge(db,config,{action:"poll",emailReady:true})).toEqual({rows:[],alerts:[]});
   sqlite.close();
+});
+
+test("the private workbook updates one checkout row when payment is captured", async () => {
+  const fixture = database();
+  const { sqlite, db, insert } = fixture;
+  try {
+    checkout(fixture, "delivery");
+    insert("UPDATE checkout_requests SET snapshot=? WHERE id='request-fixture'", JSON.stringify({
+      checkoutContact: { name: "Fixture Customer", email: "buyer@example.com", submittedAt: 1796601600 },
+      campaign: { utm_source: "google", utm_medium: "cpc", gclid: "GoogleClick", gbraid: "IosClick" }
+    }));
+    insert("UPDATE orders SET provider_order_id='order_fixture', payment_status='PROCESSING', fulfilment_status='AWAITING_PAYMENT' WHERE id='order-fixture'");
+    await syncJob(db, "order", "order-fixture").run();
+    const pending = (await workbookBridge(db, {}, { action: "poll" })).rows[0];
+    expect(pending).toMatchObject({ tab: "Web Orders", row: 2 });
+    expect(pending.values).toHaveLength(31);
+    expect(pending.values[12]).toBe("Awaiting payment");
+    expect(pending.values.slice(14, 23)).toEqual([
+      "Fixture Customer", "buyer@example.com", "+910000000000", "2026-12-07 05:30", "", 1, "google", "cpc", ""
+    ]);
+    expect(pending.values.slice(27, 31)).toEqual(["GoogleClick", "IosClick", "", ""]);
+    await workbookBridge(db, {}, { action: "complete", type: "sheet", id: pending.id, attempt: pending.attempt });
+    insert("UPDATE orders SET payment_status='CAPTURED', fulfilment_status='CONFIRMED' WHERE id='order-fixture'");
+    insert("INSERT INTO payments(id,order_id,amount_paise,captured_at) VALUES ('pay_fixture','order-fixture',31300,1796601660)");
+    await syncJob(db, "order", "order-fixture").run();
+    const paid = (await workbookBridge(db, {}, { action: "poll" })).rows[0];
+    expect(paid.row).toBe(pending.row);
+    expect(paid.values[4]).toBe("CAPTURED");
+    expect(paid.values[18]).toBe("pay_fixture");
+  } finally {
+    sqlite.close();
+  }
 });

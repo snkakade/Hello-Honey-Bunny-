@@ -35,12 +35,30 @@ export const dispatchProjection = `SELECT o.id, COALESCE(q.id,o.id) AS reference
   w.owner,CASE WHEN o.fulfilment_status IN ('REQUESTED','FAILED_DELIVERY') OR w.stage='STOPPED'
   OR EXISTS (SELECT 1 FROM customer_order_messages m WHERE m.order_id=o.id AND m.state='REVIEW')
   THEN 'Needs action'
+  WHEN o.fulfilment_status='AWAITING_PAYMENT' THEN 'Awaiting payment'
   WHEN o.fulfilment_status IN ('CONFIRMED','OUT_FOR_DELIVERY') THEN
     CASE WHEN q.service_date IS NULL OR q.service_date<date('now','+330 minutes') THEN 'Needs action'
     WHEN q.service_date=date('now','+330 minutes') THEN 'Today'
     WHEN q.service_date=date('now','+330 minutes','+1 day') THEN 'Tomorrow' ELSE 'Scheduled' END
   ELSE 'Closed' END AS queue,
-  strftime('%Y-%m-%d %H:%M',w.updated_at+19800,'unixepoch') AS updated_local
+  strftime('%Y-%m-%d %H:%M',w.updated_at+19800,'unixepoch') AS updated_local,
+  json_extract(q.snapshot,'$.checkoutContact.name') AS customer_name,
+  json_extract(q.snapshot,'$.checkoutContact.email') AS customer_email,
+  CASE WHEN json_extract(q.snapshot,'$.checkoutContact.name') IS NOT NULL THEN q.phone END AS customer_phone,
+  strftime('%Y-%m-%d %H:%M',json_extract(q.snapshot,'$.checkoutContact.submittedAt'),'unixepoch','+330 minutes') AS order_placed_local,
+  (SELECT p.id FROM payments p WHERE p.order_id=o.id ORDER BY p.captured_at,p.id LIMIT 1) AS provider_payment_id,
+  (SELECT SUM(i.quantity) FROM order_items i WHERE i.order_id=o.id) AS quantity,
+  json_extract(q.snapshot,'$.campaign.utm_source') AS utm_source,
+  json_extract(q.snapshot,'$.campaign.utm_medium') AS utm_medium,
+  json_extract(q.snapshot,'$.campaign.utm_campaign') AS utm_campaign,
+  json_extract(q.snapshot,'$.campaign.utm_id') AS utm_id,
+  json_extract(q.snapshot,'$.campaign.utm_content') AS utm_content,
+  json_extract(q.snapshot,'$.campaign.utm_term') AS utm_term,
+  json_extract(q.snapshot,'$.campaign.placement') AS placement,
+  json_extract(q.snapshot,'$.campaign.gclid') AS gclid,
+  json_extract(q.snapshot,'$.campaign.gbraid') AS gbraid,
+  json_extract(q.snapshot,'$.campaign.wbraid') AS wbraid,
+  json_extract(q.snapshot,'$.campaign.fbclid') AS fbclid
   FROM orders o LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id
   LEFT JOIN fulfilment_work w ON w.order_id=o.id WHERE o.id=?`;
 

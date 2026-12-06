@@ -1,4 +1,4 @@
-import { analyticsContext, checkoutCampaignContext } from "./analytics-context";
+import { adClickKeys, analyticsContext, campaignParameters, checkoutCampaignContext } from "./analytics-context";
 
 const analytics = window.hhbAnalytics;
 const checkoutEcommerceEvents = new Set(["add_to_cart", "begin_checkout", "add_shipping_info", "add_payment_info"]);
@@ -69,10 +69,18 @@ if (analytics) {
   analytics.checkoutAdClicks = () => {
     if (choices?.advertising !== true) return {};
     const { searchParams } = new URL(campaignContext().page_location);
-    return Object.fromEntries(["gclid", "fbclid"].flatMap(key => {
+    return Object.fromEntries(adClickKeys.flatMap(key => {
       const value = searchParams.get(key);
       return value ? [[key, value]] : [];
     }));
+  };
+  analytics.checkoutOrderAttribution = () => {
+    const analyticsAllowed = choices?.analytics === true;
+    const advertisingAllowed = choices?.advertising === true;
+    if (!analyticsAllowed && !advertisingAllowed) return undefined;
+    const { searchParams } = new URL(campaignContext().page_location);
+    const campaign = Object.fromEntries(campaignParameters(searchParams, advertisingAllowed, analyticsAllowed));
+    return { analytics: analyticsAllowed, advertising: advertisingAllowed, campaign };
   };
   const pagePath = isMissingPage ? "/404" : location.pathname.replace(/\/$/, "") || "/";
   const groups = {
