@@ -9,8 +9,9 @@ export const oneOffMilkPrices = trialPacks.map(({ size, price }) => `${size} ₹
 
 export const subscriptionSizes = [500, 1000] as const;
 export const subscriptionFrequencies = [
-  { id: "daily", label: "Daily", deliveries: 28 },
-  { id: "alternate_days", label: "Alternate days", deliveries: 14 }
+  { id: "daily", label: "Daily", deliveries: 28, planCode: "D28" },
+  { id: "alternate_days", label: "Alternate days", deliveries: 14, planCode: "A14" },
+  { id: "twice_weekly", label: "Twice a week", deliveries: 8, planCode: "W8" }
 ] as const;
 
 export type SubscriptionSize = (typeof subscriptionSizes)[number];
@@ -19,19 +20,22 @@ export type TrialSelection =
   | { kind: "one_off"; size: (typeof trialPacks)[number]["size"] }
   | { kind: "subscription"; sizeMl: SubscriptionSize; frequency: SubscriptionFrequency };
 
-// Approved milk prices in paise per four-week cycle, before delivery.
-type SubscriptionRates = Partial<Record<SubscriptionSize, Partial<Record<SubscriptionFrequency, number>>>>;
-const subscriptionRates: SubscriptionRates = {
-  500: { daily: 644000, alternate_days: 322000 },
-  1000: { daily: 896000, alternate_days: 448000 }
-};
+// Approved milk prices in paise per delivery, before delivery fees.
+const subscriptionMilkPerDrop = { 500: 23000, 1000: 32000 } as const;
 
-export function subscriptionQuote(sizeMl: SubscriptionSize, frequency: SubscriptionFrequency, rates = subscriptionRates) {
+export function subscriptionPlanId(sizeMl: SubscriptionSize, frequency: SubscriptionFrequency) {
+  const schedule = subscriptionFrequencies.find(option => option.id === frequency)!;
+  return `HHB-${sizeMl}-${schedule.planCode}-V1` as const;
+}
+
+// Optional milk price overrides in paise per four-week cycle.
+type SubscriptionRates = Partial<Record<SubscriptionSize, Partial<Record<SubscriptionFrequency, number>>>>;
+export function subscriptionQuote(sizeMl: SubscriptionSize, frequency: SubscriptionFrequency, rates?: SubscriptionRates) {
   const schedule = subscriptionFrequencies.find(option => option.id === frequency);
   if (!schedule || !subscriptionSizes.includes(sizeMl)) throw new Error("Unknown subscription option");
   const oneOff = trialPacks.find(pack => pack.ml === sizeMl);
   const comparisonPaise = oneOff ? oneOff.price * 100 * schedule.deliveries : null;
-  const rate = rates[sizeMl]?.[frequency];
+  const rate = rates ? rates[sizeMl]?.[frequency] : subscriptionMilkPerDrop[sizeMl] * schedule.deliveries;
   const pricePaise = typeof rate === "number" && Number.isSafeInteger(rate) && rate > 0 ? rate : null;
   const deliveryPaise = schedule.deliveries * subscriptionDeliveryPaise;
   return {

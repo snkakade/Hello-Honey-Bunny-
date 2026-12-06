@@ -1,6 +1,7 @@
+import { subscriptionFrequencies, subscriptionPlanId, subscriptionSizes } from "../../data/trial";
+
 export const productIds = ["MILK-500", "MILK-1L"] as const;
 export type ProductId = typeof productIds[number];
-export const planIds = ["HHB-500-D28-V1", "HHB-500-A14-V1", "HHB-1000-D28-V1", "HHB-1000-A14-V1"] as const;
 export const pinPattern = /^[1-9][0-9]{5}$/;
 
 type Row = unknown[];
@@ -25,19 +26,19 @@ export function parsePricing(rows: Row[], exportRows: Row[]) {
     if (row?.[0] !== "Fresh goat milk" || row[1] !== packs[index]) throw new Error("Invalid product row");
     return { id, label: row[1], unitPaise: toPaise(row[2]), milkPerDrop: toPaise(row[3]), deliveryPerDrop: toPaise(row[4]) };
   });
-  const plans = planIds.map((id, index) => {
-    const product = products[Math.floor(index / 2)];
-    const daily = index % 2 === 0;
-    const frequency = daily ? "daily" : "alternate_days";
-    const drops = daily ? 28 : 14;
-    const row = rows[index + 9];
+  const plans = subscriptionSizes.flatMap((size, index) => subscriptionFrequencies.map((schedule, scheduleIndex) => {
+    const product = products[index];
+    const { id: frequency, deliveries: drops, label } = schedule;
     const amountPaise = drops * (product.milkPerDrop + product.deliveryPerDrop);
-    if (row?.[0] !== product.label || row[1] !== (daily ? "Daily" : "Alternate days") || row[2] !== drops ||
-      toPaise(row[3]) !== product.milkPerDrop || toPaise(row[4]) !== product.deliveryPerDrop ||
-      toPaise(row[5]) !== drops * product.milkPerDrop || toPaise(row[6]) !== drops * product.deliveryPerDrop ||
-      toPaise(row[7]) !== amountPaise) throw new Error("Invalid subscription totals");
-    return { id, productId: product.id, frequency, drops, amountPaise };
-  });
+    if (frequency !== "twice_weekly") {
+      const row = rows[9 + index * 2 + scheduleIndex];
+      if (row?.[0] !== product.label || row[1] !== label || row[2] !== drops ||
+        toPaise(row[3]) !== product.milkPerDrop || toPaise(row[4]) !== product.deliveryPerDrop ||
+        toPaise(row[5]) !== drops * product.milkPerDrop || toPaise(row[6]) !== drops * product.deliveryPerDrop ||
+        toPaise(row[7]) !== amountPaise) throw new Error("Invalid subscription totals");
+    }
+    return { id: subscriptionPlanId(size, frequency), productId: product.id, frequency, drops, amountPaise };
+  }));
   const fees = new Map<string, number>();
   for (const [rawPin, fee] of exportRows.slice(1)) {
     if (rawPin === undefined && fee === undefined) continue;

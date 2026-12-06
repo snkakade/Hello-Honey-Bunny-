@@ -1,16 +1,24 @@
 import { acknowledgeBrowserPurchase, claimSubscriptionBrowserPurchase, hasServerMeasurement, storeCheckoutAttribution, type CheckoutMeasurementEnv } from "./checkout-measurement";
 import { fullDeliveryAddress } from "./fulfilment";
-import { planIds, pinPattern } from "./pricing";
+import { pinPattern } from "./pricing";
 import { razorpay, razorpayConfig, verifySignature } from "./razorpay";
 import { reconcileSubscriptionPayment, subscriptionBy, verifySubscriptionProvider } from "./reconcile";
 import { readPricing, type PricingEnv } from "./sheets";
 import { nowSeconds, statement, syncJob, type CommerceDb } from "./store";
 
-const planNames = ["500_DAILY", "500_ALTERNATE", "1000_DAILY", "1000_ALTERNATE"] as const;
-const livePlans = ["plan_U6hppXK3kMniHp", "plan_U6hqG9sXjZSpqD", "plan_U6hqYF5MKVWT8M", "plan_U6hqy8xCHqk783"];
+// Plan IDs are account-scoped Razorpay references. Checkout validates the amount and cadence before authorization.
+const providerPlans = {
+  "HHB-500-D28-V1": { key: "500_DAILY", live: "plan_U6hppXK3kMniHp" },
+  "HHB-500-A14-V1": { key: "500_ALTERNATE", live: "plan_U6hqG9sXjZSpqD" },
+  "HHB-1000-D28-V1": { key: "1000_DAILY", live: "plan_U6hqYF5MKVWT8M" },
+  "HHB-1000-A14-V1": { key: "1000_ALTERNATE", live: "plan_U6hqy8xCHqk783" },
+  "HHB-500-W8-V1": { key: "500_TWICE_WEEKLY", live: "plan_U8sT0XRgncKdTa" },
+  "HHB-1000-W8-V1": { key: "1000_TWICE_WEEKLY", live: "plan_U8sZ0IlMlXwjwY" }
+} as const;
+type PlanKey = (typeof providerPlans)[keyof typeof providerPlans]["key"];
 
 export type SubscriptionCheckoutEnv = CheckoutMeasurementEnv & PricingEnv & Parameters<typeof razorpayConfig>[0]
-  & Partial<Record<`RAZORPAY_${"TEST" | "LIVE"}_PLAN_${typeof planNames[number]}`, string>>
+  & Partial<Record<`RAZORPAY_${"TEST" | "LIVE"}_PLAN_${PlanKey}`, string>>
   & { CHECKOUT_ENABLED?: string; SUBSCRIPTIONS_ENABLED?: string; SUBSCRIPTION_TOTAL_COUNT?: string };
 
 const unavailable = () => Response.json({ error: "Subscription checkout is temporarily unavailable. Please try again." }, { status: 503 });
@@ -25,14 +33,15 @@ export async function subscriptionCheckout(route: string, body: Record<string, u
   }
 
   if (typeof body.pinCode !== "string" || !pinPattern.test(body.pinCode)) return invalid("Enter a valid delivery PIN code.");
-  const planIndex = planIds.findIndex(id => id === body.planId);
-  if (planIndex === -1) return invalid("Choose a subscription plan.");
+  const planId = body.planId;
+  if (typeof planId !== "string" || !Object.hasOwn(providerPlans, planId)) return invalid("Choose a subscription plan.");
   const pricing = await readPricing(env, route === "options");
   if (!pricing.fees.has(body.pinCode)) return route === "options"
     ? reply({ eligible: false, enabled: false })
     : invalid("Online subscription checkout is unavailable for this PIN.", 409);
 
-  const plan = pricing.plans[planIndex];
+  const plan = pricing.plans.find(item => item.id === planId);
+  if (!plan) return unavailable();
   const product = pricing.products.find(item => item.id === plan.productId)!;
   const details = {
     planId: plan.id, drops: plan.drops, totalPaise: plan.amountPaise,
@@ -46,7 +55,8 @@ export async function subscriptionCheckout(route: string, body: Record<string, u
   try { config = razorpayConfig(env); }
   catch { return route === "options" ? reply({ eligible: true, enabled: false, ...details }) : unavailable(); }
   const tag = config.mode === "live" ? "LIVE" : "TEST";
-  const providerPlanId = env[`RAZORPAY_${tag}_PLAN_${planNames[planIndex]}`] ?? (config.mode === "live" ? livePlans[planIndex] : undefined);
+  const mapping = providerPlans[planId as keyof typeof providerPlans];
+  const providerPlanId = env[`RAZORPAY_${tag}_PLAN_${mapping.key}`] ?? (config.mode === "live" ? mapping.live : undefined);
   if (!config.webhookSecret || !providerPlanId || !/^plan_[A-Za-z0-9]+$/.test(providerPlanId)) {
     return route === "options" ? reply({ eligible: true, enabled: false, ...details }) : unavailable();
   }

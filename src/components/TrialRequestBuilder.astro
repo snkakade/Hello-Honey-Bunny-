@@ -86,7 +86,7 @@ const fallback = whatsappUrl(whatsAppOnly
   import { trackCheckoutOnce } from "../scripts/razorpay-checkout";
   import { scrollToSection } from "../scripts/page-scroll";
   import {
-    formatTrialPrice, subscriptionFrequencies, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks,
+    formatTrialPrice, subscriptionFrequencies, subscriptionPlanId, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks,
     type TrialSelection
   } from "../data/trial";
 
@@ -172,7 +172,7 @@ const fallback = whatsappUrl(whatsAppOnly
     const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
     let planLookup: AbortController | undefined;
     const planIdFor = (order: Extract<TrialSelection, { kind: "subscription" }>) =>
-      `HHB-${order.sizeMl}-${order.frequency === "daily" ? "D28" : "A14"}-V1`;
+      subscriptionPlanId(order.sizeMl, order.frequency);
     const updateDeliveryEligibility = async () => {
       const pin = pinInput.value.trim();
       const revision = ++lookupRevision;

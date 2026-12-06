@@ -1,4 +1,4 @@
-import { trialDeliveryWindow } from "../../data/trial";
+import { trialDeliveryWindow, type SubscriptionFrequency } from "../../data/trial";
 import { cycleDates } from "./fulfilment";
 import { capturedPayment, razorpay, razorpayConfig, type ProviderPayment } from "./razorpay";
 import { audit, nowSeconds, statement, syncJob, type CommerceDb, type Order } from "./store";
@@ -6,7 +6,7 @@ import { audit, nowSeconds, statement, syncJob, type CommerceDb, type Order } fr
 type Config = ReturnType<typeof razorpayConfig>;
 export type Subscription = {
   id: string; customer_id: string; provider_subscription_id: string | null; agreed_paise: number;
-  frequency: "daily" | "alternate_days"; provider_plan_id: string | null; mandate_status: string;
+  frequency: SubscriptionFrequency; provider_plan_id: string | null; mandate_status: string;
 };
 type ProviderSubscription = {
   id: string; plan_id: string; status: string;

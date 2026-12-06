@@ -246,6 +246,8 @@ test("subscription choices show a four-week total and bottle-return credit and h
   await expect(size).toBeVisible();
 
   for (const [pack, cadence, count, total] of [
+    ["500", "twice_weekly", 8, "₹1,960"],
+    ["1000", "twice_weekly", 8, "₹2,680"],
     ["500", "daily", 28, "₹6,860"],
     ["500", "alternate_days", 14, "₹3,430"],
     ["1000", "daily", 28, "₹9,380"],
@@ -276,18 +278,21 @@ test("subscription choices show a four-week total and bottle-return credit and h
   expect(message).toContain("Delivery PIN: 411008");
 });
 
-test("sheet-listed subscription opens a Razorpay mandate with the selected plan", async ({ page }) => {
+test("sheet-listed twice-weekly subscription opens a Razorpay mandate with the selected plan", async ({ page }) => {
   await page.route("**/api/address-search", route => route.fulfill({ json: { key: "fixture" } }));
   await page.route("https://maps.googleapis.com/maps/api/js?**", route => route.fulfill({
     contentType: "application/javascript",
     body: googleAddressFixture("Fixture Building", "411005")
   }));
-  const options = { eligible: true, enabled: true, mode: "test", cycleCount: 6, drops: 14,
-    totalPaise: 343000, subtotalPaise: 322000, deliveryFeePaise: 21000 };
-  await page.route("**/api/subscription-checkout/options", route => route.fulfill({ json: options }));
+  const options = { eligible: true, enabled: true, mode: "test", cycleCount: 6, drops: 8,
+    totalPaise: 196000, subtotalPaise: 184000, deliveryFeePaise: 12000 };
+  await page.route("**/api/subscription-checkout/options", route => {
+    expect(route.request().postDataJSON()).toMatchObject({ planId: "HHB-500-W8-V1" });
+    return route.fulfill({ json: options });
+  });
   await page.route("**/api/subscription-checkout/create", route => {
     expect(route.request().postDataJSON()).toMatchObject({
-      planId: "HHB-500-A14-V1", pinCode: "411005", totalPaise: 343000, cycleCount: 6, accepted: true, name: "Fixture Customer", house: "Flat 2", mapLocation: "Fixture Building"
+      planId: "HHB-500-W8-V1", pinCode: "411005", totalPaise: 196000, cycleCount: 6, accepted: true, name: "Fixture Customer", house: "Flat 2", mapLocation: "Fixture Building"
     });
     return route.fulfill({ json: { subscriptionId: "fixture", providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" } });
   });
@@ -306,11 +311,11 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
   }));
   await page.goto("/try-fresh-goat-milk-in-pune");
   await page.getByRole("radio", { name: "Subscription" }).check();
-  await page.getByLabel("Frequency", { exact: true }).selectOption("alternate_days");
+  await page.getByLabel("Frequency", { exact: true }).selectOption("twice_weekly");
   await page.getByLabel("Delivery PIN code").fill("411016");
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   const panel = page.getByRole("region", { name: "Subscription checkout" });
-  await expect(panel).toContainText("₹3,430");
+  await expect(panel).toContainText("₹1,960");
   await expect(panel).toContainText("Delivery dates and time will be shared once order is confirmed");
   await expect(panel).not.toContainText(/automatic payments|Renewals\./);
   await panel.getByLabel("Full name").fill("Fixture Customer");

@@ -26,9 +26,9 @@ test("approved delivery is applied once to an immutable server-priced basket", (
   expect(() => calculateQuote(pricing, "411021", [{ productId: "PANEER-200", quantity: 1 }])).toThrow();
 });
 
-test("pricing rejects untrusted rows and validates all four subscription totals", () => {
+test("pricing rejects untrusted rows and validates subscription totals for every schedule", () => {
   const pricing = parsePricing(fixture.pricing, fixture.approvedDelivery);
-  expect(pricing.plans.map(plan => plan.amountPaise)).toEqual([686000, 343000, 938000, 469000]);
+  expect(pricing.plans.map(plan => plan.amountPaise)).toEqual([686000, 343000, 196000, 938000, 469000, 268000]);
   expect(() => parsePricing(fixture.pricing, [...fixture.approvedDelivery, ["411021", 109]])).toThrow();
   expect(() => parsePricing(fixture.pricing, [["pin_code","delivery_fee_inr"], ["bad", 100]])).toThrow();
   expect(() => parsePricing(fixture.pricing, [["pin_code","delivery_fee_inr"], ["411021", 0]])).toThrow();
@@ -53,13 +53,16 @@ test("signature verification distinguishes Razorpay flows and live credentials",
   expect(capturedPayment({ status: "authorized", captured: false, order_id: "order_fixture", amount: 26500, currency: "INR" }, "order_fixture", 26500)).toBe(false);
 });
 
-test("paid subscription schedule spans 28 days with exactly 28 or 14 entitlements", () => {
+test("paid subscription schedule spans 28 days with exactly 28, 14 or 8 entitlements", () => {
   const daily = cycleDates("2026-12-20", "daily");
   const alternate = cycleDates("2026-12-20", "alternate_days");
   expect(daily.endExclusive).toBe("2027-01-17");
   expect(daily.dates).toHaveLength(28);
   expect(alternate.dates).toHaveLength(14);
   expect(alternate.dates.at(-1)).toBe("2027-01-15");
+  const twiceWeekly = cycleDates("2026-12-20", "twice_weekly");
+  expect(twiceWeekly.endExclusive).toBe("2027-01-17");
+  expect(twiceWeekly.dates).toEqual(["2026-12-20", "2026-12-23", "2026-12-27", "2026-12-30", "2027-01-03", "2027-01-06", "2027-01-10", "2027-01-13"]);
   expect(() => cycleDates("2027-02-29", "daily")).toThrow();
 });
 

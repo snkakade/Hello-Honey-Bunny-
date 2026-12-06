@@ -47,7 +47,7 @@ const crumbs = [{ name: "Home", path: "/" }, { name: "Goat Milk Subscription", p
                 <h4>{label}</h4>
                 <p><strong>{formatTrialPrice(quote.totalPaise)}</strong> / 4 weeks</p>
                 <p>{quote.deliveries} planned deliveries · {formatTrialPrice(quote.pricePaise)} milk + {formatTrialPrice(quote.deliveryPaise)} delivery</p>
-                <a class="button button-primary button-arrow" href={url} data-analytics-location="subscription_plan" data-subscription-plan={id} data-pack-size={pack.size} data-analytics-label={`Choose ${pack.size} ${label.toLowerCase()}`}>Choose {pack.size} {id === "daily" ? "daily" : "on alternate days"}</a>
+                <a class="button button-primary button-arrow" href={url} data-analytics-location="subscription_plan" data-subscription-plan={id} data-pack-size={pack.size} data-analytics-label={`Choose ${pack.size} ${label.toLowerCase()}`}>Choose {pack.size} {id === "alternate_days" ? "on alternate days" : label.toLowerCase()}</a>
               </div>)}
             </div>
           </article>)}

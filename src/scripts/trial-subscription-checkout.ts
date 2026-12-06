@@ -3,7 +3,9 @@ import { scrollToSection } from "./page-scroll";
 import { formatTrialPrice } from "../data/trial";
 import { checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type SubscriptionReply } from "./razorpay-checkout";
 
-type Selection = { pinCode: string; planId: string; sizeMl: number; frequency: "daily" | "alternate_days" };
+import type { SubscriptionFrequency } from "../data/trial";
+
+type Selection = { pinCode: string; planId: string; sizeMl: number; frequency: SubscriptionFrequency };
 type Options = {
   enabled: boolean; eligible: boolean; subtotalPaise: number; deliveryFeePaise: number;
   totalPaise: number; cycleCount: number; drops: number; mode: "test" | "live";
