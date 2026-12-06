@@ -112,7 +112,6 @@ if (panel && orderForm) {
     show("milk", formatTrialPrice(available.subtotalPaise));
     show("delivery", formatTrialPrice(available.deliveryFeePaise));
     show("total", total);
-    show("cycles", `Up to ${available.cycleCount} automatic payments through Razorpay.`);
     show("terms", `I authorize ${total} every four weeks for up to ${available.cycleCount} billing cycles through Razorpay.`);
     return pack;
   };

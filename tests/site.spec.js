@@ -310,6 +310,8 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   const panel = page.getByRole("region", { name: "Subscription checkout" });
   await expect(panel).toContainText("₹3,430");
+  await expect(panel).toContainText("Delivery dates and time will be shared once order is confirmed");
+  await expect(panel).not.toContainText(/automatic payments|Renewals\./);
   await panel.getByLabel("Full name").fill("Fixture Customer");
   await panel.getByLabel("Mobile number").fill("9990000000");
   const search = panel.getByRole("combobox", { name: "Search delivery address" });
