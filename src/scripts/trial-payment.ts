@@ -2,7 +2,7 @@ import { enableAddressSearch } from "./address-autocomplete";
 import { scrollToSection } from "./page-scroll";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
 import { formatTrialPrice, trialCollectionEstimate, trialDeliveryEstimate } from "../data/trial";
-import { analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, track, type PaymentReply } from "./razorpay-checkout";
+import { checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, type PaymentReply } from "./razorpay-checkout";
 
 type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L"; quantity: number };
 type Quote = {
@@ -147,7 +147,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     checking = true;
     refresh.disabled = true;
     try {
-      const next = await post<Quote>("guest-status", { refreshPayment: !silent, analyticsConsent: analyticsConsent() });
+      const next = await post<Quote>("guest-status", { refreshPayment: !silent });
       renderQuote(next);
     } catch (error) {
       if (!silent) status.textContent = error instanceof Error ? error.message : "Could not check the order. Please try again.";
@@ -161,7 +161,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
     if (testMode && next.mode) testMode.hidden = next.mode !== "test";
     const latest = quote?.state !== next.state || quote?.paymentStatus !== next.paymentStatus;
     quote = next;
-    if (next.purchase) track("purchase", next.purchase);
+    if (next.paymentStatus === "CAPTURED" && openCheckoutConfirmation(storageKey, access)) return;
     form.hidden = true;
     submit.hidden = true;
     const active = next.state === "pending" || next.state === "approved";
@@ -366,12 +366,11 @@ if (panel && orderForm && form && phone && address && house && addressField && c
           status.textContent = "Verifying payment…";
           try {
             const result = await post<{ status: string; purchase?: object; paymentType?: string; fulfilmentReview?: boolean }>("verify", {
-              ...payment, orderId: order.orderId, analyticsConsent: analyticsConsent()
+              ...payment, orderId: order.orderId
             }, credential);
             if (result.status === "CAPTURED" && result.paymentType) {
               track("add_payment_info", { ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise), payment_type: result.paymentType, shipping_tier: approved.method });
             }
-            if (result.purchase) track("purchase", result.purchase);
             if (result.status !== "CAPTURED") outcome("verification", "pending", approved.method);
             if (result.status === "CAPTURED") renderQuote({ ...approved, state: "recorded", paymentStatus: "CAPTURED", fulfilmentReview: result.fulfilmentReview });
             else status.textContent = "Payment is awaiting confirmation. Check the status before trying again.";
@@ -404,7 +403,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
 
   try { access = sessionStorage.getItem(storageKey) ?? ""; } catch {}
   if (access) {
-    void post<Quote>("guest-status", { analyticsConsent: analyticsConsent() }).then(next => { setOpen(true); renderQuote(next); }).catch(() => {
+    void post<Quote>("guest-status", {}).then(next => { setOpen(true); renderQuote(next); }).catch(() => {
       // Keep the capability after an outage so this tab can recover the request on reload.
       access = "";
     });

@@ -363,7 +363,7 @@ async function handle(request: Request, env: Env) {
   }
   if (post && route === "checkout/guest-status") {
     if (!guest) return unauthorized();
-    const { body: { refreshPayment, analyticsConsent } } = await getBody(request);
+    const { body: { refreshPayment, analyticsConsent, confirmationPage } } = await getBody(request);
     if (refreshPayment === true && guest.quote_id) {
       const order = await statement(db, "SELECT * FROM orders WHERE quote_id=?", guest.quote_id).first<Order>();
       if (order?.provider_order_id && !["CAPTURED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(order.payment_status)) {
@@ -387,7 +387,10 @@ async function handle(request: Request, env: Env) {
       !await hasServerMeasurement(db, env, guest.id)
       ? await statement(db, "SELECT id FROM orders WHERE quote_id=?", guest.quote_id).first<{ id: string }>() : null;
     const purchase = paidOrder ? await claimOrderBrowserPurchase(db, paidOrder.id).catch(() => undefined) : undefined;
-    return json({ ...status, purchase, mode: env.RAZORPAY_MODE ?? "test", ...(instant ? { instant: true } : {}) });
+    const dispatch = confirmationPage === true && status.paymentStatus === "CAPTURED"
+      ? await dispatchOrder(db, guest.id).catch(() => null) : null;
+    return json({ ...status, purchase, ...(dispatch ? { pickupMap: publicOrder(dispatch, env).pickupMap } : {}),
+      mode: env.RAZORPAY_MODE ?? "test", ...(instant ? { instant: true } : {}) });
   }
   const customer = guest
     ? guest.quote_id && await statement(db, "SELECT id FROM customers WHERE id=(SELECT customer_id FROM quotes WHERE id=?)", guest.quote_id)

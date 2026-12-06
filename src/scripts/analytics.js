@@ -56,6 +56,7 @@ if (analytics) {
   const groups = {
     "/": "home",
     "/try-fresh-goat-milk-in-pune": "buying_landing",
+    "/checkout-success": "buying_landing",
     "/fresh-goat-milk": "product",
     "/goat-milk-paneer": "product",
     "/products": "catalog",
@@ -261,7 +262,7 @@ if (analytics) {
   function syncMeasurement() {
     startGoogleTags();
     if (choices?.analytics === true) {
-      if (pageGroup === "buying_landing" && !vitalsRequested) {
+      if (pagePath.endsWith("/try-fresh-goat-milk-in-pune") && !vitalsRequested) {
         vitalsRequested = true;
         const startVitals = () => {
           if (!choices?.analytics) { vitalsRequested = false; return; }

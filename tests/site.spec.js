@@ -291,6 +291,7 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
     });
     return route.fulfill({ json: { subscriptionId: "fixture", providerSubscriptionId: "sub_fixture", keyId: "rzp_test_fixture" } });
   });
+  await page.route("**/api/subscription-checkout/status", route => route.fulfill({ json: { mandateStatus: "active", funded: true } }));
   await page.route("**/api/subscription-checkout/verify", route => {
     expect(route.request().postDataJSON()).toMatchObject({ razorpay_subscription_id: "sub_fixture" });
     return route.fulfill({ json: { mandateStatus: "active", funded: true } });
@@ -326,8 +327,8 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
   await panel.getByLabel("House name or house/flat number").fill("Flat 2");
   await panel.getByRole("checkbox", { name: /6 billing cycles/ }).check();
   await panel.getByRole("button", { name: "Subscribe with Razorpay" }).click();
-  await expect(panel.locator("[data-subscription-status]")).toContainText("Payment verified");
-  await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
+  await expect(page).toHaveURL(/\/checkout-success\?type=subscription$/);
+  await expect(page.getByRole("heading", { name: "Payment successful" })).toBeVisible();
 });
 
 test("one-off delivery applies both distance tiers and prorates beyond 10 km", () => {

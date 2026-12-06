@@ -1,3 +1,4 @@
+import { withBase } from "../config/site";
 export type PaymentReply = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
 export type SubscriptionReply = { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string };
 type CheckoutProvider = new (options: {
@@ -60,4 +61,15 @@ export async function checkoutAnalyticsIdentity() {
     const sessionId = Number(session);
     return { clientId, sessionId: Number.isSafeInteger(sessionId) && sessionId > 0 ? sessionId : undefined, advertising: choices?.advertising === true, personalization: choices?.personalization === true };
   } catch { return; }
+}
+
+
+export function openCheckoutConfirmation(key: string, access: string, subscription = false) {
+  try {
+    if (!access || sessionStorage.getItem(key) !== access) return false;
+    sessionStorage.setItem(`${key}_confirmed`, access);
+    sessionStorage.removeItem(key);
+  } catch { return false; }
+  window.location.assign(withBase(subscription ? "/checkout-success?type=subscription" : "/checkout-success"));
+  return true;
 }

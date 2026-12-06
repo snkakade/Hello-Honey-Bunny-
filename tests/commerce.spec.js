@@ -191,6 +191,8 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     state: "approved", instant: true, paymentStatus: "UNPAID", handoverAt: null
   };
   let access;
+  let checkoutEvents = [];
+  let purchaseClaimed = false;
   await page.route("**/api/checkout/guest-request", route => {
     access = route.request().headers().authorization;
     expect(access).toMatch(/^Bearer [a-f0-9]{64}$/);
@@ -201,15 +203,26 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   });
   await page.route("**/api/checkout/guest-status", route => {
     expect(route.request().headers().authorization).toBe(access);
-    return route.fulfill({ json: { ...quote, state: "approved", handoverAt: 1800000000 } });
+    if (!route.request().postDataJSON().confirmationPage) {
+      return route.fulfill({ json: { ...quote, state: "approved", handoverAt: 1800000000 } });
+    }
+    const purchase = purchaseClaimed ? undefined : {
+      transaction_id: "fixture", currency: "INR", value: 265, shipping: 0, shipping_tier: "courier",
+      items: [{ item_id: "MILK-500", quantity: 1, price: 265 }]
+    };
+    purchaseClaimed = true;
+    return route.fulfill({ json: { ...quote, state: "recorded", paymentStatus: "CAPTURED", handoverAt: 1800000000,
+      pickupMap: "https://maps.app.goo.gl/Fixture", purchase } });
   });
   await page.route("**/api/checkout/create-order", route => {
     expect(route.request().postDataJSON()).toEqual({ quoteId: "preview_request" });
     return route.fulfill({ json: { orderId: "fixture", providerOrderId: "order_fixture", keyId: "rzp_test_fixture", amount: 26500, currency: "INR" } });
   });
-  await page.route("**/api/checkout/verify", route => {
+  await page.route("**/api/checkout/verify", async route => {
     expect(route.request().postDataJSON()).toMatchObject({ razorpay_order_id: "order_fixture", razorpay_payment_id: "pay_fixture" });
-    return route.fulfill({ json: { status: "CAPTURED", paymentType: "upi", purchase: { transaction_id: "fixture", currency: "INR", value: 265, shipping: 0, payment_type: "upi", shipping_tier: "courier", items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] } } });
+    checkoutEvents = await page.evaluate(() => window.dataLayer.filter(e => e[0] === "event").map(e => Array.from(e)));
+    expect(await page.evaluate(() => window.__paymentOpened)).toEqual({ order: "order_fixture", amount: 26500 });
+    return route.fulfill({ json: { status: "CAPTURED", paymentType: "upi" } });
   });
 
   await page.goto("/try-fresh-goat-milk-in-pune");
@@ -239,17 +252,23 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await box.getByLabel("Mobile number").fill("9990000000");
   await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
   await box.getByRole("button", { name: "Pay with Razorpay" }).click();
-  await expect(box).toContainText("Payment verified.");
-  await expect(box.getByRole("button", { name: "Check status" })).toBeHidden();
-  expect(await page.evaluate(() => window.__paymentOpened)).toEqual({ order: "order_fixture", amount: 26500 });
-  await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune$/);
-  const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
+  await expect(page).toHaveURL(/checkout-success$/);
+  await expect(page.getByRole("heading", { name: "Payment successful" })).toBeVisible();
+  await expect(page.getByText(/Book your Porter when your order is ready/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open collection location" })).toHaveAttribute("href", "https://maps.app.goo.gl/Fixture");
+  const successEvents = await page.evaluate(() => window.dataLayer.filter(e => e[0] === "event").map(e => Array.from(e)));
+  const events = [...checkoutEvents, ...successEvents];
   expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
-    "checkout_eligibility", "begin_checkout", "checkout_form_ready", "checkout_fulfilment_select", "add_shipping_info", "checkout_payment_open", "add_payment_info", "purchase"
+    "checkout_eligibility", "add_to_cart", "begin_checkout", "checkout_form_ready", "checkout_fulfilment_select", "add_shipping_info", "checkout_payment_open", "purchase"
   ]));
   expect(events.find(entry => entry[1] === "add_shipping_info")[2]).toMatchObject({ shipping_tier: "courier", currency: "INR", value: 265 });
-  expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({ shipping: 0, payment_type: "upi", transaction_id: "fixture" });
+  expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({ shipping: 0, transaction_id: "fixture" });
   expect(JSON.stringify(events)).not.toMatch(/411008|9990000000|preview_request|pay_fixture|order_fixture/);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Payment successful" })).toBeVisible();
+  expect(await page.evaluate(() => window.dataLayer.some(e => e[0] === "event" && e[1] === "purchase"))).toBe(false);
+  await page.getByRole("link", { name: "Back to the buying page" }).click();
+  await expect(page.getByRole("button", { name: "Check delivery PIN code" })).toBeVisible();
 });
 
 test("unlisted PIN keeps WhatsApp and a listed PIN can review prices with payments disabled", async ({ page }) => {

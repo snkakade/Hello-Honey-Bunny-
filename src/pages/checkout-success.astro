@@ -1,0 +1,92 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { withBase } from "../config/site";
+---
+<BaseLayout title="Payment confirmation | Hello Honey Bunny" description="Check your payment and handover instructions." canonicalPath="/checkout-success" noindex>
+  <main id="main" class="section">
+    <div class="narrow">
+      <h1 id="payment-heading">Payment confirmation</h1>
+      <p id="payment-result" class="lede" role="status">Checking your payment…</p>
+      <section id="handover-details" class="feature" aria-labelledby="handover-heading" hidden>
+        <h2 id="handover-heading">Your order</h2>
+        <p id="handover-instructions"></p>
+        <p id="payment-reference"></p>
+        <p id="handover-time" hidden></p>
+        <a id="handover-map" class="button button-secondary" rel="noreferrer" hidden>Open collection location</a>
+      </section>
+      <p><a class="text-link" href={withBase("/try-fresh-goat-milk-in-pune")}>Back to the buying page</a></p>
+      <button id="payment-refresh" class="button button-secondary" type="button" hidden>Refresh payment status</button>
+    </div>
+  </main>
+</BaseLayout>
+
+<script>
+  import "../scripts/analytics.js";
+  import { analyticsConsent, track } from "../scripts/razorpay-checkout";
+  import { formatTrialPrice } from "../data/trial";
+
+  const subscription = new URLSearchParams(location.search).get("type") === "subscription";
+  const key = subscription ? "hhb_subscription_checkout_confirmed" : "hhb_checkout_session_confirmed";
+  const heading = document.querySelector("#payment-heading")!;
+  const result = document.querySelector("#payment-result")!;
+  const handover = document.querySelector<HTMLElement>("#handover-details")!;
+  const instructions = document.querySelector("#handover-instructions")!;
+  const reference = document.querySelector("#payment-reference")!;
+  const time = document.querySelector<HTMLElement>("#handover-time")!;
+  const map = document.querySelector<HTMLAnchorElement>("#handover-map")!;
+  const refresh = document.querySelector<HTMLButtonElement>("#payment-refresh")!;
+  async function checkPayment(refreshPayment = false) {
+    let credential = "";
+    try { credential = sessionStorage.getItem(key) ?? ""; } catch {}
+    if (!credential) {
+      result.textContent = "Open your payment confirmation in the browser tab you used to order.";
+      return;
+    }
+    refresh.disabled = true;
+    try {
+      const response = await fetch(subscription ? "/api/subscription-checkout/status" : "/api/checkout/guest-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential}` },
+        body: JSON.stringify({ analyticsConsent: analyticsConsent(), confirmationPage: true, refreshPayment }),
+        signal: AbortSignal.timeout(24000)
+      });
+      if (!response.ok) throw new Error("Payment status unavailable");
+      const order = await response.json();
+      const confirmed = subscription ? order.funded === true : order.paymentStatus === "CAPTURED";
+      heading.textContent = confirmed ? "Payment successful" : "Payment confirmation";
+      handover.hidden = !confirmed;
+      if (!confirmed) {
+        result.textContent = order.paymentStatus === "REFUNDED" ? "Your payment has been refunded."
+          : order.paymentStatus === "PARTIALLY_REFUNDED" ? "A partial refund has been recorded."
+          : "Payment is awaiting confirmation. Check the status before trying another payment.";
+        return;
+      }
+      if (order.purchase) track("purchase", order.purchase);
+      result.textContent = subscription ? "Your first subscription payment is confirmed." : "Your payment is confirmed.";
+      if (subscription) {
+        instructions.textContent = "We’ll share your first delivery date and time once your order is confirmed.";
+        return;
+      }
+      reference.textContent = `Order reference ${order.requestId} · ${formatTrialPrice(order.totalPaise)} paid`;
+      instructions.textContent = order.fulfilmentReview ? "We’ll contact you to confirm availability and the next steps."
+        : order.method === "pickup" ? "Collect in Baner, Pune. Bring this order reference when your order is ready."
+        : order.method === "courier" ? "Book your Porter when your order is ready. Share the Baner collection location and order reference with your driver."
+        : "We’ll share your delivery window once it’s confirmed.";
+      time.hidden = order.fulfilmentReview || !order.handoverAt;
+      if (!time.hidden) time.textContent = new Intl.DateTimeFormat("en-IN", {
+        dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata"
+      }).format(order.handoverAt * 1000);
+      const locationReady = !order.fulfilmentReview && /^https:\/\/maps\.app\.goo\.gl\/[A-Za-z0-9]+$/.test(order.pickupMap ?? "");
+      map.hidden = !locationReady;
+      if (locationReady) map.href = order.pickupMap;
+      else map.removeAttribute("href");
+    } catch {
+      result.textContent = "We couldn’t check your payment just now. Try refreshing the status.";
+    } finally {
+      refresh.hidden = false;
+      refresh.disabled = false;
+    }
+  }
+  refresh.addEventListener("click", () => { void checkPayment(true); });
+  void checkPayment();
+</script>

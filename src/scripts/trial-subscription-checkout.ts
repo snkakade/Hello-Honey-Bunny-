@@ -1,7 +1,7 @@
 import { enableAddressSearch } from "./address-autocomplete";
 import { scrollToSection } from "./page-scroll";
 import { formatTrialPrice } from "../data/trial";
-import { analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, track, type SubscriptionReply } from "./razorpay-checkout";
+import { checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, type SubscriptionReply } from "./razorpay-checkout";
 
 type Selection = { pinCode: string; planId: string; sizeMl: number; frequency: "daily" | "alternate_days" };
 type Options = {
@@ -155,7 +155,7 @@ if (panel && orderForm) {
 
   function render(result: Status) {
     if (result.funded) {
-      if (result.purchase) track("purchase", result.purchase);
+      if (openCheckoutConfirmation(storageKey, access, true)) return;
       form.hidden = true;
       check.hidden = true;
       status.textContent = "Payment verified. We’ll confirm your first delivery date and window.";
@@ -203,7 +203,7 @@ if (panel && orderForm) {
         form.hidden = true;
         status.textContent = "Verifying your subscription…";
         try {
-          render(await post<Status>("verify", { ...payment, analyticsConsent: analyticsConsent() }));
+          render(await post<Status>("verify", { ...payment }));
           outcome("subscription_verification", "verified");
         } catch {
           check.hidden = false;
@@ -245,7 +245,7 @@ if (panel && orderForm) {
     if (!access || busy) return;
     setBusy(true);
     try {
-      const next = await post<Status>("status", { analyticsConsent: analyticsConsent() });
+      const next = await post<Status>("status", {});
       if (next.checkout) {
         await openMandate(next.checkout);
         return;
@@ -262,7 +262,7 @@ if (panel && orderForm) {
     setOpen(false);
   });
   try { access = sessionStorage.getItem(storageKey) ?? ""; } catch {}
-  if (access) void post<Status>("status", { analyticsConsent: analyticsConsent() }).then(result => {
+  if (access) void post<Status>("status", {}).then(result => {
     if (!orderForm.hidden && !submitted) {
       submitted = true;
       setOpen(true);
