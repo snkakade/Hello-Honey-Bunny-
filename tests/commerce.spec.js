@@ -227,7 +227,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     return route.fulfill({ json: { status: "CAPTURED", paymentType: "upi" } });
   });
 
-  await page.goto("/try-fresh-goat-milk-in-pune");
+  await page.goto("/try-fresh-goat-milk-in-pune?utm_source=Google&utm_medium=CPC&utm_campaign=Fresh+Milk&utm_content=Pune+West&utm_term=goat+milk&placement=example.com&pin=411008");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
   await page.getByLabel("Delivery PIN code").fill("411008");
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
@@ -235,6 +235,9 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(page.locator("#trial-form")).not.toContainText(/₹48|₹313/);
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   const box = page.locator("#trial-online-payment");
+  await expect(box).toBeVisible();
+  await box.getByRole("button", { name: "Back to pack" }).click();
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
   await expect(box).toBeVisible();
   await expect(box).not.toContainText("Safe payment through Razorpay.");
   await expect(box).toContainText(/Estimated (today|later today|tomorrow|within 2 hours)/);
@@ -290,6 +293,14 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(events.find(entry => entry[1] === "begin_checkout")[2]).toMatchObject({ click_text: "Pay Now" });
   expect(events.find(entry => entry[1] === "add_shipping_info")[2]).toMatchObject({ shipping_tier: "courier", currency: "INR", value: 265 });
   expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({ shipping: 0, transaction_id: "fixture" });
+  const attribution = events.find(entry => entry[1] === "purchase")[2];
+  const campaignUrl = new URL(attribution.page_location);
+  expect(campaignUrl.pathname).toBe("/checkout-success");
+  expect(Object.fromEntries(campaignUrl.searchParams)).toEqual({
+    utm_source: "Google", utm_medium: "CPC", utm_campaign: "Fresh Milk", utm_content: "Pune West",
+    utm_term: "goat milk", placement: "example.com"
+  });
+  expect(attribution.ad_placement).toBe("example.com");
   const purchaseLayer = await page.evaluate(() => {
     const index = window.dataLayer.findIndex(entry => entry.event === "purchase");
     return { clear: window.dataLayer[index - 1], purchases: window.dataLayer.filter(entry => entry.event === "purchase") };

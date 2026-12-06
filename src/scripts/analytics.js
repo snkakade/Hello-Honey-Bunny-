@@ -1,4 +1,4 @@
-import { analyticsContext } from "./analytics-context";
+import { analyticsContext, checkoutCampaignContext } from "./analytics-context";
 
 const analytics = window.hhbAnalytics;
 
@@ -51,7 +51,13 @@ if (analytics) {
   const isMissingPage = canonicalPath && new URL(canonicalPath).pathname === "/404";
   const landingUrl = isMissingPage ? new URL("/404", location.origin) : location.href;
   const landingReferrer = document.referrer;
-  const context = () => analyticsContext(landingUrl, landingReferrer, choices?.advertising === true);
+  const context = () => {
+    const includeAdClick = choices?.advertising === true;
+    const base = analyticsContext(landingUrl, landingReferrer, includeAdClick);
+    if (choices?.analytics !== true) return base;
+    try { return checkoutCampaignContext(base, window.sessionStorage, includeAdClick); }
+    catch { return base; }
+  };
   const pagePath = isMissingPage ? "/404" : location.pathname.replace(/\/$/, "") || "/";
   const groups = {
     "/": "home",
@@ -74,7 +80,8 @@ if (analytics) {
   const track = (name, parameters = {}) => {
     if (choices?.analytics !== true || typeof window.gtag !== "function") return false;
     const clean = Object.fromEntries(Object.entries(parameters).filter(([, value]) => value !== undefined && value !== null && value !== ""));
-    window.gtag("event", name, { ...clean, ...context(), page_path: pagePath, content_group: pageGroup });
+    window.gtag("event", name, { ...clean, ...context(), page_path: pagePath, content_group: pageGroup,
+      ...(name === "add_to_cart" ? { send_to: analytics.measurementId } : {}) });
     return true;
   };
   window.hhbTrack = track;

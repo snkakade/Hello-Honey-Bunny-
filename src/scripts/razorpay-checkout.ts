@@ -44,15 +44,23 @@ export const track = (event: string, data: object) => {
 };
 
 
-const funnelEvents = new Map<string, string>();
+const funnelEvents = new Map<string, Set<string>>();
 
 export function trackCheckoutOnce(event: "add_to_cart" | "begin_checkout", key: string, data: object) {
   const storageKey = `hhb_funnel_${event}`;
-  if (funnelEvents.get(event) === key) return;
-  try { if (sessionStorage.getItem(storageKey) === key) return; } catch {}
-  if (!track(event, data)) return;
-  funnelEvents.set(event, key);
-  try { sessionStorage.setItem(storageKey, key); } catch {}
+  let seen = funnelEvents.get(event) ?? new Set<string>();
+  try {
+    const saved = sessionStorage.getItem(storageKey);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      const keys = Array.isArray(parsed) && parsed.every(key => typeof key === "string") ? parsed : [saved];
+      seen = new Set([...seen, ...keys]);
+    }
+  } catch { /* Fall back to in-memory deduplication. */ }
+  if (seen.has(key) || !track(event, data)) return;
+  seen.add(key);
+  funnelEvents.set(event, seen);
+  try { sessionStorage.setItem(storageKey, JSON.stringify([...seen])); } catch {}
 }
 
 export async function checkoutAnalyticsIdentity() {
@@ -83,6 +91,7 @@ export function openCheckoutConfirmation(key: string, access: string, subscripti
     sessionStorage.removeItem("hhb_funnel_add_to_cart");
     sessionStorage.removeItem("hhb_funnel_begin_checkout");
   } catch { return false; }
+  funnelEvents.clear();
   window.location.assign(withBase(subscription ? "/checkout-success?type=subscription" : "/checkout-success"));
   return true;
 }

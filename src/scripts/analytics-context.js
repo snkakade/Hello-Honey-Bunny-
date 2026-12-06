@@ -1,5 +1,5 @@
 // Keep campaign attribution while dropping form parameters and cross-site paths.
-const campaignKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term", "gclid", "gbraid", "wbraid"];
+const campaignKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term", "placement", "gclid", "gbraid", "wbraid"];
 const campaignValue = /^[a-z0-9 _+.~-]{1,100}$/i;
 
 export function analyticsContext(location, referrer, includeAdClick = false) {
@@ -8,7 +8,7 @@ export function analyticsContext(location, referrer, includeAdClick = false) {
   for (const key of campaignKeys) {
     const value = page.searchParams.get(key);
     if (!value) continue;
-    if (key.startsWith("utm_")) {
+    if (key.startsWith("utm_") || key === "placement") {
       if (!campaignValue.test(value) || /(?:\d[ .+~-]*){7,}/.test(value)) continue;
     } else if (!includeAdClick || !/^[a-z0-9_-]{1,256}$/i.test(value)) continue;
     cleanLocation.searchParams.set(key, value);
@@ -24,4 +24,26 @@ export function analyticsContext(location, referrer, includeAdClick = false) {
     } catch { /* Browsers may omit referrer data. */ }
   }
   return { page_location: cleanLocation.href, page_referrer: cleanReferrer };
+}
+
+
+const checkoutCampaignKey = "hhb_checkout_campaign";
+const checkoutCampaignLifetime = 30 * 60 * 1000;
+
+export function checkoutCampaignContext(context, storage, includeAdClick) {
+  const page = new URL(context.page_location);
+  if (!/\/(try-fresh-goat-milk-in-pune|checkout-success)\/?$/.test(page.pathname)) return context;
+
+  try {
+    if (page.search && /\/try-fresh-goat-milk-in-pune\/?$/.test(page.pathname)) {
+      storage.setItem(checkoutCampaignKey, JSON.stringify({ search: page.search, time: Date.now() }));
+    } else if (!page.search) {
+      const saved = JSON.parse(storage.getItem(checkoutCampaignKey) || "null");
+      if (saved && Date.now() - saved.time < checkoutCampaignLifetime) page.search = saved.search;
+    }
+  } catch { /* Campaign tracking works on the current URL if browser storage is unavailable. */ }
+
+  const clean = analyticsContext(page, context.page_referrer, includeAdClick);
+  const placement = new URL(clean.page_location).searchParams.get("placement");
+  return { ...clean, ...(placement ? { ad_placement: placement } : {}) };
 }
