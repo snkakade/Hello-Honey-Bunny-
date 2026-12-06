@@ -55,8 +55,9 @@ const fallback = whatsappUrl(whatsAppOnly
     </fieldset>
     {!whatsAppOnly && <div id="trial-quantity-row" class="trial-quantity-row">
       <label for="trial-quantity">Quantity</label>
-      <select id="trial-quantity" class="area-input">{Array.from({ length: 15 }, (_, i) => <option value={i + 1}>{i + 1}</option>)}</select>
+      <select id="trial-quantity" class="area-input" aria-describedby="trial-stock-notice"><option value="1">1</option></select>
     </div>}
+    {!whatsAppOnly && <p id="trial-stock-notice" class="pin-hint" role="status" hidden></p>}
     <label class="area-label" for="trial-pin">Delivery PIN code</label>
     <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" maxlength={6} aria-describedby={whatsAppOnly ? "trial-pin-result fresh-milk-pin-hint" : "trial-pin-result"} required={!whatsAppOnly} />
     {whatsAppOnly && <p id="fresh-milk-pin-hint" class="pin-hint">For delivery, enter your PIN. For collection, leave it blank.</p>}
@@ -118,6 +119,9 @@ const fallback = whatsappUrl(whatsAppOnly
     let deliveryState: DeliveryState = "idle";
     let lookupRevision = 0;
     let measuredEligibility = "";
+    const stockNotice = document.querySelector<HTMLElement>("#trial-stock-notice");
+    let stock: Record<ReturnType<typeof productId>, number> | undefined;
+    let loadingStock = false;
     const reassurance = document.querySelector<HTMLElement>(".trial-reassurance");
     const track = (name: string, data: Record<string, unknown>) => Reflect.get(window, "hhbTrack")?.(name, { placement, ...data });
     const labelButton = (label: string) => {
@@ -177,6 +181,7 @@ const fallback = whatsappUrl(whatsAppOnly
       const pin = pinInput.value.trim();
       const revision = ++lookupRevision;
       const order = selection();
+      if (order?.kind === "one_off" && quantity() < 1) return;
       const planId = order?.kind === "subscription" ? planIdFor(order) : "";
       planLookup?.abort();
       guestOptions = undefined;
@@ -258,6 +263,23 @@ const fallback = whatsappUrl(whatsAppOnly
         pack_size: order.sizeMl === 1000 ? "1 litre" : "500 ml", subscription_frequency: order.frequency
       });
     };
+    const applyStock = (order: TrialSelection) => {
+      if (!quantityInput || !stockNotice) return false;
+      const maximum = order.kind === "one_off" ? stock?.[productId(order.size)] ?? 1 : 1;
+      const soldOut = maximum === 0;
+      if (collection) collection.disabled = soldOut;
+      stockNotice.hidden = !soldOut;
+      stockNotice.textContent = soldOut ? "This pack is sold out. Choose another size or a subscription." : "";
+      if (order.kind !== "one_off") return false;
+      const selected = Math.min(quantity() || 1, maximum);
+      if (quantityInput.options.length !== (maximum || 1) || quantityInput.disabled !== soldOut) {
+        quantityInput.replaceChildren(...(soldOut ? [new Option("0", "0")] :
+          Array.from({ length: maximum }, (_, index) => new Option(String(index + 1), String(index + 1)))));
+      }
+      quantityInput.value = String(selected);
+      quantityInput.disabled = soldOut;
+      return soldOut;
+    };
     const syncPrice = () => {
       const order = selection();
       if (!order) return;
@@ -267,6 +289,17 @@ const fallback = whatsappUrl(whatsAppOnly
       subscription.disabled = !isPlan;
       if (collection) collection.hidden = isPlan;
       if (quantityInput) quantityInput.closest<HTMLElement>(".trial-quantity-row")!.hidden = isPlan;
+      if (applyStock(order)) {
+        lookupRevision++;
+        planLookup?.abort();
+        guestOptions = undefined;
+        deliveryState = "idle";
+        renderDeliveryCheck();
+        button.disabled = true;
+        packTotal.hidden = true;
+        planSummary.hidden = true;
+        return;
+      }
       if (!whatsAppOnly) void updateDeliveryEligibility();
       priceLabel.textContent = isPlan ? "Four-week total" : "Pack subtotal";
       if (order.kind === "one_off") {
@@ -288,7 +321,29 @@ const fallback = whatsappUrl(whatsAppOnly
       syncPrice();
       trackSelection();
     });
-    window.addEventListener("pageshow", syncPrice);
+    const refreshStock = async () => {
+      if (!quantityInput || loadingStock || form.hidden || document.hidden) return;
+      loadingStock = true;
+      try {
+        const response = await fetch("/api/checkout/stock", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+        if (!response.ok) return;
+        const { stock: next } = await response.json();
+        if (!next || ![next["MILK-500"], next["MILK-1L"]].every(count => Number.isInteger(count) && count >= 0 && count <= 24)) return;
+        if (stock?.["MILK-500"] === next["MILK-500"] && stock?.["MILK-1L"] === next["MILK-1L"]) return;
+        if (form.hidden) return;
+        stock = next;
+        if (selection()?.kind === "one_off") syncPrice();
+      } catch { /* The authoritative availability check still runs before checkout. */ }
+      finally { loadingStock = false; }
+    };
+    window.addEventListener("pageshow", () => { syncPrice(); void refreshStock(); });
+    if (quantityInput) {
+      window.addEventListener("focus", () => { void refreshStock(); });
+      document.addEventListener("visibilitychange", () => { void refreshStock(); });
+      document.addEventListener("hhb-pack-selection-open", () => { void refreshStock(); });
+      window.setInterval(() => { void refreshStock(); }, 30_000);
+      void refreshStock();
+    }
     pinInput.addEventListener("hhb-repriced", event => {
       lookupRevision++;
       planLookup?.abort();
@@ -354,7 +409,7 @@ const fallback = whatsappUrl(whatsAppOnly
 
     collection?.addEventListener("click", () => {
       const order = selection();
-      if (order?.kind !== "one_off") return;
+      if (order?.kind !== "one_off" || quantity() < 1) return;
       trackCart(order);
       document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
         detail: { pinCode: "", productId: productId(order.size), quantity: quantity(), collectionOnly: true }
@@ -364,7 +419,7 @@ const fallback = whatsappUrl(whatsAppOnly
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const order = selection();
-      if (!order) return;
+      if (!order || (order.kind === "one_off" && quantity() < 1)) return;
       const pin = pinInput.value.trim();
 
       if (!pinPattern.test(pin) && (!whatsAppOnly || pin)) {

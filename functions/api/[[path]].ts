@@ -148,6 +148,16 @@ async function handle(request: Request, env: Env) {
     }
   }
 
+  if (request.method === "GET" && route === "checkout/stock") {
+    if (!instant || env.CHECKOUT_ENABLED !== "true" || !env.COMMERCE_DB) return json({ stock: null });
+    const { results } = await statement(env.COMMERCE_DB,
+      "SELECT product_id,available FROM checkout_stock WHERE product_id IN (?,?)", ...productIds
+    ).all<{ product_id: string; available: number }>();
+    // The storefront limits the quantity per order even if more bottles are in stock.
+    const stock = Object.fromEntries(productIds.map(id => [id, Math.min(15, results.find(row => row.product_id === id)?.available ?? 0)]));
+    return json({ stock });
+  }
+
   if (post && route === "checkout/guest-options") {
     const { body: { pinCode, productId, quantity = 1, couponCode } } = await getBody(request);
     if (typeof pinCode !== "string" || (pinCode !== "" && !pinPattern.test(pinCode)) || !productIds.some(id => id === productId) ||

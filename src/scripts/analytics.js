@@ -51,12 +51,27 @@ if (analytics) {
   const isMissingPage = canonicalPath && new URL(canonicalPath).pathname === "/404";
   const landingUrl = isMissingPage ? new URL("/404", location.origin) : location.href;
   const landingReferrer = document.referrer;
-  const context = () => {
+  const campaignContext = () => {
     const includeAdClick = choices?.advertising === true;
     const base = analyticsContext(landingUrl, landingReferrer, includeAdClick);
     if (choices?.analytics !== true) return base;
     try { return checkoutCampaignContext(base, window.sessionStorage, includeAdClick); }
     catch { return base; }
+  };
+  const context = () => {
+    const campaign = campaignContext();
+    // Google Ads uses gclid for attribution. Keep Meta's identifier out of Google's payload.
+    const page = new URL(campaign.page_location);
+    page.searchParams.delete("fbclid");
+    return { ...campaign, page_location: page.href };
+  };
+  analytics.checkoutAdClicks = () => {
+    if (choices?.advertising !== true) return {};
+    const { searchParams } = new URL(campaignContext().page_location);
+    return Object.fromEntries(["gclid", "fbclid"].flatMap(key => {
+      const value = searchParams.get(key);
+      return value ? [[key, value]] : [];
+    }));
   };
   const pagePath = isMissingPage ? "/404" : location.pathname.replace(/\/$/, "") || "/";
   const groups = {

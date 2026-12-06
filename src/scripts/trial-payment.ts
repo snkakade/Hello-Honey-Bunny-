@@ -99,7 +99,10 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       panel.querySelector("h3")?.focus({ preventScroll: true });
       scrollToSection(panel);
     }
-    else orderForm.querySelector<HTMLInputElement>('input[name="pack"]:checked')?.focus();
+    else {
+      orderForm.querySelector<HTMLInputElement>('input[name="pack"]:checked')?.focus();
+      document.dispatchEvent(new Event("hhb-pack-selection-open"));
+    }
   };
   const method = () => {
     const value = new FormData(form).get("fulfilment");

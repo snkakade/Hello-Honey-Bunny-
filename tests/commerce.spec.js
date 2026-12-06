@@ -174,7 +174,7 @@ test("inventory and expiry reservations are enforced transactionally", () => {
 
 test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("hhb_consent_v2", '{"analytics":true,"advertising":false,"personalization":false}');
+    localStorage.setItem("hhb_consent_v2", '{"analytics":true,"advertising":true,"personalization":false}');
     window.Razorpay = class {
       constructor(options) { this.options = options; }
       on() {}
@@ -230,7 +230,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     return route.fulfill({ json: { status: "CAPTURED", paymentType: "upi" } });
   });
 
-  await page.goto("/try-fresh-goat-milk-in-pune?utm_source=Google&utm_medium=CPC&utm_campaign=Fresh+Milk&utm_content=Pune+West&utm_term=goat+milk&placement=example.com&pin=411008");
+  await page.goto("/try-fresh-goat-milk-in-pune?utm_source=Google&utm_medium=CPC&utm_campaign=Fresh+Milk&utm_content=Pune+West&utm_term=goat+milk&placement=example.com&gclid=GoogleClick-fixture&fbclid=MetaClick_fixture&pin=411008");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
   await page.getByLabel("Delivery PIN code").fill("411008");
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
@@ -303,7 +303,8 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     utm_source: "Google", utm_medium: "CPC", utm_campaign: "Fresh Milk", utm_content: "Pune West",
     utm_term: "goat milk", placement: "example.com"
   };
-  expect(Object.fromEntries(campaignUrl.searchParams)).toEqual(campaign);
+  expect(Object.fromEntries(campaignUrl.searchParams)).toEqual({ ...campaign, gclid: "GoogleClick-fixture" });
+  expect(JSON.stringify(events)).not.toContain("MetaClick_fixture");
   for (const name of ["page_view", "add_to_cart", "begin_checkout", "purchase"]) {
     expect(events.filter(entry => entry[1] === name).map(entry => entry[2])).toEqual(
       expect.arrayContaining([expect.objectContaining({ ...campaign, ad_placement: campaign.placement })])
@@ -314,9 +315,10 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     const index = window.dataLayer.findIndex(entry => entry.event === "purchase");
     return { clear: window.dataLayer[index - 1], purchases: window.dataLayer.filter(entry => entry.event === "purchase") };
   });
-  expect(purchaseLayer.clear).toEqual({ ecommerce: null });
+  expect(purchaseLayer.clear).toEqual({ ecommerce: null, ad_click_ids: null });
   expect(purchaseLayer.purchases).toEqual([{
     event: "purchase", ga4_delivery: "site",
+    ad_click_ids: { gclid: "GoogleClick-fixture", fbclid: "MetaClick_fixture" },
     ecommerce: { transaction_id: "fixture", value: 265, currency: "INR", shipping: 0,
       items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
   }]);
@@ -326,6 +328,48 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(await page.evaluate(() => window.dataLayer.some(e => e.event === "purchase" || e[0] === "event" && e[1] === "purchase"))).toBe(false);
   await page.getByRole("link", { name: "Back to the buying page" }).click();
   await expect(page.getByRole("button", { name: "Check delivery PIN code" })).toBeVisible();
+});
+
+test("purchase click IDs are removed when advertising consent is off", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("hhb_consent_v2", JSON.stringify({ analytics: true, advertising: false, personalization: false }));
+    sessionStorage.setItem("hhb_checkout_campaign", JSON.stringify({
+      search: "?utm_source=google&gclid=SavedGoogleClick&fbclid=SavedMetaClick", time: Date.now()
+    }));
+  });
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.goto("/checkout-success");
+  expect(await page.evaluate(() => window.hhbAnalytics.checkoutAdClicks())).toEqual({});
+  const location = await page.evaluate(() => window.dataLayer.find(entry => entry[0] === "event" && entry[1] === "page_view")?.[2].page_location);
+  expect(location).toContain("utm_source=google");
+  expect(location).not.toMatch(/gclid|fbclid/);
+});
+
+test("the quantity selector follows live pack stock without making a purchase", async ({ page }) => {
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  let stock = { "MILK-500": 15, "MILK-1L": 3 };
+  await page.route("**/api/checkout/stock", route => route.fulfill({ json: { stock } }));
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  const quantity = page.getByLabel("Quantity", { exact: true });
+  await expect(quantity.locator("option")).toHaveCount(15);
+  await quantity.selectOption("15");
+  stock = { ...stock, "MILK-500": 14 };
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(quantity.locator("option")).toHaveCount(14);
+  await expect(quantity).toHaveValue("14");
+  await expect(page.locator("#trial-pack-price")).toHaveText("₹3,710");
+
+  await page.getByRole("radio", { name: "1 litre", exact: true }).check();
+  await expect(quantity).toHaveValue("3");
+  await expect(quantity.locator("option")).toHaveCount(3);
+  stock = { ...stock, "MILK-1L": 0 };
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(quantity).toBeDisabled();
+  await expect(page.getByText("This pack is sold out. Choose another size or a subscription.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pickup or own Porter" })).toBeDisabled();
+  await page.getByRole("radio", { name: "500 ml", exact: true }).check();
+  await expect(quantity).toHaveValue("1");
+  await expect(page.getByRole("button", { name: "Pickup or own Porter" })).toBeEnabled();
 });
 
 test("closing Razorpay on a processing checkout lets a shopper reselect a pack", async ({ page }) => {
@@ -565,6 +609,8 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(previous.state).toBe("pending");
     db.exec("INSERT INTO checkout_stock VALUES ('MILK-500',1), ('MILK-1L',1)");
     env.INSTANT_CHECKOUT_ENABLED = "true";
+    const storefrontStock = async () => (await send("checkout/stock", "")).json();
+    expect(await storefrontStock()).toEqual({ stock: { "MILK-500": 1, "MILK-1L": 1 } });
     const resumed = await (await send("checkout/guest-status", oldAccess, {})).json();
     expect(resumed).toMatchObject({ state: "approved", instant: true, requestId: previous.requestId });
     expect((await send("checkout/guest-request", newAccess, details)).status).toBe(409);
@@ -597,6 +643,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     await reconcileOrder(binding, lateOrder, { id: "pay_late", order_id: "order_def", amount: 80000, currency: "INR",
       status: "captured", captured: true, created_at: now });
     expect(db.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-1L'").get().available).toBe(0);
+    expect((await storefrontStock()).stock["MILK-1L"]).toBe(0);
     expect(db.prepare("SELECT fulfilment_status FROM orders WHERE id=?").get(lateOrder.id).fulfilment_status).toBe("CONFIRMED");
     expect(providerCalls[1]).toMatchObject({ amount: 80000, notes: { sku: "MILK-1L", quantity: "2" } });
 

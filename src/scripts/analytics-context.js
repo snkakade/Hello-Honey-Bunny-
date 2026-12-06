@@ -1,6 +1,6 @@
 // Keep campaign attribution while dropping form parameters and cross-site paths.
 const utmKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term"];
-const campaignKeys = [...utmKeys, "placement", "gclid", "gbraid", "wbraid"];
+const campaignKeys = [...utmKeys, "placement", "gclid", "gbraid", "wbraid", "fbclid"];
 const campaignValue = /^[a-z0-9 _+.~-]{1,100}$/i;
 
 export function analyticsContext(location, referrer, includeAdClick = false) {

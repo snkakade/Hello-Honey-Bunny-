@@ -69,10 +69,12 @@ import { withBase } from "../config/site";
         const ecommerce = { transaction_id, value, currency, shipping, items,
           ...(coupon ? { coupon } : {}) };
         const dataLayer = Reflect.get(window, "dataLayer");
-        dataLayer?.push({ ecommerce: null });
         // The live GA4 destination is sent by the site tag. GTM can consume this object
         // without forwarding it again to the same destination.
-        dataLayer?.push({ event: "purchase", ecommerce, ga4_delivery: "site" });
+        const clickIds = analytics?.checkoutAdClicks?.() ?? {};
+        dataLayer?.push({ ecommerce: null, ad_click_ids: null });
+        dataLayer?.push({ event: "purchase", ecommerce, ga4_delivery: "site",
+          ...(Object.keys(clickIds).length ? { ad_click_ids: clickIds } : {}) });
         track("purchase", {
           ...order.purchase,
           send_to: analytics?.measurementId,
