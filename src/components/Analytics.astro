@@ -5,24 +5,6 @@ const enabled = /^G-[A-Z0-9]+$/i.test(measurementId);
 ---
 {enabled && (
   <>
-    <script is:inline define:vars={{ measurementId }}>
-      window.dataLayer = window.dataLayer || [];
-      window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
-      const preferenceKey = "hhb_consent_v2";
-      let saved = null;
-      try { saved = JSON.parse(localStorage.getItem(preferenceKey) || "null"); } catch { saved = null; }
-      const granted = (key) => saved?.[key] === true ? "granted" : "denied";
-      window.gtag("consent", "default", {
-        analytics_storage: granted("analytics"), ad_storage: granted("advertising"),
-        ad_user_data: granted("advertising"), ad_personalization: granted("personalization"), wait_for_update: 500
-      });
-      window.gtag("set", "ads_data_redaction", true);
-      window.gtag("set", "url_passthrough", true);
-      window.hhbAnalytics = { measurementId, preferenceKey };
-    </script>
-    <script is:inline>
-      window.gtag("js", new Date());
-    </script>
     <script>import "../scripts/analytics.js";</script>
     <section class="cookie-banner" data-cookie-banner hidden aria-label="Cookie choices">
       <div data-consent-summary>

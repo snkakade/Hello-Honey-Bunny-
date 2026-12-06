@@ -1,0 +1,40 @@
+---
+const measurementId = (import.meta.env.VITE_GA_MEASUREMENT_ID || "").trim();
+const containerId = "GTM-MFBLQMHN";
+---
+{/^G-[A-Z0-9]+$/i.test(measurementId) && (
+<script is:inline define:vars={{ measurementId, containerId }}>
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+  const preferenceKey = "hhb_consent_v2";
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(preferenceKey) || "null"); } catch { saved = null; }
+  const granted = (key) => saved?.[key] === true ? "granted" : "denied";
+  window.gtag("consent", "default", {
+    analytics_storage: granted("analytics"), ad_storage: granted("advertising"),
+    ad_user_data: granted("advertising"), ad_personalization: granted("personalization"), wait_for_update: 500
+  });
+  window.gtag("set", "ads_data_redaction", true);
+  window.gtag("set", "url_passthrough", true);
+  window.gtag("js", new Date());
+
+  let started = false;
+  function startTagManager(choices) {
+    if (!(choices?.analytics === true || choices?.advertising === true)) return;
+    if (document.querySelector("script[data-google-tag-manager]")) return;
+    if (!started) {
+      window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+      started = true;
+    }
+    const tag = document.createElement("script");
+    tag.async = true;
+    tag.src = "https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(containerId);
+    tag.dataset.googleTagManager = "";
+    tag.onerror = () => tag.remove();
+    document.head.append(tag);
+  }
+
+  window.hhbAnalytics = { measurementId, preferenceKey, startTagManager };
+  startTagManager(saved);
+</script>
+)}
