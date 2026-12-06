@@ -349,29 +349,11 @@ const faqs = [
       grid-template-areas: "intro order" "gallery order" "details order" "guide order";
 
     }
-    .trial-hero-grid:has(.trial-order-slot :global(.checkout-panel:not([hidden]))) {
-      grid-template-columns: minmax(0, .8fr) minmax(0, 1fr);
-    }
     .trial-guide { border-top: 1px solid var(--line); margin-top: .3rem; padding-top: 1.2rem; }
   }
 
-  @media (min-width: 1000px) {
-    .trial-payment { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-block: .4rem; }
-    .trial-payment h2 { margin: 0; text-align: left; }
-    .trial-payment-methods { width: min(64%, 13rem); margin: 0; }
-    .trial-payment-methods li { height: 2rem; }
-  }
-
-  @media (min-width: 1000px) and (min-height: 650px) {
-    .trial-order-slot {
-      position: sticky;
-      top: calc(var(--header) + 1rem);
-      display: flex;
-      flex-direction: column;
-      max-height: calc(100dvh - var(--header) - 1.75rem);
-    }
-    .trial-order-slot > :global(.trial-order) { min-height: 0; overflow-y: auto; }
-    .trial-order-slot > :global(.trial-order:has(.checkout-panel:not([hidden]))) { padding-block: .85rem; }
-    .trial-payment { flex-shrink: 0; }
+  @media (min-width: 1000px) and (min-height: 700px) {
+    .trial-order-slot { position: sticky; top: calc(var(--header) + 1rem); }
+    .trial-order-slot:has(#trial-subscription:checked) { position: static; }
   }
 </style>

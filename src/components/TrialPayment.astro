@@ -1,7 +1,6 @@
 ---
 import CheckoutAddressSearch from "./CheckoutAddressSearch.astro";
 import { site, withBase } from "../config/site";
-
 ---
 <section class="trial-checkout checkout-panel" id="trial-online-payment" aria-labelledby="trial-checkout-title" hidden>
   <div class="checkout-heading">
@@ -10,36 +9,34 @@ import { site, withBase } from "../config/site";
   </div>
   <p class="checkout-status" id="trial-payment-test-mode" hidden>Razorpay Test Mode. No money will be charged.</p>
   <form id="trial-payment-form" hidden>
-    <div class="checkout-fulfilment">
-      <fieldset>
-        <legend>How would you like your milk?</legend>
-        <label class="checkout-option" data-delivery-option>
-          <input type="radio" name="fulfilment" value="delivery" checked />
-          <span><strong>Deliver to me</strong><small id="trial-checkout-delivery-date"></small></span>
-          <strong data-option-delivery-fee></strong>
-        </label>
-        <label class="checkout-option">
-          <input type="radio" name="fulfilment" value="pickup" />
-          <span><strong>Pick it up</strong><small>{site.collectionArea}<span data-collection-timing></span></small></span>
-        </label>
-        <label class="checkout-option checkout-porter-option">
-          <input type="radio" name="fulfilment" value="courier" />
-          <strong>Book your own Porter</strong>
-          <span class="checkout-porter-logo">
-            <img src={withBase("/assets/brand/porter.svg")} width="610" height="100" alt="" />
-          </span>
-          <small>{site.collectionArea}<span data-collection-timing></span></small>
-        </label>
-      </fieldset>
-      <p class="checkout-status" id="trial-delivery-quote-status" role="status" hidden></p>
-      <button type="button" class="checkout-back" id="trial-delivery-retry" hidden>Retry delivery quote</button>
-      <dl class="checkout-breakdown checkout-totals" id="trial-active-totals" hidden>
-        <div><dt>Milk · <span data-active-pack></span></dt><dd data-active-subtotal></dd></div>
-        <div><dt>Delivery fee</dt><dd data-active-delivery></dd></div>
-        <div><dt><strong>Total</strong></dt><dd><strong data-active-total></strong></dd></div>
-      </dl>
-      <p class="checkout-status" id="trial-collection-note" hidden>We’ll send the handover details on WhatsApp once your order is confirmed.</p>
-    </div>
+    <fieldset>
+      <legend>How would you like your milk?</legend>
+      <label class="checkout-option" data-delivery-option>
+        <input type="radio" name="fulfilment" value="delivery" checked />
+        <span><strong>Deliver to me</strong><small id="trial-checkout-delivery-date"></small></span>
+        <strong data-option-delivery-fee></strong>
+      </label>
+      <label class="checkout-option">
+        <input type="radio" name="fulfilment" value="pickup" />
+        <span><strong>Pick it up</strong><small>{site.collectionArea}<span data-collection-timing></span></small></span>
+      </label>
+      <label class="checkout-option checkout-porter-option">
+        <input type="radio" name="fulfilment" value="courier" />
+        <strong>Book your own Porter</strong>
+        <span class="checkout-porter-logo">
+          <img src={withBase("/assets/brand/porter.svg")} width="610" height="100" alt="" />
+        </span>
+        <small>{site.collectionArea}<span data-collection-timing></span></small>
+      </label>
+    </fieldset>
+    <p class="checkout-status" id="trial-delivery-quote-status" role="status" hidden></p>
+    <button type="button" class="checkout-back" id="trial-delivery-retry" hidden>Retry delivery quote</button>
+    <dl class="checkout-breakdown checkout-totals" id="trial-active-totals" hidden>
+      <div><dt>Milk · <span data-active-pack></span></dt><dd data-active-subtotal></dd></div>
+      <div><dt>Delivery fee</dt><dd data-active-delivery></dd></div>
+      <div><dt><strong>Total</strong></dt><dd><strong data-active-total></strong></dd></div>
+    </dl>
+    <p class="checkout-status" id="trial-collection-note" hidden>We’ll send the handover details on WhatsApp once your order is confirmed.</p>
     <div class="checkout-fields" id="trial-checkout-contact-fields" hidden>
       <label for="trial-checkout-phone">Mobile number</label>
       <input id="trial-checkout-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
@@ -87,17 +84,11 @@ import { site, withBase } from "../config/site";
       </dl>
     </details>
     <p class="subscription-delivery-note">Delivery dates and time will be shared once order is confirmed</p>
-    <div class="checkout-fields checkout-subscription-fields">
-      <div class="checkout-identity">
-        <div>
-          <label for="trial-subscription-name">Full name</label>
-          <input id="trial-subscription-name" type="text" autocomplete="name" placeholder="Enter your full name" minlength="2" maxlength="100" required />
-        </div>
-        <div>
-          <label for="trial-subscription-phone">Mobile number</label>
-          <input id="trial-subscription-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
-        </div>
-      </div>
+    <div class="checkout-fields">
+      <label for="trial-subscription-name">Full name</label>
+      <input id="trial-subscription-name" type="text" autocomplete="name" placeholder="Enter your full name" minlength="2" maxlength="100" required />
+      <label for="trial-subscription-phone">Mobile number</label>
+      <input id="trial-subscription-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter your mobile number" maxlength="21" required />
       <div class="checkout-fields">
         <label for="trial-subscription-address">Delivery address</label>
         <CheckoutAddressSearch id="trial-subscription-address-search" />
@@ -160,8 +151,6 @@ import { site, withBase } from "../config/site";
   .checkout-porter-logo img { display: block; width: 100%; height: auto; }
   .checkout-option small { display: block; margin-top: .08rem; font-size: var(--checkout-note); line-height: 1.4; }
   .subscription-delivery-note { margin: .6rem 0 0; font-size: var(--checkout-note); }
-  .checkout-identity { display: grid; gap: .65rem; }
-  .checkout-identity > div { display: grid; gap: .4rem; min-width: 0; }
   #trial-delivery-retry { margin-inline-start: -.25rem; }
   #trial-active-totals[hidden], #trial-delivery-retry[hidden] { display: none; }
   .trial-checkout-consent:not([hidden]) { display: flex; align-items: baseline; gap: .5rem; }
@@ -217,22 +206,4 @@ import { site, withBase } from "../config/site";
   .checkout-status { margin: .65rem 0 0; font-size: var(--checkout-note); line-height: 1.45; overflow-wrap: anywhere; }
   .checkout-status:empty { margin: 0; }
   .checkout-help { display: inline-flex; align-items: center; min-height: 44px; }
-
-  @media (min-width: 1000px) {
-    #trial-payment-form:not([hidden]), .checkout-subscription-fields:not([hidden]) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-      gap: .65rem 1rem;
-      align-items: start;
-    }
-    #trial-checkout-contact-fields, .checkout-subscription-fields > .checkout-fields { margin-top: 0; }
-    .checkout-identity { align-content: start; }
-    .checkout-option { padding-block: .4rem; }
-    .checkout-fields:not([hidden]) { gap: .3rem; margin-top: .45rem; }
-    .checkout-fields label:not(:first-child) { margin-top: .2rem; }
-    .checkout-fields textarea { height: 44px; }
-    .checkout-totals:not([hidden]) { margin-block: .55rem .4rem; padding-block: .5rem; }
-    .checkout-price-details { margin-block: .45rem; }
-    .checkout-help { min-height: 24px; margin-top: .35rem; }
-  }
 </style>
