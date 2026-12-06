@@ -330,10 +330,12 @@ test("sheet-listed subscription opens a Razorpay mandate with the selected plan"
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
 });
 
-test("one-off delivery uses the included kilometre and prorates extra distance", () => {
-  expect(oneOffDeliveryPaise(500)).toBe(4800);
-  expect(oneOffDeliveryPaise(1000)).toBe(4800);
-  expect(oneOffDeliveryPaise(2500)).toBe(7050);
+test("one-off delivery applies both distance tiers and prorates beyond 10 km", () => {
+  expect(oneOffDeliveryPaise(500)).toBe(3600);
+  expect(oneOffDeliveryPaise(5000)).toBe(3600);
+  expect(oneOffDeliveryPaise(5001)).toBe(7200);
+  expect(oneOffDeliveryPaise(10000)).toBe(7200);
+  expect(oneOffDeliveryPaise(12500)).toBe(10200);
   expect(() => oneOffDeliveryPaise(-1)).toThrow();
 });
 

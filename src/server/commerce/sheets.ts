@@ -1,3 +1,4 @@
+import { deliveryRateExport, deliveryRateExportVersion } from "./delivery-rate-export";
 import { parsePricing } from "./pricing";
 import { statement, type CommerceDb } from "./store";
 
@@ -53,9 +54,10 @@ async function fetchPricing(env: PricingEnv) {
     const version = env.COMMERCE_APPROVED_PRICING_VERSION!;
     const source = await statement(env.COMMERCE_DB, "SELECT snapshot FROM pricing_versions WHERE id=?", version).first<{ snapshot: string }>();
     if (!source) throw new Error("Approved pricing version unavailable");
+    const { sheetPricing } = JSON.parse(source.snapshot);
+    if (version === deliveryRateExportVersion) return parsePricing(sheetPricing, deliveryRateExport);
     const { results: rates } = await statement(env.COMMERCE_DB, "SELECT pin,fee_paise FROM delivery_rates WHERE version_id=?", version)
       .all<{ pin: string; fee_paise: number }>();
-    const { sheetPricing } = JSON.parse(source.snapshot);
     return parsePricing(sheetPricing, [["pin_code", "delivery_fee_inr"], ...rates.map(rate => [rate.pin, rate.fee_paise / 100])]);
   }
   if (!id || !email || !key) throw new Error("Pricing source unavailable");
