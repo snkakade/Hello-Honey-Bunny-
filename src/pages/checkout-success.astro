@@ -63,8 +63,16 @@ import { withBase } from "../config/site";
           : "Payment is awaiting confirmation. Check the status before trying another payment.";
         return;
       }
-      if (order.purchase) {
+      if (order.purchase && analyticsConsent()) {
         const analytics = Reflect.get(window, "hhbAnalytics");
+        const { transaction_id, value, currency, shipping, items, coupon } = order.purchase;
+        const ecommerce = { transaction_id, value, currency, shipping, items,
+          ...(coupon ? { coupon } : {}) };
+        const dataLayer = Reflect.get(window, "dataLayer");
+        dataLayer?.push({ ecommerce: null });
+        // The live GA4 destination is sent by the site tag. GTM can consume this object
+        // without forwarding it again to the same destination.
+        dataLayer?.push({ event: "purchase", ecommerce, ga4_delivery: "site" });
         track("purchase", {
           ...order.purchase,
           send_to: analytics?.measurementId,

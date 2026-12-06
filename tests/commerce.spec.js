@@ -277,10 +277,20 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(events.find(entry => entry[1] === "begin_checkout")[2]).toMatchObject({ click_text: "Pay Now" });
   expect(events.find(entry => entry[1] === "add_shipping_info")[2]).toMatchObject({ shipping_tier: "courier", currency: "INR", value: 265 });
   expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({ shipping: 0, transaction_id: "fixture" });
+  const purchaseLayer = await page.evaluate(() => {
+    const index = window.dataLayer.findIndex(entry => entry.event === "purchase");
+    return { clear: window.dataLayer[index - 1], purchases: window.dataLayer.filter(entry => entry.event === "purchase") };
+  });
+  expect(purchaseLayer.clear).toEqual({ ecommerce: null });
+  expect(purchaseLayer.purchases).toEqual([{
+    event: "purchase", ga4_delivery: "site",
+    ecommerce: { transaction_id: "fixture", value: 265, currency: "INR", shipping: 0,
+      items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
+  }]);
   expect(JSON.stringify(events)).not.toMatch(/411008|9990000000|preview_request|pay_fixture|order_fixture/);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Payment successful" })).toBeVisible();
-  expect(await page.evaluate(() => window.dataLayer.some(e => e[0] === "event" && e[1] === "purchase"))).toBe(false);
+  expect(await page.evaluate(() => window.dataLayer.some(e => e.event === "purchase" || e[0] === "event" && e[1] === "purchase"))).toBe(false);
   await page.getByRole("link", { name: "Back to the buying page" }).click();
   await expect(page.getByRole("button", { name: "Check delivery PIN code" })).toBeVisible();
 });
