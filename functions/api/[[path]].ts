@@ -1,5 +1,5 @@
 import { workbookBridge, type BridgeEnv } from "../../src/server/commerce/workbook-bridge";
-import { applyDispatchAction, dispatchMessage, dispatchOrder, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
+import { applyDispatchAction, clearDispatchSession, createDispatchSession, dispatchMessage, dispatchOrder, dispatchSessionActor, isDispatchStaff, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
 import { deliverDispatchNotifications, scanDispatchExceptions, type NotificationEnv } from "../../src/server/commerce/dispatch-notifications";
 import { acknowledgeBrowserPurchase, claimOrderBrowserPurchase, deliverCheckoutConversions, hasServerMeasurement, storeCheckoutAttribution } from "../../src/server/commerce/checkout-measurement";
 import { deliveryRoutes } from "../../src/data/deliveryRoutes";
@@ -246,9 +246,25 @@ async function handle(request: Request, env: Env) {
 
   if (route.startsWith("admin/")) {
     if (post && route === "admin/dispatch" && env.FULFILMENT_OPERATIONS_ENABLED === "true") {
-      if (!await requireAdmin({...env,COMMERCE_ADMIN_TOKEN_HASH:env.DISPATCH_ACCESS_TOKEN_HASH ?? env.COMMERCE_ADMIN_TOKEN_HASH},request)) return unauthorized();
+      const accessHash = env.DISPATCH_ACCESS_TOKEN_HASH ?? env.COMMERCE_ADMIN_TOKEN_HASH;
+      const sessionSecret = accessHash && `${accessHash}:${env.ORDER_STATUS_SECRET ?? ""}`;
       const { body } = await getBody(request);
-      const { reference, action, actor, note } = body;
+      const { reference, action, note } = body;
+      const isStaffKey = () => requireAdmin({ ...env, COMMERCE_ADMIN_TOKEN_HASH: accessHash }, request);
+      const sameOrigin = request.headers.get("origin") === new URL(request.url).origin;
+      const sessionActor = sameOrigin ? await dispatchSessionActor(request, sessionSecret) : null;
+      const sessionReply = (data: object, cookie: string) => Response.json(data, {
+        headers: { "Cache-Control": "no-store", "Set-Cookie": cookie }
+      });
+      if (action === "LOCK") return sameOrigin ? sessionReply({ actor: null }, clearDispatchSession()) : unauthorized();
+      if (action === "UNLOCK") {
+        if (!sameOrigin || !sessionSecret || !await isStaffKey()) return unauthorized();
+        if (!isDispatchStaff(body.actor)) return bad();
+        return sessionReply({ actor: body.actor }, await createDispatchSession(sessionSecret, body.actor));
+      }
+      if (action === "SESSION") return sessionActor ? json({ actor: sessionActor }) : unauthorized();
+      if (!sessionActor && !await isStaffKey()) return unauthorized();
+      const actor = sessionActor ?? body.actor;
       if (action === "QUEUE") {
         const [orders, exceptions] = await Promise.all([
           statement(db,`SELECT o.id,COALESCE(q.id,o.id) AS reference,q.method,q.service_date,w.owner,w.stage,o.fulfilment_status AS status

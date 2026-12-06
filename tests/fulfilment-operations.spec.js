@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
+import { onRequest } from "../functions/api/[[path]].ts";
 import { workbookBridge } from "../src/server/commerce/workbook-bridge.ts";
 import { applyDispatchAction, dispatchOrder, orderStatusToken, publicOrder, tokenOrder } from "../src/server/commerce/dispatch.ts";
 
@@ -103,27 +105,83 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content",/noindex/);
     }
   }
-  await page.getByLabel("Staff access key").focus();
-  await page.keyboard.press("Tab");
-  await expect(page.getByLabel("Order reference")).toBeFocused();
-  await page.getByLabel("Your name").selectOption("MW");
-  await page.getByLabel("Staff access key").fill("fixture".repeat(6));
-  await page.getByLabel("Order reference").fill("request-fixture");
-  await page.getByRole("combobox", {name:"What would you like to do?"}).selectOption("SCHEDULE");
-  await expect(page.getByLabel("Date", {exact:true})).toBeVisible();
-  await expect(page.getByLabel("Number of bottles returned")).toBeHidden();
-  await page.getByLabel("Date", {exact:true}).fill("2030-01-02");
-  await page.getByLabel("Time", {exact:true}).fill("15:30");
+  const key = "fixture".repeat(6);
+  let signedIn = false;
   await page.route("**/api/admin/dispatch", route => {
-    expect(route.request().postDataJSON()).toEqual({ reference:"request-fixture",action:"SCHEDULE",actor:"MW",note:"2030-01-02 15:30" });
-    return route.fulfill({json:{ details:{reference:"request-fixture",payment:"CAPTURED",stage:"WAITING"},
-      updates:[{kind:"SCHEDULE",actor:"MW",created_at:1893588000}], body:"Order update" }});
+    const payload = route.request().postDataJSON();
+    if (payload.action === "SESSION") return route.fulfill(signedIn ? { json: { actor: "MW" } } : { status: 401, json: {} });
+    if (payload.action === "UNLOCK") {
+      expect(route.request().headers().authorization).toBe(`Bearer ${key}`);
+      expect(payload.actor).toBe("MW");
+      signedIn = true;
+      return route.fulfill({ json: { actor: "MW" } });
+    }
+    expect(route.request().headers().authorization).toBeUndefined();
+    if (payload.action === "LOCK") {
+      signedIn = false;
+      return route.fulfill({ json: { actor: null } });
+    }
+    if (payload.action === "QUEUE") return route.fulfill({ json: { orders: [{
+      reference: "request-fixture", method: "pickup", stage: "WAITING", owner: "MW"
+    }], exceptions: [] } });
+    if (payload.action) expect(payload).toEqual({ reference: "request-fixture", action: "SCHEDULE", note: "2030-01-02 15:30" });
+    else expect(payload).toEqual({ reference: "request-fixture" });
+    return route.fulfill({ json: { details: { reference: "request-fixture", payment: "CAPTURED", stage: "WAITING" },
+      updates: payload.action ? [{ kind: "SCHEDULE", actor: "MW", created_at: 1893588000 }] : [], body: "Order update" } });
   });
-  await page.getByRole("button",{name:"Save update"}).click();
+  await page.goto("/staff-dispatch#request-fixture");
+  await expect(page.getByLabel("Order reference")).toBeHidden();
+  await page.getByLabel("Your name").selectOption("MW");
+  await page.getByLabel("Staff access key").fill(key);
+  await page.getByRole("button", { name: "Unlock order desk" }).click();
+  await expect(page.getByLabel("Order update")).toBeVisible();
+  await page.getByLabel("Order update").selectOption("SCHEDULE");
+  await expect(page.getByLabel("Date", { exact: true })).toBeVisible();
+  await page.getByLabel("Date", { exact: true }).fill("2030-01-02");
+  await page.getByLabel("Time", { exact: true }).fill("15:30");
+  await page.getByRole("button", { name: "Save update" }).click();
   await expect(page.locator("#dispatch-history")).toContainText(/Set pickup or delivery time · MW · .+2030/);
+  await page.reload();
+  await expect(page.getByLabel("Order update")).toBeVisible();
+  await expect(page.getByLabel("Staff access key")).toBeHidden();
+  await page.getByRole("button", { name: "Lock desk" }).click();
+  await expect(page.getByLabel("Staff access key")).toBeVisible();
+  await expect(page.locator("#dispatch-order")).toBeEmpty();
 });
 
-
+test("staff dispatch sessions require a valid key, stay scoped to dispatch and bind the staff name", async () => {
+  const fixture = database();
+  checkout(fixture);
+  const key = "dispatch_test_key_only".repeat(2);
+  const env = {
+    COMMERCE_DB: fixture.db, FULFILMENT_OPERATIONS_ENABLED: "true",
+    DISPATCH_ACCESS_TOKEN_HASH: createHash("sha256").update(key).digest("hex")
+  };
+  const origin = "https://hellohoneybunny.com";
+  const request = (data, auth = {}, page = "/api/admin/dispatch", from = origin) => onRequest({
+    request: new Request(origin + page, { method: "POST",
+      headers: { "Content-Type": "application/json", Origin: from, ...auth },
+      body: JSON.stringify(data) }), env
+  });
+  try {
+    expect((await request({ action: "UNLOCK", actor: "MW" })).status).toBe(401);
+    const signedIn = await request({ action: "UNLOCK", actor: "MW" }, { Authorization: `Bearer ${key}` });
+    expect(signedIn.status).toBe(200);
+    const cookie = signedIn.headers.get("set-cookie");
+    expect(cookie).toContain("Max-Age=14400; Path=/; Secure; HttpOnly; SameSite=Strict");
+    const auth = { Cookie: cookie.split(";")[0] };
+    expect((await request({ action: "QUEUE" }, { Cookie: auth.Cookie.replace("=MW.", "=SK.") })).status).toBe(401);
+    expect((await request({ action: "QUEUE" }, auth, undefined, "https://elsewhere.example")).status).toBe(401);
+    expect((await request({ action: "QUEUE" }, auth, "/api/admin/inventory")).status).toBe(401);
+    expect(await (await request({ action: "SESSION" }, auth)).json()).toEqual({ actor: "MW" });
+    const action = await request({ reference: "request-fixture", action: "CLAIM", actor: "SK", note: "" }, auth);
+    expect(action.status).toBe(200);
+    expect((await action.json()).owner).toBe("MW");
+    expect((await request({ action: "LOCK" }, auth)).headers.get("set-cookie")).toContain("Max-Age=0");
+  } finally {
+    fixture.sqlite.close();
+  }
+});
 test("the workbook receives only operational fields, then acknowledges sync and mail",async()=>{
   const fixture=database();
   const { sqlite,db,insert }=fixture;

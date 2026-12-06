@@ -43,6 +43,37 @@ async function statusSignature(secret: string, value: string) {
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export const dispatchStaff = { SK: "Shrey Kakade", MW: "Manas Wagh", KS: "Kaustubh Shelar" } as const;
+const dispatchCookie = "__Host-hhb_dispatch";
+const dispatchSessionSeconds = 4 * 3600;
+
+export function isDispatchStaff(value: unknown): value is keyof typeof dispatchStaff {
+  return typeof value === "string" && Object.hasOwn(dispatchStaff, value);
+}
+
+function dispatchCookieHeader(value: string, age: number) {
+  return `${dispatchCookie}=${value}; Max-Age=${age}; Path=/; Secure; HttpOnly; SameSite=Strict`;
+}
+
+export function clearDispatchSession() {
+  return dispatchCookieHeader("", 0);
+}
+
+export async function createDispatchSession(secret: string, actor: keyof typeof dispatchStaff) {
+  const session = `${actor}.${nowSeconds() + dispatchSessionSeconds}`;
+  const signature = await statusSignature(secret, `dispatch-session:${session}`);
+  return dispatchCookieHeader(`${session}.${signature}`, dispatchSessionSeconds);
+}
+
+export async function dispatchSessionActor(request: Request, secret: string | undefined) {
+  if (!secret) return null;
+  const cookie = request.headers.get("cookie")?.split(";").map(part => part.trim())
+    .find(part => part.startsWith(`${dispatchCookie}=`))?.slice(dispatchCookie.length + 1);
+  const [actor, expiry, signature, extra] = cookie?.split(".") ?? [];
+  if (!isDispatchStaff(actor) || !/^\d{10}$/.test(expiry ?? "") || Number(expiry) <= nowSeconds() || extra !== undefined) return null;
+  return await verifySignature(secret, `dispatch-session:${actor}.${expiry}`, signature) ? actor : null;
+}
+
 export async function orderStatusToken(env: DispatchEnv, id: string) {
   if ((env.ORDER_STATUS_SECRET?.length ?? 0) < 32) return null;
   const value = `${id}.${nowSeconds() + 30 * 86400}`;

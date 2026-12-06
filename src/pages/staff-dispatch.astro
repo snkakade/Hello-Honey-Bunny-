@@ -1,5 +1,6 @@
 ---
 import OrderUtility from "../layouts/OrderUtility.astro";
+import { dispatchStaff } from "../server/commerce/dispatch";
 const actions = [
   ["CLAIM", "Take this order"], ["SCHEDULE", "Set pickup or delivery time"], ["PACKED", "Order packed"],
   ["READY", "Ready for pickup"], ["DISPATCHED", "Sent out for delivery"], ["DELIVERED", "Handed to customer or driver"],
@@ -7,23 +8,73 @@ const actions = [
   ["RETURN_BOTTLES", "Customer returned bottles"], ["REFUND_REVIEW", "Ask the team to review a refund"]
 ];
 ---
-<OrderUtility title="Staff dispatch">
-  <p>Open a paid order, choose what happened, and save the update.</p>
-  <form id="dispatch-form">
-    <label>Your name
-      <select name="actor" required>
-        <option value="">Choose your name</option>
-        <option value="SK">Shrey Kakade</option>
-        <option value="MW">Manas Wagh</option>
-        <option value="KS">Kaustubh Shelar</option>
-      </select>
-    </label>
-    <label>Staff access key<input name="access" type="password" autocomplete="off" required minlength="32" aria-describedby="dispatch-key-help" /></label>
-    <small id="dispatch-key-help">Enter the private dispatch key shared with you by the order desk.</small>
-    <label>Order reference<input name="reference" autocomplete="off" maxlength="80" /></label>
-    <label>What would you like to do?
-      <select name="action"><option value="">View order details</option>{actions.map(([value,label])=><option value={value}>{label}</option>)}</select>
-    </label>
+<OrderUtility title="Staff dispatch" class="dispatch-page">
+  <div class="dispatch-intro">
+    <p>Find paid orders, coordinate handovers and send customers an update.</p>
+  </div>
+
+  <p id="dispatch-result" class="dispatch-result" role="status" aria-live="polite"></p>
+
+  <section id="dispatch-lock" class="dispatch-lock">
+    <div class="dispatch-lock-intro">
+      <h2>Unlock the order desk</h2>
+      <p>Enter your access key once per session. Lock the desk when you leave a shared device.</p>
+    </div>
+    <form id="dispatch-sign-in" method="post">
+      <label>Your name
+        <select name="actor" required>
+          <option value="">Choose your name</option>
+          {Object.entries(dispatchStaff).map(([actor, name]) => <option value={actor}>{name}</option>)}
+        </select>
+      </label>
+      <label>Staff access key
+        <input name="access" type="password" autocomplete="off" required minlength="32" maxlength="160" />
+      </label>
+      <button class="button button-primary" type="submit" disabled>Unlock order desk</button>
+      <noscript>Enable JavaScript to open the order desk.</noscript>
+    </form>
+  </section>
+
+  <div id="dispatch-workspace" hidden>
+    <div class="dispatch-session">
+      <p>Signed in as <strong id="dispatch-actor"></strong></p>
+      <button class="button button-outline" id="dispatch-sign-out" type="button">Lock desk</button>
+    </div>
+    <div class="dispatch-grid">
+      <section class="dispatch-card" aria-labelledby="dispatch-queue-title">
+        <div class="dispatch-card-head">
+          <h2 id="dispatch-queue-title">Paid orders</h2>
+          <button class="button button-outline" id="dispatch-list" type="button">Refresh</button>
+        </div>
+        <p id="dispatch-queue-note">Refresh to load the queue.</p>
+        <ul id="dispatch-list-items" class="dispatch-queue" role="list"></ul>
+        <div id="dispatch-exceptions-panel" hidden>
+          <h3>Needs follow-up</h3>
+          <ul id="dispatch-exceptions"></ul>
+        </div>
+      </section>
+
+      <section class="dispatch-card" aria-labelledby="dispatch-order-title">
+        <h2 id="dispatch-order-title">Work on an order</h2>
+        <form id="dispatch-find" method="post">
+          <label>Order reference<input name="reference" autocomplete="off" required maxlength="80" /></label>
+          <button class="button button-primary" type="submit">Open order</button>
+        </form>
+        <div id="dispatch-details" hidden>
+          <div class="dispatch-order-heading">
+            <p id="dispatch-order"></p>
+            <span id="dispatch-payment" class="dispatch-badge"></span>
+          </div>
+          <dl class="dispatch-facts">
+            <div><dt>Status</dt><dd id="dispatch-stage"></dd></div>
+            <div><dt>Assigned to</dt><dd id="dispatch-owner"></dd></div>
+            <div><dt>Address</dt><dd id="dispatch-address"></dd></div>
+            <div><dt>Phone</dt><dd id="dispatch-phone"></dd></div>
+          </dl>
+          <form id="dispatch-form" method="post">
+            <label>Order update
+              <select name="action" required><option value="">Choose an action</option>{actions.map(([value,label]) => <option value={value}>{label}</option>)}</select>
+            </label>
     <fieldset id="dispatch-schedule" hidden>
       <legend>Pickup or delivery schedule (India time)</legend>
       <label>Date<input name="handoverDate" type="date" /></label>
@@ -40,38 +91,105 @@ const actions = [
     <label id="dispatch-bottles" hidden>Number of bottles returned
       <select name="bottles"><option value="">Choose a number</option>{Array.from({length:24}, (_, i) => <option value={i + 1}>{i + 1}</option>)}</select>
     </label>
-    <button class="button button-primary" type="submit">Open order</button>
-    <button class="button button-outline" id="dispatch-list" type="button">Show paid orders</button>
-  </form>
-  <p id="dispatch-result" role="status"></p>
-  <section id="dispatch-queue" aria-label="Paid order queue" hidden><h2>Paid order queue</h2><ul id="dispatch-list-items"></ul></section>
-  <section id="dispatch-details" aria-label="Private order details" hidden>
-    <dl><dt>Order and owner</dt><dd id="dispatch-order"></dd><dt>Address</dt><dd id="dispatch-address"></dd><dt>Phone</dt><dd id="dispatch-phone"></dd></dl>
-    <div><h2>Recent updates</h2><ul id="dispatch-history"></ul></div>
-    <label>Customer update<textarea id="dispatch-message" readonly></textarea></label>
-    <button class="button" id="dispatch-copy" type="button">Copy update</button>
-    <a href="https://web.whatsapp.com/" rel="noreferrer" target="_blank">Open WhatsApp Business</a>
-  </section>
+            <button class="button button-primary" type="submit">Save update</button>
+          </form>
+          <div class="dispatch-history-block">
+            <h3>Recent updates</h3>
+            <ul id="dispatch-history"></ul>
+          </div>
+          <details class="dispatch-message-block">
+            <summary>Customer message</summary>
+            <label>Message to send<textarea id="dispatch-message" readonly></textarea></label>
+            <div class="dispatch-tools">
+              <button class="button button-outline" id="dispatch-copy" type="button">Copy message</button>
+              <a href="https://web.whatsapp.com/" rel="noreferrer" target="_blank">Open WhatsApp Business</a>
+            </div>
+          </details>
+        </div>
+      </section>
+    </div>
+  </div>
 </OrderUtility>
-<style>
-  #dispatch-form [hidden] { display: none; }
-  #dispatch-schedule { display: grid; gap: .75rem; }
-  #dispatch-form small { color: var(--ink); }
+
+<style is:global>
+  .order-utility.dispatch-page { max-width: 72rem; padding-inline: clamp(1rem, 4vw, 2.5rem); }
+  .dispatch-page [hidden] { display: none !important; }
+  .dispatch-intro { margin-bottom: 1.25rem; }
+  .dispatch-intro p { color: var(--muted); }
+  .dispatch-result { color: var(--forest); font-weight: 600; }
+  .dispatch-result:empty { display: none; }
+  .dispatch-result[data-error] { color: #8a321f; }
+  .dispatch-page h2 { font-size: clamp(1.5rem, 3vw, 2rem); margin: 0; }
+  .dispatch-page h3 { font-size: 1.25rem; margin: 0 0 .65rem; }
+  .dispatch-page p { margin-block: 0 .65rem; }
+  .dispatch-lock, .dispatch-card { border: 1px solid var(--line); border-radius: var(--radius-md); padding: clamp(1rem, 3vw, 1.65rem); }
+  .dispatch-page .dispatch-lock { max-width: 46rem; background: var(--forest); color: var(--milk); gap: 1.25rem; }
+  .dispatch-lock h2 { color: inherit; margin-bottom: .55rem; }
+  .dispatch-lock p { max-width: 36ch; }
+  .dispatch-lock .button { background: var(--honey); color: var(--forest-deep); }
+  .dispatch-page label { font-weight: 650; }
+  .dispatch-session, .dispatch-card-head, .dispatch-order-heading, .dispatch-tools { display: flex; flex-wrap: wrap; gap: .55rem 1rem; align-items: center; }
+  .dispatch-session, .dispatch-card-head, .dispatch-order-heading { justify-content: space-between; }
+  .dispatch-session { padding: .65rem 0 1rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+  .dispatch-session p, .dispatch-order-heading p { margin: 0; }
+  .dispatch-grid { display: grid; gap: 1rem; align-items: start; }
+  .dispatch-page .dispatch-card { background: var(--milk); gap: 1rem; min-width: 0; }
+  .dispatch-page :is(.dispatch-session, .dispatch-card-head) .button { padding: .45rem .9rem; }
+  .dispatch-queue { list-style: none; padding: 0; margin: 0; display: grid; gap: .55rem; }
+  .dispatch-queue .dispatch-queue-row { display: grid; justify-items: start; text-align: left; gap: .15rem; width: 100%; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--cream); color: var(--forest); }
+  .dispatch-queue .dispatch-queue-row:hover, .dispatch-queue-row[aria-current="true"] { border-color: var(--forest); }
+  .dispatch-queue-row small, #dispatch-queue-note { color: var(--muted); }
+  #dispatch-details { display: grid; gap: 1rem; }
+  .dispatch-order-heading { border-top: 1px solid var(--line); padding-top: 1rem; font-weight: 700; }
+  .dispatch-badge { background: var(--cream); color: var(--forest); padding: .25rem .65rem; border-radius: 2rem; font-size: .85rem; }
+  .dispatch-page .dispatch-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; background: var(--cream); padding: .85rem; border-radius: var(--radius-sm); }
+  .dispatch-page .dispatch-facts dd { margin: 0; }
+  .dispatch-page .dispatch-facts dt { font-size: .85rem; color: var(--muted); }
+  #dispatch-schedule { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding: .6rem; border: 1px solid var(--line); min-width: 0; }
+  .dispatch-history-block, .dispatch-message-block { border-top: 1px solid var(--line); padding-top: .8rem; }
+  #dispatch-history, #dispatch-exceptions { margin: 0; padding-left: 1.25rem; }
+  .dispatch-message-block summary { cursor: pointer; display: list-item; min-height: 44px; padding: .45rem 0; font-weight: 650; }
+  .dispatch-message-block textarea { min-height: 7rem; }
+  .dispatch-tools { margin-top: .65rem; }
+  .dispatch-page button:disabled { opacity: .58; cursor: wait; }
+  @media (min-width: 48rem) {
+    .dispatch-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+    .dispatch-page .dispatch-lock { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+    #dispatch-find { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  }
+  @media (max-width: 36rem) {
+    .dispatch-page form .button { width: 100%; }
+  }
 </style>
+
 <script>
-  const form = document.querySelector<HTMLFormElement>("#dispatch-form")!;
-  const reference = form.elements.namedItem("reference") as HTMLInputElement;
-  const result = document.querySelector<HTMLElement>("#dispatch-result")!;
-  const details = document.querySelector<HTMLElement>("#dispatch-details")!;
-  const message = document.querySelector<HTMLTextAreaElement>("#dispatch-message")!;
+  const select = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const lock = select("#dispatch-lock");
+  const workspace = select("#dispatch-workspace");
+  const signIn = select<HTMLFormElement>("#dispatch-sign-in");
+  const unlock = signIn.querySelector<HTMLButtonElement>("button")!;
+  const lockButton = select<HTMLButtonElement>("#dispatch-sign-out");
+  const find = select<HTMLFormElement>("#dispatch-find");
+  const form = select<HTMLFormElement>("#dispatch-form");
+  const reference = find.elements.namedItem("reference") as HTMLInputElement;
+  const result = select("#dispatch-result");
+  const details = select("#dispatch-details");
+  const message = select<HTMLTextAreaElement>("#dispatch-message");
+  const openButton = find.querySelector<HTMLButtonElement>("button")!;
   const submit = form.querySelector<HTMLButtonElement>("button")!;
-  reference.value = location.hash.slice(1);
+  const listButton = select<HTMLButtonElement>("#dispatch-list");
+  const items = select("#dispatch-list-items");
+  const exceptions = select("#dispatch-exceptions");
   const actionField = form.elements.namedItem("action") as HTMLSelectElement;
   const reason = form.elements.namedItem("reason") as HTMLSelectElement;
   const handoverDate = form.elements.namedItem("handoverDate") as HTMLInputElement;
   const handoverTime = form.elements.namedItem("handoverTime") as HTMLInputElement;
   const other = form.elements.namedItem("other") as HTMLInputElement;
   const bottles = form.elements.namedItem("bottles") as HTMLSelectElement;
+  let activeReference = "";
+  let busy = false;
+  const staffName = (id: string) => Array.from((signIn.elements.namedItem("actor") as HTMLSelectElement).options)
+    .find(option => option.value === id)?.textContent?.trim() || id;
   const labels: Record<string, string> = {
     CLAIM:"Took this order", SCHEDULE:"Set pickup or delivery time", PACKED:"Packed order",
     READY:"Ready for pickup", DISPATCHED:"Sent out for delivery", DELIVERED:"Completed handover",
@@ -83,114 +201,212 @@ const actions = [
   };
   const friendly = (value: string) => labels[value] ?? value;
   const timestamp = new Intl.DateTimeFormat("en-IN", {dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kolkata"});
+  const report = (text: string, error = false) => {
+    result.textContent = text;
+    result.toggleAttribute("data-error", error);
+  };
+
   function showFields() {
     const action = actionField.value;
     handoverDate.required = handoverTime.required = action === "SCHEDULE";
     reason.required = action === "FAILED";
     other.required = reason.required && reason.value === "Other";
     bottles.required = action === "RETURN_BOTTLES";
-    document.querySelector<HTMLElement>("#dispatch-schedule")!.hidden = !handoverDate.required;
-    document.querySelector<HTMLElement>("#dispatch-reason")!.hidden = !reason.required;
-    document.querySelector<HTMLElement>("#dispatch-other")!.hidden = !other.required;
-    document.querySelector<HTMLElement>("#dispatch-bottles")!.hidden = !bottles.required;
-    submit.textContent = action ? "Save update" : "Open order";
+    select("#dispatch-schedule").hidden = !handoverDate.required;
+    select("#dispatch-reason").hidden = !reason.required;
+    select("#dispatch-other").hidden = !other.required;
+    select("#dispatch-bottles").hidden = !bottles.required;
   }
   actionField.addEventListener("change", showFields);
   reason.addEventListener("change", showFields);
 
-  document.querySelector("#dispatch-copy")!.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(message.value);
-      result.textContent = "Update copied.";
-    } catch {
-      message.select();
-      result.textContent = "Copy the selected message.";
+  function clearWork() {
+    activeReference = "";
+    details.hidden = true;
+    for (const id of ["order", "payment", "stage", "owner", "address", "phone", "history"]) {
+      select(`#dispatch-${id}`).textContent = "";
     }
-  });
-  const send = (data: object) => fetch("/api/admin/dispatch", {
-    method:"POST", headers:{ "Content-Type":"application/json", Authorization:`Bearer ${new FormData(form).get("access")}` },body:JSON.stringify(data)
-  });
-  const queue = document.querySelector<HTMLElement>("#dispatch-queue")!;
-  const listButton = document.querySelector<HTMLButtonElement>("#dispatch-list")!;
-  listButton.addEventListener("click",async()=>{
-    if (!(form.elements.namedItem("access") as HTMLInputElement).reportValidity()) return;
-    listButton.disabled = true;
-    result.textContent = "Loading paid orders…";
-    try {
-      const response = await send({action:"QUEUE"});
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Couldn’t load the queue.");
-      const items = document.querySelector("#dispatch-list-items")!;
+    message.value = "";
+    form.reset();
+    showFields();
+  }
+
+  function showLocked() {
+    workspace.hidden = true;
+    lock.hidden = false;
+    items.replaceChildren();
+    exceptions.replaceChildren();
+    select("#dispatch-exceptions-panel").hidden = true;
+    select("#dispatch-queue-note").textContent = "Refresh to load the queue.";
+    select("#dispatch-actor").textContent = "";
+    clearWork();
+  }
+
+  async function send(data: object, key?: string) {
+    const response = await fetch("/api/admin/dispatch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+      body: JSON.stringify(data)
+    });
+    if (response.status === 401) {
+      showLocked();
+      throw new Error(key ? "Check your staff access key and try again." : "Unlock the order desk to continue.");
+    }
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error ?? "Try again in a moment.");
+    return payload;
+  }
+
+  function setBusy(value: boolean) {
+    busy = value;
+    for (const button of [openButton, listButton, submit, lockButton]) button.disabled = value;
+  }
+  async function runTask(pending: string, task: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    report(pending);
+    try { await task(); }
+    catch (error) { report(error instanceof Error ? error.message : "Try again in a moment.", true); }
+    finally { setBusy(false); }
+  }
+
+  async function showQueue() {
+    await runTask("Loading paid orders…", async () => {
+      const data = await send({ action: "QUEUE" });
       items.replaceChildren();
+      exceptions.replaceChildren();
       for (const order of data.orders) {
-        const entry = document.createElement("li");
-        const button=document.createElement("button");
-        button.type="button";
-        button.className="button button-outline";
-        button.textContent=[order.reference,order.service_date,friendly(order.method),friendly(order.stage || order.status),order.owner ?? "Unassigned"].filter(Boolean).join(" · ");
-        button.addEventListener("click",()=>{
-          reference.value=order.reference;
-          actionField.value="";
-          showFields();
-          form.requestSubmit();
+        const row = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "dispatch-queue-row";
+        button.dataset.reference = order.reference;
+        if (order.reference === activeReference) button.setAttribute("aria-current", "true");
+        const title = document.createElement("strong");
+        title.textContent = [friendly(order.method), friendly(order.stage || order.status)].filter(Boolean).join(" · ");
+        const meta = document.createElement("small");
+        meta.textContent = [order.service_date, order.owner ? staffName(order.owner) : "Unassigned", `Ref ${order.reference}`].filter(Boolean).join(" · ");
+        button.append(title, meta);
+        button.addEventListener("click", () => {
+          if (busy) return;
+          reference.value = order.reference;
+          void openOrder(true);
         });
-        entry.append(button);
-        items.append(entry);
+        row.append(button);
+        items.append(row);
       }
       for (const exception of data.exceptions) {
-        const entry=document.createElement("li");
-        entry.textContent=`${exception.kind} · ${exception.reference}`;
-        items.append(entry);
+        const row = document.createElement("li");
+        row.textContent = `${exception.kind} · ${exception.reference}`;
+        exceptions.append(row);
       }
-      queue.hidden = false;
-      result.textContent = items.childElementCount ? "Queue updated." : "No paid orders or open exceptions.";
-    } catch (error) {
-      queue.hidden=true;
-      result.textContent=error instanceof Error ? error.message : "Couldn’t load the queue.";
-    } finally { listButton.disabled=false; }
-  });
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const values = new FormData(form);
-    if (!reference.value.trim()) { result.textContent="Enter an order reference."; reference.focus(); return; }
-    const action = String(values.get("action"));
-    const actor = String(values.get("actor")).trim();
-    if (action && actor.length < 2) {
-      result.textContent = "Choose your name before updating the order.";
-      return;
+      select("#dispatch-exceptions-panel").hidden = !exceptions.childElementCount;
+      select("#dispatch-queue-note").textContent = items.childElementCount
+        ? `${items.childElementCount} ${items.childElementCount === 1 ? "order" : "orders"} in the queue` : "No paid orders are waiting.";
+      report("Queue updated.");
+    });
+  }
+
+  function renderOrder(data: {
+    details: { reference: string; payment: string; stage: string }, owner?: string, address?: string, recipient?: string,
+    body: string, updates?: { kind: string; actor: string; created_at: number }[]
+  }) {
+    activeReference = data.details.reference;
+    select("#dispatch-order").textContent = `Ref ${activeReference}`;
+    select("#dispatch-payment").textContent = friendly(data.details.payment);
+    select("#dispatch-stage").textContent = friendly(data.details.stage);
+    select("#dispatch-owner").textContent = data.owner ? staffName(data.owner) : "Unassigned";
+    select("#dispatch-address").textContent = data.address ?? "Baner collection";
+    select("#dispatch-phone").textContent = data.recipient ?? "Unavailable";
+    message.value = data.body;
+    const history = select("#dispatch-history");
+    history.replaceChildren();
+    for (const update of data.updates ?? []) {
+      const item = document.createElement("li");
+      item.textContent = `${friendly(update.kind)} · ${update.actor} · ${timestamp.format(update.created_at * 1000)}`;
+      history.append(item);
     }
+    if (!history.childElementCount) {
+      const item = document.createElement("li");
+      item.textContent = "No staff updates yet.";
+      history.append(item);
+    }
+    items.querySelectorAll<HTMLButtonElement>("button").forEach(button => {
+      if (button.dataset.reference === activeReference) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    });
+    details.hidden = false;
+  }
+
+  async function openOrder(focus = false) {
+    const id = reference.value.trim();
+    if (!id) { reference.focus(); return; }
+    await runTask("Opening the order…", async () => {
+      clearWork();
+      renderOrder(await send({ reference: id }));
+      report("Order opened.");
+      if (focus) actionField.focus();
+    });
+  }
+
+  function showWorkspace(actor: string) {
+    lock.hidden = true;
+    workspace.hidden = false;
+    select("#dispatch-actor").textContent = staffName(actor);
+    const linked = location.hash.slice(1);
+    reference.value = /^[a-zA-Z0-9_-]{1,80}$/.test(linked) ? linked : "";
+    if (reference.value) void openOrder(true);
+    else void showQueue();
+  }
+
+  signIn.addEventListener("submit", async event => {
+    event.preventDefault();
+    const fields = new FormData(signIn);
+    unlock.disabled = true;
+    report("Unlocking the order desk…");
+    try {
+      const session = await send({ action: "UNLOCK", actor: fields.get("actor") }, String(fields.get("access")).trim());
+      signIn.reset();
+      showWorkspace(session.actor);
+    } catch (error) {
+      report(error instanceof Error ? error.message : "Try again in a moment.", true);
+    } finally {
+      (signIn.elements.namedItem("access") as HTMLInputElement).value = "";
+      unlock.disabled = false;
+    }
+  });
+  lockButton.addEventListener("click", () => void runTask("Locking the order desk…", async () => {
+    await send({ action: "LOCK" });
+    showLocked();
+    report("Order desk locked.");
+    (signIn.elements.namedItem("actor") as HTMLSelectElement).focus();
+  }));
+  listButton.addEventListener("click", () => void showQueue());
+  find.addEventListener("submit", event => { event.preventDefault(); void openOrder(true); });
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const action = actionField.value;
+    if (!activeReference || !action) return;
     const note = action === "SCHEDULE" ? `${handoverDate.value} ${handoverTime.value}`
       : action === "FAILED" ? (reason.value === "Other" ? other.value.trim() : reason.value)
       : action === "RETURN_BOTTLES" ? bottles.value : "";
-    submit.disabled = true;
-    details.hidden = true;
-    result.textContent = "Checking the order…";
+    void runTask("Saving the update…", async () => {
+      renderOrder(await send({ reference: activeReference, action, note }));
+      form.reset();
+      showFields();
+      report("Order updated.");
+    });
+  });
+  select("#dispatch-copy").addEventListener("click", async () => {
     try {
-      const response=await send({ reference:reference.value.trim(), ...(action ? {action,actor,note} : {}) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Couldn’t load the order.");
-      document.querySelector("#dispatch-order")!.textContent = [data.details.reference,friendly(data.details.payment),friendly(data.details.stage),data.owner].filter(Boolean).join(" · ");
-      document.querySelector("#dispatch-address")!.textContent = data.address ?? "Baner collection";
-      document.querySelector("#dispatch-phone")!.textContent = data.recipient ?? "Unavailable";
-      message.value = data.body;
-      const history = document.querySelector("#dispatch-history")!;
-      history.replaceChildren();
-      for (const update of data.updates ?? []) {
-        const item = document.createElement("li");
-        item.textContent = `${friendly(update.kind)} · ${update.actor} · ${timestamp.format(update.created_at * 1000)}`;
-        history.append(item);
-      }
-      if (!history.childElementCount) {
-        const item = document.createElement("li");
-        item.textContent = "No staff updates yet.";
-        history.append(item);
-      }
-      details.hidden = false;
-      result.textContent = action ? "Order updated." : "Order loaded.";
-    } catch (error) {
-      result.textContent = error instanceof Error ? error.message : "Couldn’t load the order.";
-    } finally {
-      submit.disabled = false;
+      await navigator.clipboard.writeText(message.value);
+      report("Message copied.");
+    } catch {
+      message.select();
+      report("Copy the selected message.");
     }
   });
+
+  void send({ action: "SESSION" }).then(session => showWorkspace(session.actor))
+    .catch(() => {}).finally(() => { unlock.disabled = false; });
 </script>
