@@ -9,7 +9,7 @@
 5. Confirm `robots.txt` references `https://hellohoneybunny.com/sitemap.xml`.
 6. Parse every JSON-LD block.
 7. Enable Always Use HTTPS, configure the documented `www` Bulk Redirect, then deploy a Cloudflare preview and test every path rule, including query strings and one-hop behaviour.
-8. Confirm all canonicals use the production domain and every WhatsApp link uses `918208665234`.
+8. Confirm all canonicals use the production domain and every WhatsApp link uses `917498431371`.
 9. Reconfirm the public email and LinkedIn profile with the business owner.
 10. Confirm no private farm directions or planned-product order controls are present.
 11. Verify the response headers in `public/_headers` do not block scripts, styles, images, WhatsApp or email handoffs.

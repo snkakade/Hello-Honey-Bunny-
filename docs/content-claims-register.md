@@ -5,7 +5,7 @@
 | Business name is Hello Honey Bunny | All | Supplied business facts | Confirmed | Yes | Business owner |
 | Business is a small-batch goat dairy and farm products business | Home, farm, footer | Supplied business facts | Confirmed | Yes | Business owner |
 | Location is Kunjirwadi, Maharashtra 412201, near Pune | Home, farm, contact, footer | Supplied business facts | Confirmed | Yes | Business owner |
-| WhatsApp number is +91 8208 665 234 | Request, contact, footer | Supplied business facts | Confirmed | Yes | Business owner |
+| WhatsApp number is +91 74984 31371 | Request, contact, footer | Supplied business facts | Confirmed | Yes | Business owner |
 | Fresh goat milk can currently be requested | Product surfaces | Supplied current product list | Confirmed | Yes, with batch qualification | Business owner |
 | Goat milk paneer can currently be requested | Product surfaces | Supplied current product list | Confirmed | Yes, with batch qualification | Business owner |
 | Milk sizes of 500 ml and 1 litre | Product surfaces | Supplied indicative sizes | Confirmed as indicative | Yes, always qualified | Business owner |

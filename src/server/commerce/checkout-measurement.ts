@@ -42,20 +42,25 @@ export async function subscriptionPurchase(db: CommerceDb, id: string) {
 }
 
 // Browser confirmation and server recovery use the same transaction claim.
-async function claimBrowserConversion(db: CommerceDb, transactionId: string) {
+async function claimBrowserConversion(db: CommerceDb, transactionId: string, confirmInBrowser: boolean) {
   const now = nowSeconds();
   const claim = await statement(db, `INSERT INTO checkout_conversion_delivery (transaction_id,lease_until,delivered_at)
-    SELECT ?,0,? WHERE NOT EXISTS (SELECT 1 FROM purchase_measurement WHERE order_id=?)
-    ON CONFLICT(transaction_id) DO UPDATE SET delivered_at=excluded.delivered_at
+    SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM purchase_measurement WHERE order_id=?)
+    ON CONFLICT(transaction_id) DO UPDATE SET lease_until=excluded.lease_until, delivered_at=excluded.delivered_at
     WHERE checkout_conversion_delivery.delivered_at IS NULL AND checkout_conversion_delivery.lease_until<=?`,
-  transactionId, now, transactionId, now).run();
+  transactionId, confirmInBrowser ? now + 60 : 0, confirmInBrowser ? null : now, transactionId, now).run();
   return claim.meta.changes === 1;
 }
 
-export async function claimSubscriptionBrowserPurchase(db: CommerceDb, id: string) {
+export async function acknowledgeBrowserPurchase(db: CommerceDb, transactionId: string) {
+  await statement(db, `UPDATE checkout_conversion_delivery SET delivered_at=?
+    WHERE transaction_id=? AND delivered_at IS NULL AND lease_until>?`, nowSeconds(), transactionId, nowSeconds()).run();
+}
+
+export async function claimSubscriptionBrowserPurchase(db: CommerceDb, id: string, confirmInBrowser = false) {
   const purchase = await subscriptionPurchase(db, id);
   if (!purchase) return;
-  if (await claimBrowserConversion(db, purchase.transaction_id)) return purchase;
+  if (await claimBrowserConversion(db, purchase.transaction_id, confirmInBrowser)) return purchase;
 }
 
 async function orderPurchase(db: CommerceDb, id: string) {
@@ -72,10 +77,10 @@ async function orderPurchase(db: CommerceDb, id: string) {
     items: results.map(item => ({ item_id: item.product_id, item_name: "Fresh Goat Milk", item_variant: itemLabel(item.product_id), quantity: item.quantity, price: item.unit_paise / 100 })) };
 }
 
-export async function claimOrderBrowserPurchase(db: CommerceDb, id: string) {
+export async function claimOrderBrowserPurchase(db: CommerceDb, id: string, confirmInBrowser = false) {
   const purchase = await orderPurchase(db, id);
   if (!purchase) return;
-  if (await claimBrowserConversion(db, purchase.transaction_id)) return purchase;
+  if (await claimBrowserConversion(db, purchase.transaction_id, confirmInBrowser)) return purchase;
 }
 
 export async function deliverCheckoutConversions(db: CommerceDb, env: CheckoutMeasurementEnv, confirmationGraceSeconds = 0) {

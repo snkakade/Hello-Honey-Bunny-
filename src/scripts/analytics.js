@@ -89,6 +89,7 @@ if (analytics) {
     window.gtag("set", "allow_ad_personalization_signals", normalized.personalization);
     choices = normalized;
     syncMeasurement();
+    if (normalized.analytics) document.dispatchEvent(new Event("hhb-analytics-consent"));
     track("consent_update", { element_type: "consent_control", placement: source, analytics_consent: normalized.analytics ? "granted" : "denied", advertising_consent: normalized.advertising ? "granted" : "denied", personalization_consent: normalized.personalization ? "granted" : "denied" });
     if (!manager.hidden) closeManager();
     else banner.hidden = true;

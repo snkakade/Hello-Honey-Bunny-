@@ -1,4 +1,4 @@
-import { claimSubscriptionBrowserPurchase, hasServerMeasurement, storeCheckoutAttribution, type CheckoutMeasurementEnv } from "./checkout-measurement";
+import { acknowledgeBrowserPurchase, claimSubscriptionBrowserPurchase, hasServerMeasurement, storeCheckoutAttribution, type CheckoutMeasurementEnv } from "./checkout-measurement";
 import { fullDeliveryAddress } from "./fulfilment";
 import { planIds, pinPattern } from "./pricing";
 import { razorpay, razorpayConfig, verifySignature } from "./razorpay";
@@ -159,9 +159,13 @@ async function readStatus(db: CommerceDb, env: SubscriptionCheckoutEnv, body: Re
   const funded = await statement(db, `SELECT id FROM subscription_cycles
     WHERE subscription_id=? AND start_date<=date('now','+330 minutes')
     AND end_date>date('now','+330 minutes') LIMIT 1`, checkout.id).first();
-  const purchase = funded && env.RAZORPAY_MODE === "live" && body.analyticsConsent === true &&
+  if (funded && env.RAZORPAY_MODE === "live" && body.analyticsConsent === true &&
+      body.confirmationPage === true && body.purchaseAcknowledged === true) {
+    await acknowledgeBrowserPurchase(db, `sub-${checkout.id}`);
+  }
+  const purchase = funded && body.purchaseAcknowledged !== true && env.RAZORPAY_MODE === "live" && body.analyticsConsent === true &&
     (body.confirmationPage === true || !(await hasServerMeasurement(db, env, checkout.id)))
-    ? await claimSubscriptionBrowserPurchase(db, checkout.id).catch(() => undefined) : undefined;
+    ? await claimSubscriptionBrowserPurchase(db, checkout.id, body.confirmationPage === true).catch(() => undefined) : undefined;
   const checkoutReady = mandateStatus === "created" && !!sub.provider_subscription_id && checkout.expires_at > nowSeconds();
   return reply({
     mandateStatus: mandateStatus === "created" && !checkoutReady ? "expired" : mandateStatus, funded: Boolean(funded), purchase,

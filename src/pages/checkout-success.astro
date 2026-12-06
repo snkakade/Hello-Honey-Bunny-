@@ -42,12 +42,14 @@ import { withBase } from "../config/site";
       result.textContent = "Open your payment confirmation in the browser tab you used to order.";
       return;
     }
+    const consent = analyticsConsent();
+    const endpoint = subscription ? "/api/subscription-checkout/status" : "/api/checkout/guest-status";
     refresh.disabled = true;
     try {
-      const response = await fetch(subscription ? "/api/subscription-checkout/status" : "/api/checkout/guest-status", {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential}` },
-        body: JSON.stringify({ analyticsConsent: analyticsConsent(), confirmationPage: true, refreshPayment }),
+        body: JSON.stringify({ analyticsConsent: consent, confirmationPage: true, refreshPayment }),
         signal: AbortSignal.timeout(24000)
       });
       if (!response.ok) throw new Error("Payment status unavailable");
@@ -61,7 +63,22 @@ import { withBase } from "../config/site";
           : "Payment is awaiting confirmation. Check the status before trying another payment.";
         return;
       }
-      if (order.purchase) track("purchase", order.purchase);
+      if (order.purchase) {
+        const analytics = Reflect.get(window, "hhbAnalytics");
+        track("purchase", {
+          ...order.purchase,
+          send_to: analytics?.measurementId,
+          event_callback: () => {
+            if (!analyticsConsent()) return;
+            void fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential}` },
+              body: JSON.stringify({ analyticsConsent: true, confirmationPage: true, purchaseAcknowledged: true }),
+              keepalive: true
+            }).catch(() => {});
+          }
+        });
+      }
       result.textContent = subscription ? "Your first subscription payment is confirmed." : "Your payment is confirmed.";
       if (subscription) {
         instructions.textContent = "We’ll share your first delivery date and time once your order is confirmed.";
@@ -85,8 +102,12 @@ import { withBase } from "../config/site";
     } finally {
       refresh.hidden = false;
       refresh.disabled = false;
+      if (!consent && analyticsConsent()) void checkPayment();
     }
   }
   refresh.addEventListener("click", () => { void checkPayment(true); });
+  document.addEventListener("hhb-analytics-consent", () => {
+    if (!refresh.disabled) void checkPayment();
+  });
   void checkPayment();
 </script>

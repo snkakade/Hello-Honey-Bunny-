@@ -1,7 +1,7 @@
 import { workbookBridge, type BridgeEnv } from "../../src/server/commerce/workbook-bridge";
 import { applyDispatchAction, dispatchMessage, dispatchOrder, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
 import { deliverDispatchNotifications, scanDispatchExceptions, type NotificationEnv } from "../../src/server/commerce/dispatch-notifications";
-import { claimOrderBrowserPurchase, deliverCheckoutConversions, hasServerMeasurement, storeCheckoutAttribution } from "../../src/server/commerce/checkout-measurement";
+import { acknowledgeBrowserPurchase, claimOrderBrowserPurchase, deliverCheckoutConversions, hasServerMeasurement, storeCheckoutAttribution } from "../../src/server/commerce/checkout-measurement";
 import { deliveryRoutes } from "../../src/data/deliveryRoutes";
 import { calculateQuote, pinPattern, productIds } from "../../src/server/commerce/pricing";
 import { applyGuestCoupon, validGuestCoupon, guestByHash, guestById, guestPrice, guestStatus, guestTotals, submitGuest } from "../../src/server/commerce/guest-checkout";
@@ -366,7 +366,7 @@ async function handle(request: Request, env: Env) {
   }
   if (post && route === "checkout/guest-status") {
     if (!guest) return unauthorized();
-    const { body: { refreshPayment, analyticsConsent, confirmationPage } } = await getBody(request);
+    const { body: { refreshPayment, analyticsConsent, confirmationPage, purchaseAcknowledged } } = await getBody(request);
     if (refreshPayment === true && guest.quote_id) {
       const order = await statement(db, "SELECT * FROM orders WHERE quote_id=?", guest.quote_id).first<Order>();
       if (order?.provider_order_id && !["CAPTURED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(order.payment_status)) {
@@ -389,7 +389,11 @@ async function handle(request: Request, env: Env) {
     const paidOrder = status.paymentStatus === "CAPTURED" && analyticsConsent === true && env.RAZORPAY_MODE === "live" && guest.quote_id &&
       (confirmationPage === true || !await hasServerMeasurement(db, env, guest.id))
       ? await statement(db, "SELECT id FROM orders WHERE quote_id=?", guest.quote_id).first<{ id: string }>() : null;
-    const purchase = paidOrder ? await claimOrderBrowserPurchase(db, paidOrder.id).catch(() => undefined) : undefined;
+    if (paidOrder && confirmationPage === true && purchaseAcknowledged === true) {
+      await acknowledgeBrowserPurchase(db, paidOrder.id);
+    }
+    const purchase = paidOrder && purchaseAcknowledged !== true
+      ? await claimOrderBrowserPurchase(db, paidOrder.id, confirmationPage === true).catch(() => undefined) : undefined;
     const dispatch = confirmationPage === true && status.paymentStatus === "CAPTURED"
       ? await dispatchOrder(db, guest.id).catch(() => null) : null;
     return json({ ...status, purchase, ...(dispatch ? { pickupMap: publicOrder(dispatch, env).pickupMap } : {}),
