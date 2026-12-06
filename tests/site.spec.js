@@ -391,9 +391,10 @@ test("batch request validates fields and creates the approved WhatsApp message w
 });
 
 test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed lead", async ({ page }) => {
-  await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
+  await page.route(/google(tagmanager|analytics)\.com/, (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
   await page.goto("/");
   await expect(page.locator("script[data-google-tag]")).toHaveCount(0);
+  await expect(page.locator("script[data-google-tag-manager]")).toHaveCount(0);
   const initialCommands = await page.evaluate(() => window.dataLayer.map((entry) => Array.from(entry)));
   expect(initialCommands).toEqual(expect.arrayContaining([
     expect.arrayContaining(["consent", "default", expect.objectContaining({ analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" })]),
@@ -404,6 +405,18 @@ test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed 
   await page.locator("[data-cookie-manager] input[name=analytics]").check();
   await page.getByRole("button", { name: "Save choices" }).click();
   await expect(page.locator("script[data-google-tag]")).toHaveCount(1);
+  await expect(page.locator("script[data-google-tag-manager]")).toHaveAttribute("src", "https://www.googletagmanager.com/gtm.js?id=GTM-MFBLQMHN");
+  const consentAndStartup = await page.evaluate(() => {
+    const entries = window.dataLayer;
+    return {
+      update: entries.findIndex(entry => entry[0] === "consent" && entry[1] === "update"),
+      startup: entries.findIndex(entry => entry.event === "gtm.js"),
+      startups: entries.filter(entry => entry.event === "gtm.js").length
+    };
+  });
+  expect(consentAndStartup.update).toBeGreaterThanOrEqual(0);
+  expect(consentAndStartup.startup).toBeGreaterThan(consentAndStartup.update);
+  expect(consentAndStartup.startups).toBe(1);
   const whatsapp = page.locator("a[href*='wa.me/']").first();
   await whatsapp.evaluate((link) => link.addEventListener("click", (event) => event.preventDefault(), { once: true }));
   await whatsapp.click();

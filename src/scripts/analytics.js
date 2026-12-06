@@ -1,6 +1,7 @@
 import { analyticsContext } from "./analytics-context";
 
 const analytics = window.hhbAnalytics;
+const tagManagerId = "GTM-MFBLQMHN";
 
 if (analytics) {
   const banner = document.querySelector("[data-cookie-banner]");
@@ -30,18 +31,27 @@ if (analytics) {
   const destination = (url) => { try { const parsed = new URL(url, location.origin); return parsed.origin === location.origin ? parsed.pathname : parsed.hostname; } catch { return "unknown"; } };
   const readChoices = () => { try { return JSON.parse(localStorage.getItem(analytics.preferenceKey) || "null"); } catch { return null; } };
   let choices = readChoices();
-  let tagRequested = false;
+  let tagManagerStarted = false;
   let vitalsRequested = false;
 
-  function startGoogleTag() {
-    if (tagRequested || !(choices?.analytics || choices?.advertising)) return;
-    tagRequested = true;
+  function loadGoogleScript(url, marker) {
+    if (document.querySelector(`script[${marker}]`)) return;
     const tag = document.createElement("script");
     tag.async = true;
-    tag.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(analytics.measurementId)}`;
-    tag.dataset.googleTag = "";
-    tag.onerror = () => { tag.remove(); tagRequested = false; };
+    tag.src = url;
+    tag.setAttribute(marker, "");
+    tag.onerror = () => tag.remove();
     document.head.append(tag);
+  }
+
+  function startGoogleTags() {
+    if (!(choices?.analytics || choices?.advertising)) return;
+    loadGoogleScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(analytics.measurementId)}`, "data-google-tag");
+    if (!tagManagerStarted) {
+      window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+      tagManagerStarted = true;
+    }
+    loadGoogleScript(`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(tagManagerId)}`, "data-google-tag-manager");
   }
   const canonicalPath = document.querySelector('link[rel="canonical"]')?.getAttribute("href");
   const isMissingPage = canonicalPath && new URL(canonicalPath).pathname === "/404";
@@ -255,7 +265,7 @@ if (analytics) {
   }
 
   function syncMeasurement() {
-    startGoogleTag();
+    startGoogleTags();
     if (choices?.analytics === true) {
       if (pageGroup === "buying_landing" && !vitalsRequested) {
         vitalsRequested = true;
