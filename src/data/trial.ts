@@ -2,7 +2,7 @@ import { subscriptionDeliveryPaise } from "./deliveryPricing";
 
 export const trialPacks = [
   { size: "500 ml", ml: 500, price: 265 },
-  { size: "1 litre", ml: 1000, price: 365 }
+  { size: "1 litre", ml: 1000, price: 400 }
 ] as const;
 
 export const oneOffMilkPrices = trialPacks.map(({ size, price }) => `${size} ₹${price}`).join(" · ");

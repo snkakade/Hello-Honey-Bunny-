@@ -19,8 +19,8 @@ test("approved delivery is applied once to an immutable server-priced basket", (
     { productId: "MILK-500", quantity: 1, unitPricePaise: 1 },
     { productId: "MILK-1L", quantity: 1, deliveryFeePaise: 0 }
   ]);
-  expect(quote.items.map(item => item.unitPricePaise)).toEqual([26500, 36500]);
-  expect(quote).toMatchObject({ subtotalPaise: 63000, deliveryFeePaise: 10800, totalPaise: 73800, requiresConfirmation: true });
+  expect(quote.items.map(item => item.unitPricePaise)).toEqual([26500, 40000]);
+  expect(quote).toMatchObject({ subtotalPaise: 66500, deliveryFeePaise: 10800, totalPaise: 77300, requiresConfirmation: true });
   expect(calculateQuote(pricing, "411000", quote.items)).toBeNull();
   expect(calculateQuote(pricing, "41102", quote.items)).toBeNull();
   expect(() => calculateQuote(pricing, "411021", [{ productId: "PANEER-200", quantity: 1 }])).toThrow();
@@ -459,10 +459,10 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(db.prepare("SELECT COUNT(*) AS total FROM checkout_stock_holds").get().total).toBe(1);
 
     db.prepare("UPDATE checkout_stock SET available=2 WHERE product_id='MILK-1L'").run();
-    const oneLitre = { ...details, pinCode: "", productId: "MILK-1L", quantity: 2, expectedTotalPaise: 73000 };
+    const oneLitre = { ...details, pinCode: "", productId: "MILK-1L", quantity: 2, expectedTotalPaise: 80000 };
     const litreAccess = "fixture_immediate_live_checkout_for_a_single_litre";
     const direct = await (await send("checkout/guest-request", litreAccess, oneLitre)).json();
-    expect(direct).toMatchObject({ state: "approved", instant: true, totalPaise: 73000, deliveryFeePaise: 0 });
+    expect(direct).toMatchObject({ state: "approved", instant: true, totalPaise: 80000, deliveryFeePaise: 0 });
     expect(db.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-1L'").get().available).toBe(0);
     const directOrder = await send("checkout/create-order", litreAccess, { quoteId: direct.requestId });
     expect(directOrder.status).toBe(201);
@@ -472,11 +472,11 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(await recoverExpiredCheckoutStock(binding, razorpayConfig(env))).toMatchObject({ released: 1, errors: 0 });
     expect(await (await send("checkout/guest-options", litreAccess, oneLitre)).json()).toMatchObject({ stockAvailable: true });
     const lateOrder = db.prepare("SELECT * FROM orders WHERE id=?").get(directIdentity.orderId);
-    await reconcileOrder(binding, lateOrder, { id: "pay_late", order_id: "order_def", amount: 73000, currency: "INR",
+    await reconcileOrder(binding, lateOrder, { id: "pay_late", order_id: "order_def", amount: 80000, currency: "INR",
       status: "captured", captured: true, created_at: now });
     expect(db.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-1L'").get().available).toBe(0);
     expect(db.prepare("SELECT fulfilment_status FROM orders WHERE id=?").get(lateOrder.id).fulfilment_status).toBe("CONFIRMED");
-    expect(providerCalls[1]).toMatchObject({ amount: 73000, notes: { sku: "MILK-1L", quantity: "2" } });
+    expect(providerCalls[1]).toMatchObject({ amount: 80000, notes: { sku: "MILK-1L", quantity: "2" } });
 
     const subAccess = "fixture_subscription_session_access_token";
     const sub = { pinCode: "411021", planId: "HHB-500-A14-V1", totalPaise: 343000, cycleCount: 6,
@@ -508,7 +508,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 2 });
     expect(await deliverCheckoutConversions(binding, analytics)).toEqual({ configured: true, delivered: 0 });
     expect(conversionCalls.map(call => call.events[0].params)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ transaction_id: lateOrder.id, currency: "INR", value: 730, shipping: 0 }),
+      expect.objectContaining({ transaction_id: lateOrder.id, currency: "INR", value: 800, shipping: 0 }),
       expect.objectContaining({ transaction_id: `sub-${mandate.subscriptionId}`, currency: "INR", value: 3220, shipping: 210, form_type: "subscription" })
     ]));
     expect(conversionCalls.every(call => call.consent.ad_personalization === "DENIED")).toBeTruthy();
@@ -652,17 +652,17 @@ test("public milk checkout quotes delivery on the second step and hands off only
   await select.getByRole("button", { name: "Continue to checkout" }).click();
   const checkout = page.locator("#fresh-milk-checkout");
   await expect(checkout.getByRole("heading", { name: "Checkout" })).toBeFocused();
-  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹485");
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹520");
   await checkout.getByLabel("Delivery PIN code").fill("411555");
   await expect(checkout.locator("[data-checkout-fee]")).toHaveText("To confirm on WhatsApp");
   await expect(checkout.locator("[data-checkout-total-row]")).toBeHidden();
   await checkout.getByLabel("Delivery PIN code").fill("411016");
-  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹485");
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹520");
   await checkout.getByRole("radio", { name: /Book your own Porter/ }).check();
   await expect(checkout.getByLabel("Delivery PIN code")).toBeHidden();
-  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹365");
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹400");
   await checkout.getByRole("radio", { name: /Deliver to me/ }).check();
-  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹485");
+  await expect(checkout.locator("[data-checkout-total]")).toHaveText("₹520");
   await page.route("https://wa.me/**", route => route.fulfill({ status: 204 }));
   const [handoff] = await Promise.all([
     page.waitForRequest(request => request.url().startsWith("https://wa.me/")),
@@ -672,7 +672,7 @@ test("public milk checkout quotes delivery on the second step and hands off only
   expect(message).toContain("*New website order request*\n\n*Product:* Fresh goat milk");
   expect(message).toMatch(/\*Reference:\* HHB-[A-F0-9]{11}/);
   expect(message).toContain("*Fulfilment:* Home delivery\n*Delivery PIN:* 411016");
-  expect(message).toContain("*Milk subtotal:* ₹365\n*Delivery fee:* ₹120 estimated\n*Estimated total:* ₹485");
+  expect(message).toContain("*Milk subtotal:* ₹400\n*Delivery fee:* ₹120 estimated\n*Estimated total:* ₹520");
   await checkout.getByRole("radio", { name: /Book your own Porter/ }).check();
   const [porterHandoff] = await Promise.all([
     page.waitForRequest(request => request.url().startsWith("https://wa.me/")),
@@ -680,7 +680,7 @@ test("public milk checkout quotes delivery on the second step and hands off only
   ]);
   const porter = new URL(porterHandoff.url()).searchParams.get("text");
   expect(porter).toContain("*Fulfilment:* Customer-booked Porter\n*Collection area:* Baner, Pune");
-  expect(porter).toContain("*Milk total:* ₹365\n*Porter fee:* Customer pays Porter directly");
+  expect(porter).toContain("*Milk total:* ₹400\n*Porter fee:* Customer pays Porter directly");
   expect(porter).not.toContain("Delivery PIN");
   const events = await page.evaluate(() => window.dataLayer.map(entry => Array.from(entry)).filter(entry => entry[0] === "event"));
   expect(JSON.stringify(events)).toContain("order_enquiry_handoff");

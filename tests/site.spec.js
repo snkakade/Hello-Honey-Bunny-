@@ -103,7 +103,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await expect(gallery.getByRole("link", { name: "Goat vs cow", exact: true })).toHaveAttribute("aria-current", "true");
 
   for (const [label, detail] of [
-    ["Pack offers", "₹165 less than two 500 ml packs"],
+    ["Pack offers", "₹130 less than two 500 ml packs"],
     ["Quality and storage", "the seal is intact"],
     ["Goat milk vs cow milk", "Both goat and cow milk contain protein, calcium and lactose."]
   ]) {
@@ -124,7 +124,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   await page.getByRole("link", { name: "Select 1 litre" }).click();
   await expect(page.getByRole("radio", { name: "1 litre" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "1 litre" })).toBeFocused();
-  await expect(page.locator("#trial-pack-price")).toHaveText("₹365");
+  await expect(page.locator("#trial-pack-price")).toHaveText("₹400");
 
   await page.locator("summary").getByText("Delivery and pickup", { exact: true }).click();
   await page.getByRole("link", { name: "Check my delivery PIN code" }).click();
@@ -178,7 +178,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
   });
 
   await page.getByRole("radio", { name: "1 litre" }).check();
-  await expect(page.locator("#trial-pack-price")).toHaveText("₹365");
+  await expect(page.locator("#trial-pack-price")).toHaveText("₹400");
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
   await pin.fill("411038");
   await page.getByRole("button", { name: "Ask on WhatsApp" }).click();
@@ -188,7 +188,7 @@ test("paid trial page is noindex and prepares a qualified milk enquiry", async (
     "Hello, I’d like to order fresh goat milk.",
     "",
     "Pack: 1 litre × 1",
-    "Listed price: ₹365",
+    "Listed price: ₹400",
     "Delivery PIN: 411038",
     "",
     "Please confirm availability, the final total, and delivery or pickup timing."
@@ -343,12 +343,12 @@ test("approved plan savings use paise and checkout requires a confirmed order an
   });
   expect(subscriptionQuote(500, "alternate_days", { 500: { alternate_days: 400000 } }).savingsPaise).toBeNull();
   expect(() => subscriptionQuote(250, "daily")).toThrow("Unknown subscription option");
-  const order = { receiptId: "hhb_25", status: "confirmed", totalPaise: 36500 };
+  const order = { receiptId: "hhb_25", status: "confirmed", totalPaise: 40000 };
   const approval = { approved: true, mode: "test" };
   expect(prepareRazorpayOrder(order, { approved: false })).toBeNull();
   expect(prepareRazorpayOrder({ ...order, status: "requested" }, approval)).toBeNull();
   expect(prepareRazorpayOrder(order, approval)).toEqual({
-    mode: "test", payload: { amount: 36500, currency: "INR", receipt: "hhb_25" }
+    mode: "test", payload: { amount: 40000, currency: "INR", receipt: "hhb_25" }
   });
   expect(() => prepareRazorpayOrder({ ...order, totalPaise: 1.5 }, approval)).toThrow();
 });
@@ -442,7 +442,7 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
   const checkoutLinks = page.locator(`main a[href="${checkout}"]`);
   await expect(checkoutLinks).toHaveCount(3);
   await expect(checkoutLinks).toHaveText([/Try one pack/, /Browse pack options/, /Buy Now/]);
-  await expect(page.locator("main")).not.toContainText(/₹265|₹365|Choose a pack and check your delivery PIN code/);
+  await expect(page.locator("main")).not.toContainText(/₹265|₹400|Choose a pack and check your delivery PIN code/);
   const buyNow = page.getByRole("link", { name: "Buy Now", exact: true });
   await expect(buyNow).toHaveAttribute("href", "/fresh-goat-milk#trial-request");
   await buyNow.evaluate(el => el.addEventListener("click", event => event.preventDefault(), { once: true }));
@@ -664,7 +664,7 @@ test("site remains readable without JavaScript and 404 is noindex", async ({ bro
   await expect(fallback).toBeVisible();
   const message = new URL(await fallback.getAttribute("href")).searchParams.get("text");
   expect(message).toContain("Pack: ____ × 1");
-  expect(message).toContain("Listed price: 500 ml for ₹265 or 1 litre for ₹365");
+  expect(message).toContain("Listed price: 500 ml for ₹265 or 1 litre for ₹400");
   expect(message).toContain("Delivery PIN: ____");
   await context.close();
 });

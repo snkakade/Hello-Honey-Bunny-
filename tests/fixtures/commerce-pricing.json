@@ -3,7 +3,7 @@
   "pricing": [
     ["Product","Pack","One-off pack price (₹)","Subscription milk/drop (₹)","Subscription delivery/drop (₹)","Notes"],
     ["Fresh goat milk","500 ml",265,230,15],
-    ["Fresh goat milk","1 litre",365,320,15],
+    ["Fresh goat milk","1 litre",400,320,15],
     [],
     ["Subscription frequency","Deliveries / 4 weeks"],
     ["Daily",28],
