@@ -255,10 +255,10 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
   expect(await page.evaluate(() => window.dataLayer.some(e => e[1] === "begin_checkout"))).toBe(false);
   await expect(box.getByRole("link", { name: "Order help, cancellations and refunds" })).toHaveAttribute("target", "_blank");
-  await box.getByRole("button", { name: "Pay with Razorpay" }).click();
+  await box.getByRole("button", { name: "Pay Now" }).click();
   await expect(box.getByRole("status").last()).toContainText("Payment window closed");
   await expect(box.getByRole("button", { name: "Back to pack" })).toBeEnabled();
-  await box.getByRole("button", { name: "Pay with Razorpay" }).click();
+  await box.getByRole("button", { name: "Pay Now" }).click();
   await expect(page).toHaveURL(/checkout-success$/);
   await expect(page.getByRole("heading", { name: "Payment successful" })).toBeVisible();
   await expect(page.getByText(/Book your Porter when your order is ready/)).toBeVisible();
@@ -274,6 +274,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(events.find(entry => entry[1] === "checkout_outcome" && entry[2].checkout_result === "dismissed")[2]).toMatchObject({
     checkout_outcome_label: "payment: dismissed", checkout_stage: "payment"
   });
+  expect(events.find(entry => entry[1] === "begin_checkout")[2]).toMatchObject({ click_text: "Pay Now" });
   expect(events.find(entry => entry[1] === "add_shipping_info")[2]).toMatchObject({ shipping_tier: "courier", currency: "INR", value: 265 });
   expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({ shipping: 0, transaction_id: "fixture" });
   expect(JSON.stringify(events)).not.toMatch(/411008|9990000000|preview_request|pay_fixture|order_fixture/);
@@ -300,7 +301,7 @@ test("unlisted PIN keeps WhatsApp and a listed PIN can review prices with paymen
   await page.getByRole("radio", { name: /book your own Porter/i }).check();
   await expect(page.locator("[data-active-total]")).toHaveText("₹265");
   await expect(page.locator("#trial-online-payment").getByLabel("Mobile number")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Pay with Razorpay" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Pay Now" })).toBeHidden();
   await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune$/);
 });
 
@@ -665,16 +666,16 @@ test("delivery repricing failure keeps pickup and Porter usable and allows retry
   expect(listBounds.width).toBeLessThan(boxBounds.width);
   await suggestions.getByRole("option").click();
   await expect(box.getByText("Couldn’t update delivery fees.", { exact: false })).toBeVisible();
-  await expect(box.getByRole("button", { name: "Pay with Razorpay" })).toBeHidden();
+  await expect(box.getByRole("button", { name: "Pay Now" })).toBeHidden();
   await box.getByRole("radio", { name: /pick it up/i }).check();
   await expect(box.locator("[data-active-total]")).toHaveText("₹265");
-  await expect(box.getByRole("button", { name: "Pay with Razorpay" })).toBeVisible();
+  await expect(box.getByRole("button", { name: "Pay Now" })).toBeVisible();
   await box.getByRole("radio", { name: /book your own porter/i }).check();
   await expect(box.locator("[data-active-total]")).toHaveText("₹265");
   await box.getByRole("radio", { name: /deliver to me/i }).check();
   await box.getByRole("button", { name: "Retry delivery quote" }).click();
   await expect(box.locator("[data-active-total]")).toHaveText("₹385");
-  await expect(box.getByRole("button", { name: "Pay with Razorpay" })).toBeVisible();
+  await expect(box.getByRole("button", { name: "Pay Now" })).toBeVisible();
   expect(await box.locator("#trial-active-totals").evaluate(el => el.compareDocumentPosition(document.querySelector("#trial-checkout-phone")) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
 });
 

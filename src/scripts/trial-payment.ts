@@ -197,7 +197,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       status.textContent = pendingPayment ? "Payment is awaiting verification." + reference
         : next.paymentStatus === "FAILED" ? "Payment failed. You can try again with Razorpay."
         : next.instant ? "Pay securely with Razorpay to place your order."
-        : `${label} ${when}. Pay with Razorpay to complete your order.`;
+        : `${label} ${when}. Select Pay Now to complete your order.`;
     } else if (next.state === "recorded") {
       const handover = next.method === "delivery" ? "Delivery" : "Collection";
       status.textContent = next.fulfilmentReview ? "Payment received. We’ll contact you about availability or a refund." + reference
@@ -334,7 +334,7 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       messageSlot.replaceChildren(...(options.whatsappUpdatesAvailable ? [messageOption.content.cloneNode(true)] : []));
       contactFields.hidden = !options.enabled;
       submit.hidden = !options.enabled;
-      submit.textContent = options.instant ? "Pay with Razorpay" : "Check availability";
+      submit.textContent = options.instant ? "Pay Now" : "Check availability";
       submit.dataset.analyticsLabel = submit.textContent;
       updateOptions();
       status.textContent = options.stockAvailable === false ? "That quantity is unavailable. Go back to choose fewer packs or another size." : options.enabled ? (options.instant ? "" : "We’ll confirm availability and timing before you pay.") :
@@ -451,7 +451,8 @@ if (panel && orderForm && form && phone && address && house && addressField && c
       });
       checkout.open();
       const details = { ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise),
-        shipping_tier: approved.method, form_type: "one_off", payment_gateway: "razorpay" };
+        shipping_tier: approved.method, form_type: "one_off", payment_gateway: "razorpay",
+        click_text: "Pay Now", link_text: "Pay Now", cta_name: "Pay Now" };
       trackCheckoutOnce("begin_checkout", order.providerOrderId, details);
       track("checkout_payment_open", details);
     } catch {
