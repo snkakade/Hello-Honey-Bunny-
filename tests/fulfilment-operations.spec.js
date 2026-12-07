@@ -130,7 +130,7 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
     return route.fulfill({ json: { details: { reference: "request-fixture", payment: "CAPTURED", stage: "WAITING", method: "pickup" }, owner: "MW",
       payment: { id: "pay_fixture", amount_paise: 26500, captured_at: 1893588000, method: "upi" },
       orderItems: [{ productId: "MILK-500", packMl: 500, quantity: 1 }],
-      customerName: "Fixture Buyer", customerEmail: "long-checkout-email-address@delivery.example",
+      customerName: "Fixture Buyer", customerEmail: "long-checkout-email-address@delivery.example", address: "Fixture pickup address",
       updates: payload.action ? [{ kind: "SCHEDULE", actor: "MW", created_at: 1893588000 }] : [], body: "Order update" } });
   });
   await page.goto("/staff-dispatch#request-fixture");
@@ -145,6 +145,7 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
   await expect(page.locator("#dispatch-payment-method")).toHaveText("UPI");
   await expect(page.locator("#dispatch-list-items")).toContainText("Customer pickup");
   await expect(page.locator("#dispatch-email")).toHaveText("long-checkout-email-address@delivery.example");
+  await expect(page.locator("#dispatch-address")).toHaveText("Fixture pickup address");
   for (const width of [320,768,1024,1440]) {
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -161,6 +162,42 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
   await page.getByRole("button", { name: "Lock desk" }).click();
   await expect(page.getByLabel("Staff access key")).toBeVisible();
   await expect(page.locator("#dispatch-order")).toBeEmpty();
+});
+
+test("mobile staff can filter the queue, claim an order and return to the queue", async ({ page }) => {
+  await page.setViewportSize({width:320,height:800});
+  let owner;
+  const reference = "unassigned-fixture";
+  await page.route("**/api/admin/dispatch", route => {
+    const { action, reference: id } = route.request().postDataJSON();
+    if (action === "SESSION") return route.fulfill({ json: { actor: "SK" } });
+    if (action === "QUEUE") return route.fulfill({ json: { orders: [
+      { reference, owner, method: "delivery", stage: "WAITING", quantity: 1, productId: "MILK-1L" },
+      { reference: "assigned-fixture", owner: "MW", method: "pickup", stage: "PACKED" }
+    ], exceptions: [] } });
+    expect(id).toBe(reference);
+    if (action === "CLAIM") owner = "SK";
+    return route.fulfill({ json: {
+      owner, details: { reference, payment: "CAPTURED", stage: "WAITING", method: "delivery", fulfilment: "CONFIRMED" },
+      orderItems: [{ productId: "MILK-1L", packMl: 1000, quantity: 1 }], body: "Order update"
+    } });
+  });
+  await page.goto("/staff-dispatch");
+  await expect(page.locator("#dispatch-list-items li")).toHaveCount(2);
+  await page.getByRole("button", { name: "Unassigned", exact: true }).click();
+  await expect(page.locator("#dispatch-list-items li")).toHaveCount(1);
+  await page.getByRole("button", { name: /1 × 1 litre/ }).click();
+  await expect(page.getByRole("heading", { name: "Delivery order" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Paid orders" })).toBeHidden();
+  await expect(page.getByLabel("Order update")).toBeHidden();
+  await page.getByRole("button", { name: "Take this order" }).click();
+  await expect(page.getByLabel("Order update")).toBeFocused();
+  await expect(page.locator("#dispatch-owner")).toHaveText("Shrey Kakade");
+  await expect(page.locator('option[value="READY"]')).toHaveAttribute("disabled", "");
+  await page.getByRole("button", { name: /All orders/ }).click();
+  await page.getByRole("button", { name: "My orders" }).click();
+  await expect(page.locator("#dispatch-list-items li")).toHaveCount(1);
+  await expect(page.locator("#dispatch-list-items")).toContainText("1 × 1 litre");
 });
 
 test("staff dispatch sessions require a valid key, stay scoped to dispatch and bind the staff name", async () => {

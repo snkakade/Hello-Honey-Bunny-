@@ -8,193 +8,285 @@ const actions = [
   ["RETURN_BOTTLES", "Customer returned bottles"], ["REFUND_REVIEW", "Ask the team to review a refund"]
 ];
 ---
-<OrderUtility title="Staff dispatch" class="dispatch-page">
-  <div class="dispatch-intro">
-    <p>Find paid orders, coordinate handovers and send customers an update.</p>
-  </div>
-
-  <p id="dispatch-result" class="dispatch-result" role="status" aria-live="polite"></p>
-
-  <section id="dispatch-lock" class="dispatch-lock">
-    <div class="dispatch-lock-intro">
-      <h2>Unlock the order desk</h2>
-      <p>Enter your own 7-digit access key once per session. Lock the desk when you leave a shared device.</p>
+<OrderUtility title="Staff dispatch" class="dispatch-page" showHeading={false}>
+  <header class="desk-header">
+    <div class="desk-header-inner">
+      <a class="desk-brand" href="/" aria-label="Hello Honey Bunny home">
+        <img src="/assets/brand/header-logo.webp" width="44" height="44" alt="" />
+        <span>Hello Honey Bunny</span>
+      </a>
+      <h1>Staff dispatch</h1>
+      <div id="dispatch-session" class="desk-session" hidden>
+        <strong id="dispatch-actor"></strong>
+        <button class="desk-button desk-header-button" id="dispatch-sign-out" type="button">Lock desk</button>
+      </div>
     </div>
-    <form id="dispatch-sign-in" method="post">
-      <label>Your name
-        <select name="actor" required>
-          <option value="">Choose your name</option>
-          {Object.entries(dispatchStaff).map(([actor, name]) => <option value={actor}>{name}</option>)}
-        </select>
-      </label>
-      <label>Staff access key
-        <input name="access" type="password" autocomplete="current-password" inputmode="numeric" pattern="[0-9]{7}" title="Enter your 7-digit access key" required minlength="7" maxlength="7" />
-      </label>
-      <button class="button button-primary" type="submit" disabled>Unlock order desk</button>
-      <noscript>Enable JavaScript to open the order desk.</noscript>
-    </form>
-  </section>
+  </header>
 
-  <div id="dispatch-workspace" hidden>
-    <div class="dispatch-session">
-      <p>Signed in as <strong id="dispatch-actor"></strong></p>
-      <button class="button button-outline" id="dispatch-sign-out" type="button">Lock desk</button>
-    </div>
-    <div class="dispatch-grid">
-      <section class="dispatch-card" aria-labelledby="dispatch-queue-title">
-        <div class="dispatch-card-head">
-          <h2 id="dispatch-queue-title">Paid orders</h2>
-          <button class="button button-outline" id="dispatch-list" type="button">Refresh</button>
+  <div class="desk-body">
+    <p id="dispatch-result" class="desk-status" role="status" aria-live="polite"></p>
+
+    <section id="dispatch-lock" class="desk-sign-in" aria-labelledby="dispatch-sign-in-title">
+      <div class="desk-sign-intro">
+        <h2 id="dispatch-sign-in-title">Unlock the order desk</h2>
+        <p>Use your own 7-digit key. Lock the desk when you leave a shared device.</p>
+      </div>
+      <form id="dispatch-sign-in" method="post">
+        <label>Your name
+          <select name="actor" required>
+            <option value="">Choose your name</option>
+            {Object.entries(dispatchStaff).map(([actor, name]) => <option value={actor}>{name}</option>)}
+          </select>
+        </label>
+        <label>Staff access key
+          <input name="access" type="password" autocomplete="current-password" inputmode="numeric" pattern="[0-9]{7}" title="Enter your 7-digit access key" required minlength="7" maxlength="7" />
+        </label>
+        <button class="desk-button desk-primary" type="submit" disabled>Unlock order desk</button>
+        <noscript>Enable JavaScript to open the order desk.</noscript>
+      </form>
+    </section>
+
+    <div id="dispatch-workspace" class="desk-workspace" data-view="queue" hidden>
+      <section class="desk-queue" aria-labelledby="dispatch-queue-title">
+        <div class="desk-queue-head">
+          <h2 id="dispatch-queue-title" tabindex="-1">Paid orders</h2>
+          <button class="desk-button desk-quiet" id="dispatch-list" type="button">Refresh</button>
         </div>
-        <p id="dispatch-queue-note">Refresh to load the queue.</p>
-        <ul id="dispatch-list-items" class="dispatch-queue" role="list"></ul>
-        <div id="dispatch-exceptions-panel" hidden>
-          <h3>Needs follow-up</h3>
-          <ul id="dispatch-exceptions"></ul>
+        <form id="dispatch-find" method="post">
+          <label for="dispatch-reference">Order reference</label>
+          <input id="dispatch-reference" name="reference" autocomplete="off" placeholder="Paste reference" required maxlength="80" />
+          <button class="desk-button desk-quiet" type="submit">Open order</button>
+        </form>
+        <div class="desk-filters" role="group" aria-label="Filter paid orders">
+          <button type="button" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" data-filter="unassigned" aria-pressed="false">Unassigned</button>
+          <button type="button" data-filter="mine" aria-pressed="false">My orders</button>
         </div>
+        <p id="dispatch-queue-note" class="desk-queue-note" role="status">Loading orders…</p>
+        <ul id="dispatch-list-items" class="desk-queue-list" role="list"></ul>
+        <details id="dispatch-exceptions-panel" class="desk-follow-up" hidden>
+          <summary>Needs follow-up <span id="dispatch-exception-count"></span></summary>
+          <ul id="dispatch-exceptions" role="list"></ul>
+        </details>
       </section>
 
-      <section class="dispatch-card" aria-labelledby="dispatch-order-title">
-        <h2 id="dispatch-order-title">Work on an order</h2>
-        <form id="dispatch-find" method="post">
-          <label>Order reference<input name="reference" autocomplete="off" required maxlength="80" /></label>
-          <button class="button button-primary" type="submit">Open order</button>
-        </form>
+      <div class="desk-order">
+        <div id="dispatch-empty" class="desk-empty">
+          <img src="/assets/brand/header-logo.webp" width="56" height="56" alt="" />
+          <h2>Choose an order</h2>
+          <p>Open an order from the queue or paste a reference to get started.</p>
+        </div>
         <div id="dispatch-details" hidden>
-          <div class="dispatch-order-heading">
-            <h3 id="dispatch-order" tabindex="-1"></h3>
-            <span id="dispatch-payment" class="dispatch-badge"></span>
+          <div class="desk-order-top">
+            <button id="dispatch-back" class="desk-button desk-quiet desk-back" type="button">← All orders</button>
+            <div class="desk-order-heading">
+              <h2 id="dispatch-order" tabindex="-1"></h2>
+              <div class="desk-order-meta">
+                <span id="dispatch-short-ref"></span>
+                <button id="dispatch-copy-ref" class="desk-button desk-plain" type="button">Copy reference</button>
+              </div>
+            </div>
+            <span id="dispatch-payment" class="desk-badge"></span>
           </div>
-          <div class="dispatch-summary">
-            <section class="dispatch-summary-card" aria-labelledby="dispatch-packing-title">
-              <h4 id="dispatch-packing-title">What to pack</h4>
+
+          <div class="desk-overview">
+            <section class="desk-packing" aria-labelledby="dispatch-packing-title">
+              <h3 id="dispatch-packing-title">What to pack</h3>
               <ul id="dispatch-order-items" role="list"></ul>
-              <dl class="dispatch-facts">
+            </section>
+            <section class="desk-fulfilment" aria-labelledby="dispatch-fulfilment-title">
+              <h3 id="dispatch-fulfilment-title" class="desk-visually-hidden">Fulfilment details</h3>
+              <dl class="desk-facts">
                 <div><dt>Fulfilment</dt><dd id="dispatch-method"></dd></div>
-                <div><dt>Handover time</dt><dd id="dispatch-time"></dd></div>
                 <div><dt>Status</dt><dd id="dispatch-stage"></dd></div>
+                <div><dt>Handover time</dt><dd id="dispatch-time"></dd></div>
                 <div><dt>Assigned to</dt><dd id="dispatch-owner"></dd></div>
               </dl>
             </section>
-            <section class="dispatch-summary-card" aria-labelledby="dispatch-payment-title">
-              <h4 id="dispatch-payment-title">Payment details</h4>
-              <dl class="dispatch-facts">
-                <div><dt>Amount paid</dt><dd id="dispatch-total" class="dispatch-total"></dd></div>
+          </div>
+
+          <section id="dispatch-next" class="desk-next" aria-labelledby="dispatch-next-title">
+            <div>
+              <h3 id="dispatch-next-title">Order actions</h3>
+              <p id="dispatch-action-hint"></p>
+            </div>
+            <button id="dispatch-claim" class="desk-button desk-primary" type="button" hidden>Take this order</button>
+            <form id="dispatch-form" method="post" hidden>
+              <div class="desk-action-controls">
+                <label>Order update
+                  <select name="action" required><option value="">Choose an action</option>{actions.filter(([value]) => value !== "CLAIM").map(([value,label]) => <option value={value}>{label}</option>)}</select>
+                </label>
+                <button class="desk-button desk-primary" type="submit">Save update</button>
+              </div>
+              <fieldset id="dispatch-schedule" hidden>
+                <legend>Pickup or delivery schedule (India time)</legend>
+                <label>Date<input name="handoverDate" type="date" /></label>
+                <label>Time<input name="handoverTime" type="time" /></label>
+              </fieldset>
+              <label id="dispatch-reason" hidden>What happened?
+                <select name="reason">
+                  <option value="">Choose a reason</option>
+                  <option>Customer unavailable</option><option>Pickup missed</option><option>Driver delayed</option><option>Address issue</option><option>Other</option>
+                </select>
+              </label>
+              <label id="dispatch-other" hidden>Briefly describe what happened<input name="other" maxlength="160" /></label>
+              <label id="dispatch-bottles" hidden>Number of bottles returned
+                <select name="bottles"><option value="">Choose a number</option>{Array.from({length:24}, (_, i) => <option value={i + 1}>{i + 1}</option>)}</select>
+              </label>
+            </form>
+          </section>
+
+          <div class="desk-records">
+            <section aria-labelledby="dispatch-customer-title">
+              <h3 id="dispatch-customer-title">Customer details</h3>
+              <dl class="desk-facts">
+                <div><dt>Customer name</dt><dd id="dispatch-name"></dd></div>
+                <div><dt>Phone</dt><dd id="dispatch-phone"></dd></div>
+                <div><dt>Email</dt><dd id="dispatch-email"></dd></div>
+                <div><dt>Address</dt><dd id="dispatch-address"></dd></div>
+              </dl>
+            </section>
+            <section aria-labelledby="dispatch-payment-title">
+              <h3 id="dispatch-payment-title">Payment details</h3>
+              <dl class="desk-facts">
+                <div><dt>Amount paid</dt><dd id="dispatch-total" class="desk-total"></dd></div>
                 <div><dt>Payment method</dt><dd id="dispatch-payment-method"></dd></div>
                 <div><dt>Paid on</dt><dd id="dispatch-paid-at"></dd></div>
                 <div><dt>Payment reference</dt><dd id="dispatch-payment-id"></dd></div>
               </dl>
             </section>
           </div>
-          <section class="dispatch-summary-card" aria-labelledby="dispatch-customer-title">
-            <h4 id="dispatch-customer-title">Customer details</h4>
-            <dl class="dispatch-facts">
-              <div><dt>Customer name</dt><dd id="dispatch-name"></dd></div>
-              <div><dt>Phone</dt><dd id="dispatch-phone"></dd></div>
-              <div><dt>Email</dt><dd id="dispatch-email"></dd></div>
-              <div><dt>Address</dt><dd id="dispatch-address"></dd></div>
-            </dl>
-          </section>
-          <form id="dispatch-form" method="post">
-            <p id="dispatch-action-hint" class="dispatch-action-hint"></p>
-            <label>Order update
-              <select name="action" required><option value="">Choose an action</option>{actions.map(([value,label]) => <option value={value}>{label}</option>)}</select>
-            </label>
-    <fieldset id="dispatch-schedule" hidden>
-      <legend>Pickup or delivery schedule (India time)</legend>
-      <label>Date<input name="handoverDate" type="date" /></label>
-      <label>Time<input name="handoverTime" type="time" /></label>
-    </fieldset>
-    <label id="dispatch-reason" hidden>What happened?
-      <select name="reason">
-        <option value="">Choose a reason</option>
-        <option>Customer unavailable</option><option>Pickup missed</option><option>Driver delayed</option><option>Address issue</option>
-        <option>Other</option>
-      </select>
-    </label>
-    <label id="dispatch-other" hidden>Briefly describe what happened<input name="other" maxlength="160" /></label>
-    <label id="dispatch-bottles" hidden>Number of bottles returned
-      <select name="bottles"><option value="">Choose a number</option>{Array.from({length:24}, (_, i) => <option value={i + 1}>{i + 1}</option>)}</select>
-    </label>
-            <button class="button button-primary" type="submit">Save update</button>
-          </form>
-          <div class="dispatch-history-block">
-            <h3>Recent updates</h3>
-            <ul id="dispatch-history"></ul>
+
+          <div class="desk-disclosures">
+            <details id="dispatch-message-panel">
+              <summary>Customer message</summary>
+              <label>Message to send<textarea id="dispatch-message" readonly></textarea></label>
+              <div class="desk-tools">
+                <button class="desk-button desk-quiet" id="dispatch-copy" type="button">Copy message</button>
+                <a href="https://web.whatsapp.com/" rel="noreferrer" target="_blank">Open WhatsApp Business</a>
+              </div>
+            </details>
+            <details id="dispatch-history-panel">
+              <summary>Recent updates</summary>
+              <ul id="dispatch-history" role="list"></ul>
+            </details>
           </div>
-          <details class="dispatch-message-block">
-            <summary>Customer message</summary>
-            <label>Message to send<textarea id="dispatch-message" readonly></textarea></label>
-            <div class="dispatch-tools">
-              <button class="button button-outline" id="dispatch-copy" type="button">Copy message</button>
-              <a href="https://web.whatsapp.com/" rel="noreferrer" target="_blank">Open WhatsApp Business</a>
-            </div>
-          </details>
         </div>
-      </section>
+      </div>
     </div>
   </div>
 </OrderUtility>
 
 <style is:global>
-  .order-utility.dispatch-page { max-width: 72rem; padding-inline: clamp(1rem, 4vw, 2.5rem); }
+  html:has(.dispatch-page) body { background: var(--cream-light, #f5f0e6); }
+  .order-utility.dispatch-page { width: 100%; max-width: none; padding: 0 0 2rem; font-size: .95rem; }
+  .desk-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .dispatch-page [hidden] { display: none !important; }
-  .dispatch-intro { margin-bottom: 1.25rem; }
-  .dispatch-intro p { color: var(--muted); }
-  .dispatch-result { color: var(--forest); font-weight: 600; }
-  .dispatch-result:empty { display: none; }
-  .dispatch-result[data-error] { color: #8a321f; }
-  .dispatch-page h2 { font-size: clamp(1.5rem, 3vw, 2rem); margin: 0; }
-  .dispatch-page h3 { font-size: 1.25rem; margin: 0 0 .65rem; }
-  .dispatch-page p { margin-block: 0 .65rem; }
-  .dispatch-lock, .dispatch-card { border: 1px solid var(--line); border-radius: var(--radius-md); padding: clamp(1rem, 3vw, 1.65rem); }
-  .dispatch-page .dispatch-lock { max-width: 46rem; background: var(--forest); color: var(--milk); gap: 1.25rem; }
-  .dispatch-lock h2 { color: inherit; margin-bottom: .55rem; }
-  .dispatch-lock p { max-width: 36ch; }
-  .dispatch-lock .button { background: var(--honey); color: var(--forest-deep); }
-  .dispatch-page label { font-weight: 650; }
-  .dispatch-session, .dispatch-card-head, .dispatch-order-heading, .dispatch-tools { display: flex; flex-wrap: wrap; gap: .55rem 1rem; align-items: center; }
-  .dispatch-session, .dispatch-card-head, .dispatch-order-heading { justify-content: space-between; }
-  .dispatch-session { padding: .65rem 0 1rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
-  .dispatch-session p, .dispatch-order-heading h3 { margin: 0; }
-  .dispatch-order-heading h3 { font: inherit; overflow-wrap: anywhere; min-width: 0; }
-  .dispatch-grid { display: grid; gap: 1rem; align-items: start; }
-  .dispatch-page .dispatch-card { background: var(--milk); gap: 1rem; min-width: 0; }
-  .dispatch-page :is(.dispatch-session, .dispatch-card-head) .button { padding: .45rem .9rem; }
-  .dispatch-queue { list-style: none; padding: 0; margin: 0; display: grid; gap: .55rem; }
-  .dispatch-queue .dispatch-queue-row { display: grid; justify-items: start; text-align: left; gap: .15rem; width: 100%; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--cream); color: var(--forest); }
-  .dispatch-queue .dispatch-queue-row:hover, .dispatch-queue-row[aria-current="true"] { border-color: var(--forest); }
-  .dispatch-queue-row small, #dispatch-queue-note { color: var(--muted); }
+  .dispatch-page :is(h2,h3,p,dl) { margin: 0; }
+  .dispatch-page h2 { font-size: clamp(1.5rem, 2.4vw, 2.15rem); line-height: 1.1; }
+  .dispatch-page h3 { font: 700 1rem/1.35 var(--font-sans); color: var(--forest); }
+  .desk-header { background: var(--forest); color: var(--milk); border-bottom: 3px solid var(--honey); }
+  .desk-header-inner, .desk-body { width: min(100% - 2rem, 82rem); margin-inline: auto; }
+  .desk-header-inner { min-height: 70px; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1rem; padding-block: .4rem; }
+  .desk-brand { min-height: 44px; display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; font: 500 1.1rem/1.15 var(--font-display); }
+  .desk-brand img { object-fit: contain; }
+  .dispatch-page .desk-header h1 { margin: 0; color: inherit; font: 650 .89rem/1.3 var(--font-sans); padding-inline-start: .8rem; border-inline-start: 1px solid #ffffff55; }
+  .desk-session { margin-inline-start: auto; display: flex; align-items: center; gap: .65rem; font-size: .88rem; }
+  .desk-body { padding-top: 1.15rem; }
+  .dispatch-page .desk-status:empty { position: absolute; }
+  .dispatch-page .desk-status:not(:empty) { position: sticky; top: .35rem; z-index: 3; width: fit-content; max-width: 100%; margin: 0 0 .6rem; padding: .35rem .6rem; background: var(--milk); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .dispatch-page .desk-status { color: var(--forest); font-size: .87rem; }
+  .dispatch-page .desk-status[data-error] { color: #842e1e; font-weight: 650; }
+  .desk-workspace { display: grid; gap: 1rem; align-items: start; }
+  .dispatch-page .desk-queue, .desk-order, .dispatch-page .desk-sign-in { background: var(--milk); border: 1px solid var(--line); border-radius: var(--radius-md); min-width: 0; }
+  .dispatch-page .desk-queue, .desk-order { padding: clamp(.95rem, 2vw, 1.4rem); }
+  .dispatch-page .desk-queue { gap: .7rem; }
+  .desk-queue-head, .desk-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem .7rem; }
+  .dispatch-page #dispatch-find { grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: .3rem .4rem; }
+  #dispatch-find label { grid-column: 1 / -1; }
+  #dispatch-find button { align-self: stretch; }
+  .desk-filters { display: flex; border-bottom: 1px solid var(--line); gap: .5rem; }
+  .desk-filters button { border: 0; border-bottom: 2px solid transparent; padding: .35rem .2rem; background: transparent; color: var(--muted); font: 650 .8rem/1.15 var(--font-sans); cursor: pointer; }
+  .desk-filters button[aria-pressed="true"] { border-bottom-color: var(--forest); color: var(--forest); }
+  .desk-queue-note { color: var(--muted); font-size: .79rem; }
+  .desk-queue-list, #dispatch-exceptions, #dispatch-order-items, #dispatch-history { list-style: none; padding: 0; margin: 0; }
+  .desk-queue-list { display: grid; gap: .32rem; }
+  .desk-queue-row { display: grid; width: 100%; text-align: left; gap: .24rem; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .64rem .72rem; background: transparent; color: var(--forest); cursor: pointer; font: inherit; }
+  .desk-queue-row:hover, .desk-queue-row[aria-current] { background: var(--cream); border-color: var(--forest); }
+  .desk-queue-row[aria-current] { box-shadow: inset 3px 0 var(--forest); }
+  .desk-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: .16rem .55rem; justify-content: space-between; font-size: .88rem; }
+  .desk-row-meta, .desk-order-meta { color: var(--muted); font-size: .79rem; }
+  .desk-badge { border-radius: 2rem; background: #e5ecdf; color: var(--forest-deep); padding: .15rem .44rem; font-size: .73rem; font-weight: 690; }
+  .desk-badge[data-tone="attention"] { background: #f5e4c3; color: #603309; }
+  .desk-empty { display: grid; gap: .6rem; justify-items: center; text-align: center; padding: clamp(2.1rem, 7vw, 6rem) .5rem; }
+  .desk-empty p { color: var(--muted); }
+  .desk-order-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .5rem .8rem; }
+  .desk-order-top > .desk-badge { margin-top: .2rem; }
+  .desk-order-heading { flex: 1; min-width: 0; }
+  .desk-order-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .6rem; overflow-wrap: anywhere; }
   #dispatch-details { display: grid; gap: 1rem; }
-  .dispatch-order-heading { border-top: 1px solid var(--line); padding-top: 1rem; font-weight: 700; }
-  .dispatch-badge { background: var(--cream); color: var(--forest); padding: .25rem .65rem; border-radius: 2rem; font-size: .85rem; }
-  .dispatch-summary { display: grid; gap: .6rem; }
-  .dispatch-page .dispatch-summary-card { align-content: start; gap: .55rem; min-width: 0; background: var(--cream); padding: .85rem; border-radius: var(--radius-sm); }
-  .dispatch-summary-card h4 { margin: 0; color: var(--forest); font: 700 1rem/1.35 var(--font-sans); }
-  .dispatch-page .dispatch-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; margin: 0; }
-  .dispatch-total { font-weight: 750; }
-  .dispatch-action-hint { margin: 0; color: var(--muted); font-size: .9rem; }
-  #dispatch-order-items { list-style: none; padding: 0 0 .55rem; margin: 0 0 .65rem; border-bottom: 1px solid var(--line); font-weight: 700; }
-  @media (min-width: 64rem) {
-    .dispatch-summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .dispatch-summary .dispatch-facts { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+  .desk-overview { border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
+  .dispatch-page .desk-packing, .dispatch-page .desk-fulfilment { gap: .35rem; padding: .7rem .85rem; }
+  .desk-packing { align-content: start; background: var(--cream); }
+  .desk-fulfilment { border-top: 1px solid var(--line); }
+  #dispatch-order-items { display: grid; gap: .3rem; font-weight: 650; }
+  .desk-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem .65rem; }
+  .desk-facts dd { margin: .03rem 0 0; overflow-wrap: anywhere; }
+  .desk-facts dt { color: var(--muted); font-size: .78rem; }
+  .desk-total { font-weight: 750; font-variant-numeric: tabular-nums; }
+  .dispatch-page .desk-next { border-inline-start: 3px solid var(--honey-dark); background: var(--cream); padding: .75rem .9rem; gap: .65rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+  #dispatch-action-hint { font-size: .84rem; color: var(--muted); }
+  #dispatch-action-hint:empty { display: none; }
+  .desk-action-controls { display: grid; gap: .5rem; align-items: end; }
+  .dispatch-page label { min-width: 0; font-size: .84rem; font-weight: 650; }
+  .dispatch-page :is(input,select,textarea) { min-width: 0; font-size: 1rem; }
+  .dispatch-page #dispatch-schedule { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; padding: .55rem; border: 1px solid var(--line); min-width: 0; margin: 0; }
+  .desk-records { display: grid; gap: .8rem 1.2rem; }
+  .dispatch-page .desk-records section { gap: .55rem; border-top: 1px solid var(--line); padding-top: .72rem; min-width: 0; }
+  .desk-disclosures details, .desk-follow-up { border-top: 1px solid var(--line); }
+  .desk-disclosures details:last-child { border-bottom: 1px solid var(--line); }
+  .dispatch-page summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 700; color: var(--forest); }
+  .desk-disclosures details[open] { padding-bottom: .7rem; }
+  .desk-disclosures textarea { min-height: 7rem; }
+  .desk-tools { justify-content: start; margin-top: .45rem; }
+  .desk-tools a { display: inline-flex; align-items: center; min-height: 44px; }
+  #dispatch-history li, #dispatch-exceptions li { padding: .4rem 0; color: var(--muted); font-size: .86rem; }
+  .desk-button { white-space: nowrap; min-height: 44px; padding: .36rem .74rem; font: 700 .82rem/1.25 var(--font-sans); cursor: pointer; border: 1px solid transparent; border-radius: var(--radius-sm); }
+  .desk-primary { background: var(--forest); color: var(--milk); }
+  .desk-primary:hover { background: var(--forest-deep); }
+  .desk-quiet { background: var(--milk); color: var(--forest); border-color: var(--line); }
+  .desk-quiet:hover { border-color: var(--forest); }
+  .desk-plain { padding-inline: 0; background: transparent; color: var(--forest); text-decoration: underline; }
+  .desk-header-button { border-color: #ffffff75; background: transparent; color: var(--milk); }
+  .dispatch-page button:disabled { opacity: .62; cursor: wait; }
+  .dispatch-page .desk-sign-in { max-width: 48rem; margin: clamp(1rem, 5vw, 4rem) auto; overflow: hidden; gap: 0; }
+  .desk-sign-intro { background: var(--forest); color: var(--milk); padding: clamp(1rem, 4vw, 2rem); }
+  .desk-sign-intro h2 { color: inherit; margin-bottom: .55rem; }
+  .dispatch-page #dispatch-sign-in { padding: clamp(1rem, 4vw, 2rem); }
+  @media (min-width: 52rem) {
+    .desk-workspace { grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); }
+    .desk-back { display: none; }
+    .desk-action-controls { grid-template-columns: minmax(0,1fr) auto; align-items: end; }
+    .dispatch-page .desk-sign-in { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); }
+    .desk-sign-intro { align-content: center; }
   }
-  .dispatch-page .dispatch-facts dd { margin: 0; overflow-wrap: anywhere; }
-  .dispatch-page .dispatch-facts dt { font-size: .85rem; color: var(--muted); }
-  #dispatch-schedule { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding: .6rem; border: 1px solid var(--line); min-width: 0; }
-  .dispatch-history-block, .dispatch-message-block { border-top: 1px solid var(--line); padding-top: .8rem; }
-  #dispatch-history, #dispatch-exceptions { margin: 0; padding-left: 1.25rem; }
-  .dispatch-message-block summary { cursor: pointer; display: list-item; min-height: 44px; padding: .45rem 0; font-weight: 650; }
-  .dispatch-message-block textarea { min-height: 7rem; }
-  .dispatch-tools { margin-top: .65rem; }
-  .dispatch-page button:disabled { opacity: .58; cursor: wait; }
-  @media (min-width: 48rem) {
-    .dispatch-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
-    .dispatch-page .dispatch-lock { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
-    #dispatch-find { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  @media (min-width: 67rem) {
+    .desk-overview { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1fr); }
+    .desk-fulfilment { border-top: 0; border-inline-start: 1px solid var(--line); }
+    .desk-records { grid-template-columns: repeat(2, minmax(0,1fr)); }
   }
-  @media (max-width: 36rem) {
-    .dispatch-page form .button { width: 100%; }
+  @media (max-width: 51.999rem) {
+    .desk-workspace[data-view="order"] > .desk-queue, .desk-workspace[data-view="queue"] > .desk-order { display: none; }
+    .desk-back { flex: 0 0 auto; margin-inline-end: 100%; }
+    .desk-session { flex: 1 1 100%; justify-content: space-between; margin-inline-start: 0; }
+  }
+  @media (max-width: 23rem) {
+    .desk-brand { font-size: .99rem; }
+    .desk-header-inner { column-gap: .45rem; }
+    .dispatch-page .desk-header h1 { padding-inline-start: .5rem; }
+    .desk-brand img { width: 36px; height: 36px; }
+    .desk-records section:first-child .desk-facts > :nth-child(n+3),
+    .desk-records section:last-child .desk-facts > :last-child { grid-column: 1 / -1; }
   }
 </style>
 
@@ -203,6 +295,17 @@ const actions = [
   const select = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   const lock = select("#dispatch-lock");
   const workspace = select("#dispatch-workspace");
+  const sessionBar = select("#dispatch-session");
+  const empty = select("#dispatch-empty");
+  const claimButton = select<HTMLButtonElement>("#dispatch-claim");
+  const filters = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-filter]"));
+  const referencePattern = /^[a-zA-Z0-9_-]{1,80}$/;
+  type QueueOrder = { reference: string; method?: string; stage?: string; status?: string; owner?: string;
+    service_date?: string; productId?: string | null; quantity?: number | null };
+  let queue: QueueOrder[] = [];
+  let filter = "all";
+  let signedInActor = "";
+  let queueLoaded = false;
   const signIn = select<HTMLFormElement>("#dispatch-sign-in");
   const unlock = signIn.querySelector<HTMLButtonElement>("button")!;
   const lockButton = select<HTMLButtonElement>("#dispatch-sign-out");
@@ -229,15 +332,19 @@ const actions = [
     .find(option => option.value === id)?.textContent?.trim() || id;
   const labels: Record<string, string> = {
     CLAIM:"Took this order", SCHEDULE:"Set pickup or delivery time", PACKED:"Packed order",
-    READY:"Ready for pickup", DISPATCHED:"Sent out for delivery", DELIVERED:"Completed handover",
-    FAILED:"Pickup or delivery didn’t happen", CUSTOMER_NOTIFIED:"Contacted customer",
+    READY:"Ready for pickup", DELIVERED:"Completed handover",
+    CUSTOMER_NOTIFIED:"Contacted customer",
     RETURN_BOTTLES:"Recorded returned bottles", REFUND_REVIEW:"Requested refund review",
-    WAITING:"Waiting to be packed", OUT_FOR_DELIVERY:"Out for delivery", FAILED_DELIVERY:"Needs follow-up",
+    WAITING:"To pack", OUT_FOR_DELIVERY:"Out for delivery", FAILED_DELIVERY:"Needs follow-up", DISPATCHED:"Out for delivery",
+    FAILED:"Needs follow-up",
     REQUESTED:"Needs confirmation", CONFIRMED:"Confirmed", CAPTURED:"Paid", PARTIALLY_REFUNDED:"Partly refunded", REFUNDED:"Refunded",
     upi:"UPI", card:"Card", netbanking:"Net banking", wallet:"Wallet", emi:"EMI", paylater:"Pay later", cardless_emi:"Cardless EMI",
     pickup:"Customer pickup", courier:"Porter pickup", delivery:"Delivery"
   };
-  const friendly = (value: string) => labels[value] ?? value;
+  const friendly = (value?: string) => value ? labels[value] ?? value : "";
+  const shortReference = (value: string) => value.length > 12 ? value.slice(0, 8).toUpperCase() : value;
+  const packName = (productId: string) => productId === "MILK-1L" ? "1 litre" : productId === "MILK-500" ? "500 ml" : "";
+  const dateLabel = new Intl.DateTimeFormat("en-IN", { day:"numeric", month:"short", timeZone:"Asia/Kolkata" });
   const timestamp = new Intl.DateTimeFormat("en-IN", {dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kolkata"});
   const report = (text: string, error = false) => {
     result.textContent = text;
@@ -261,10 +368,16 @@ const actions = [
   function clearWork() {
     activeReference = "";
     details.hidden = true;
+    empty.hidden = false;
+    form.hidden = true;
+    claimButton.hidden = true;
     for (const id of ["order", "payment", "stage", "owner", "name", "email", "address", "phone", "history",
       "method", "time", "total", "payment-method", "paid-at", "payment-id", "order-items", "action-hint"]) {
       select(`#dispatch-${id}`).textContent = "";
     }
+    select("#dispatch-short-ref").textContent = "";
+    select<HTMLDetailsElement>("#dispatch-message-panel").open = false;
+    select<HTMLDetailsElement>("#dispatch-history-panel").open = false;
     message.value = "";
     form.reset();
     showFields();
@@ -272,11 +385,18 @@ const actions = [
 
   function showLocked() {
     workspace.hidden = true;
+    workspace.dataset.view = "queue";
+    sessionBar.hidden = true;
     lock.hidden = false;
+    signedInActor = "";
+    queue = [];
+    filter = "all";
+    queueLoaded = false;
+    for (const button of filters) button.setAttribute("aria-pressed", String(button.dataset.filter === "all"));
     items.replaceChildren();
     exceptions.replaceChildren();
     select("#dispatch-exceptions-panel").hidden = true;
-    select("#dispatch-queue-note").textContent = "Refresh to load the queue.";
+    select("#dispatch-queue-note").textContent = "Loading orders…";
     select("#dispatch-actor").textContent = "";
     clearWork();
   }
@@ -298,7 +418,7 @@ const actions = [
 
   function setBusy(value: boolean) {
     busy = value;
-    for (const button of [openButton, listButton, submit, lockButton]) button.disabled = value;
+    for (const button of [openButton, listButton, submit, lockButton, claimButton]) button.disabled = value;
   }
   async function runTask(pending: string, task: () => Promise<void>) {
     if (busy) return;
@@ -309,69 +429,129 @@ const actions = [
     finally { setBusy(false); }
   }
 
-  async function loadQueue() {
-    const data = await send({ action: "QUEUE" });
+  function renderQueue() {
     items.replaceChildren();
-    exceptions.replaceChildren();
-    for (const order of data.orders) {
+    const visible = queue.filter(order => filter === "all" || (filter === "unassigned" ? !order.owner : order.owner === signedInActor));
+    for (const order of visible) {
       const row = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "dispatch-queue-row";
+      button.className = "desk-queue-row";
       button.dataset.reference = order.reference;
       if (order.reference === activeReference) button.setAttribute("aria-current", "true");
-      const title = document.createElement("strong");
-      title.textContent = [friendly(order.method), friendly(order.stage || order.status)].filter(Boolean).join(" · ");
+
+      const title = document.createElement("span");
+      title.className = "desk-row-title";
+      const label = document.createElement("strong");
+      const pack = order.productId && packName(order.productId);
+      label.textContent = pack && order.quantity ? `${order.quantity} × ${pack} · ${friendly(order.method)}` : friendly(order.method) || "Order";
+      const status = document.createElement("span");
+      status.className = "desk-badge";
+      status.textContent = friendly(order.status === "REQUESTED" ? "REQUESTED" : order.stage || order.status);
+      if (order.status === "REQUESTED" || order.stage === "FAILED") status.dataset.tone = "attention";
+      title.append(label, status);
       const meta = document.createElement("small");
-      meta.textContent = [order.service_date, order.owner ? staffName(order.owner) : "Unassigned", `Ref ${order.reference}`].filter(Boolean).join(" · ");
+      meta.className = "desk-row-meta";
+      const day = order.service_date && Date.parse(order.service_date);
+      meta.textContent = [`#${shortReference(order.reference)}`, day ? dateLabel.format(day) : "", order.owner ? staffName(order.owner) : "Unassigned"].filter(Boolean).join(" · ");
       button.append(title, meta);
-      button.addEventListener("click", () => {
-        if (busy) return;
-        reference.value = order.reference;
-        void openOrder(true);
-      });
+      button.addEventListener("click", () => { void openOrder(order.reference); });
       row.append(button);
       items.append(row);
     }
+    select("#dispatch-queue-note").textContent = visible.length
+      ? `${visible.length} ${visible.length === 1 ? "order" : "orders"}`
+      : filter === "all" ? "No paid orders are waiting." : filter === "mine" ? "No orders assigned to you." : "No unassigned orders.";
+  }
+
+  for (const button of filters) button.addEventListener("click", () => {
+    if (!queueLoaded) return;
+    filter = button.dataset.filter ?? "all";
+    for (const control of filters) control.setAttribute("aria-pressed", String(control === button));
+    renderQueue();
+  });
+
+  async function loadQueue() {
+    const data = await send({ action: "QUEUE" });
+    queue = data.orders;
+    queueLoaded = true;
+    renderQueue();
+    exceptions.replaceChildren();
     for (const exception of data.exceptions) {
       const row = document.createElement("li");
-      row.textContent = `${exception.kind} · ${exception.reference}`;
+      const label = `${exception.kind} · #${shortReference(exception.reference)}`;
+      if (referencePattern.test(exception.reference)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "desk-button desk-plain";
+        button.textContent = label;
+        button.addEventListener("click", () => { void openOrder(exception.reference); });
+        row.append(button);
+      } else row.textContent = label;
       exceptions.append(row);
     }
     select("#dispatch-exceptions-panel").hidden = !exceptions.childElementCount;
-    select("#dispatch-queue-note").textContent = items.childElementCount
-      ? `${items.childElementCount} ${items.childElementCount === 1 ? "order" : "orders"} in the queue` : "No paid orders are waiting.";
+    select("#dispatch-exception-count").textContent = String(exceptions.childElementCount);
   }
 
   async function showQueue() {
     await runTask("Loading paid orders…", async () => {
-      await loadQueue();
-      report("Queue updated.");
+      try {
+        await loadQueue();
+        report("");
+      } catch (error) {
+        if (!workspace.hidden && !queueLoaded) select("#dispatch-queue-note").textContent = "Select Refresh to try again.";
+        throw error;
+      }
     });
   }
 
   function renderOrder(data: {
-    details: { reference: string; payment: string; stage: string; method?: string; handoverAt?: number }, owner?: string, address?: string, recipient?: string,
+    details: { reference: string; payment: string; stage: string; fulfilment?: string; method?: string; handoverAt?: number }, owner?: string, address?: string, recipient?: string,
     customerName?: string | null, customerEmail?: string | null,
     orderItems?: { productId: string; packMl: number | null; quantity: number }[],
     payment?: { id: string; amount_paise: number; captured_at: number; method: string | null } | null,
     body: string, updates?: { kind: string; actor: string; created_at: number }[]
   }) {
     activeReference = data.details.reference;
-    select("#dispatch-order").textContent = `Ref ${activeReference}`;
+    const method = friendly(data.details.method);
+    const delivery = data.details.method === "delivery";
+    const capture = data.details.payment === "CAPTURED";
+    const confirmed = data.details.fulfilment === "CONFIRMED" || data.details.fulfilment === undefined;
+    const stage = data.details.stage;
+    select("#dispatch-order").textContent = data.customerName || (delivery ? "Delivery order" : method || "Order details");
+    select("#dispatch-short-ref").textContent = `Order #${shortReference(activeReference)}`;
     select("#dispatch-payment").textContent = friendly(data.details.payment);
-    select("#dispatch-stage").textContent = friendly(data.details.stage);
+    select("#dispatch-stage").textContent = friendly(data.details.fulfilment === "REQUESTED" ? "REQUESTED" : stage);
     select("#dispatch-owner").textContent = data.owner ? staffName(data.owner) : "Unassigned";
-    const assignedElsewhere = !!data.owner && staffName(data.owner) !== select("#dispatch-actor").textContent;
-    form.hidden = assignedElsewhere;
-    for (const option of actionField.options) {
-      if (option.value) option.disabled = data.owner ? option.value === "CLAIM" : option.value !== "CLAIM";
+    const isMine = data.owner === signedInActor;
+    form.hidden = !isMine;
+    claimButton.hidden = Boolean(data.owner);
+    const allowed = new Set(["CUSTOMER_NOTIFIED", "REFUND_REVIEW"]);
+    if (capture && confirmed && ["WAITING", "PACKED"].includes(stage)) allowed.add("SCHEDULE");
+    if (capture && confirmed && stage === "WAITING") allowed.add("PACKED");
+    if (capture && confirmed && stage === "PACKED" && data.details.handoverAt) allowed.add(delivery ? "DISPATCHED" : "READY");
+    if (capture && ["READY", "DISPATCHED"].includes(stage)) {
+      allowed.add("DELIVERED");
+      allowed.add("FAILED");
     }
-    select("#dispatch-action-hint").textContent = data.owner ? "" : "Choose “Take this order” to make updates.";
-    select("#dispatch-address").textContent = data.address ?? (["pickup", "courier"].includes(data.details.method ?? "") ? "Collection" : "Not provided");
+    if (capture && delivery && stage === "DELIVERED") allowed.add("RETURN_BOTTLES");
+    for (const option of actionField.options) {
+      if (option.value) option.hidden = option.disabled = !allowed.has(option.value);
+    }
+    select("#dispatch-action-hint").textContent = !data.owner ? "Take this order to start making updates."
+      : !isMine ? `This order is assigned to ${staffName(data.owner)}.`
+      : data.details.fulfilment === "REQUESTED" ? "Confirm availability before preparing this order."
+      : allowed.has("SCHEDULE") && !data.details.handoverAt ? "Set the handover time once you’ve confirmed it."
+      : allowed.has("PACKED") ? "Mark the order packed when it is ready."
+      : allowed.has("DISPATCHED") ? "Mark the order out for delivery when it leaves."
+      : allowed.has("READY") ? "Mark the order ready when the customer or driver can collect it."
+      : allowed.has("DELIVERED") ? "Complete the handover once the customer or driver has received it."
+      : "";
     select("#dispatch-name").textContent = data.customerName ?? "Not provided";
     select("#dispatch-email").textContent = data.customerEmail ?? "Not provided";
     select("#dispatch-phone").textContent = data.recipient ?? "Unavailable";
+    select("#dispatch-address").textContent = data.address ?? (["pickup", "courier"].includes(data.details.method ?? "") ? "Collection" : "Not provided");
     select("#dispatch-method").textContent = data.details.method ? friendly(data.details.method) : "Not recorded";
     select("#dispatch-time").textContent = data.details.handoverAt ? timestamp.format(data.details.handoverAt * 1000) : "To be confirmed";
     select("#dispatch-total").textContent = data.payment ? formatTrialPrice(data.payment.amount_paise) : "Not recorded";
@@ -409,30 +589,59 @@ const actions = [
       if (button.dataset.reference === activeReference) button.setAttribute("aria-current", "true");
       else button.removeAttribute("aria-current");
     });
+    empty.hidden = true;
     details.hidden = false;
+    workspace.dataset.view = "order";
   }
 
-  async function openOrder(focus = false) {
-    const id = reference.value.trim();
-    if (!id) { reference.focus(); return; }
+  function setOrderLink(id: string) {
+    const url = new URL(location.href);
+    url.hash = id;
+    history.replaceState(history.state, "", url);
+  }
+
+  async function openOrder(id: string) {
+    if (!referencePattern.test(id)) {
+      report("Enter the full order reference.", true);
+      reference.focus();
+      return;
+    }
     await runTask("Opening the order…", async () => {
-      clearWork();
       renderOrder(await send({ reference: id }));
-      report("Order opened.");
-      if (focus) select("#dispatch-order").focus();
-      if (!items.childElementCount) await loadQueue();
+      form.reset();
+      showFields();
+      setOrderLink(activeReference);
+      reference.value = "";
+      report("");
+      select("#dispatch-order").focus();
+      if (!queueLoaded) await loadQueue().catch(() => {
+        select("#dispatch-queue-note").textContent = "Queue unavailable. Select Refresh to try again.";
+      });
     });
   }
 
   function showWorkspace(actor: string) {
     lock.hidden = true;
     workspace.hidden = false;
+    sessionBar.hidden = false;
+    signedInActor = actor;
     select("#dispatch-actor").textContent = staffName(actor);
     const linked = location.hash.slice(1);
-    reference.value = /^[a-zA-Z0-9_-]{1,80}$/.test(linked) ? linked : "";
-    if (reference.value) void openOrder(true);
+    if (referencePattern.test(linked)) void openOrder(linked);
     else void showQueue();
   }
+
+  select("#dispatch-back").addEventListener("click", () => {
+    if (busy) return;
+    const previous = activeReference;
+    clearWork();
+    workspace.dataset.view = "queue";
+    setOrderLink("");
+    report("");
+    if (queueLoaded) renderQueue();
+    const row = Array.from(items.querySelectorAll("button")).find(button => button.dataset.reference === previous);
+    (row ?? select("#dispatch-queue-title")).focus();
+  });
 
   signIn.addEventListener("submit", async event => {
     event.preventDefault();
@@ -457,7 +666,7 @@ const actions = [
     (signIn.elements.namedItem("actor") as HTMLSelectElement).focus();
   }));
   listButton.addEventListener("click", () => void showQueue());
-  find.addEventListener("submit", event => { event.preventDefault(); void openOrder(true); });
+  find.addEventListener("submit", event => { event.preventDefault(); void openOrder(reference.value.trim()); });
   form.addEventListener("submit", event => {
     event.preventDefault();
     const action = actionField.value;
@@ -465,14 +674,36 @@ const actions = [
     const note = action === "SCHEDULE" ? `${handoverDate.value} ${handoverTime.value}`
       : action === "FAILED" ? (reason.value === "Other" ? other.value.trim() : reason.value)
       : action === "RETURN_BOTTLES" ? bottles.value : "";
-    void runTask("Saving the update…", async () => {
+    void updateOrder(action, note);
+  });
+
+  async function updateOrder(action: string, note = "") {
+    if (!activeReference) return;
+    await runTask(action === "CLAIM" ? "Taking the order…" : "Saving the update…", async () => {
       renderOrder(await send({ reference: activeReference, action, note }));
       form.reset();
       showFields();
       await loadQueue().catch(() => {});
-      report("Order updated.");
+      if (workspace.hidden) {
+        report("Your session ended. Sign in again to check the order.");
+        return;
+      }
+      report(action === "CLAIM" ? "Order assigned to you." : "Order updated.");
+      if (action === "CLAIM") actionField.focus();
     });
+  }
+
+  claimButton.addEventListener("click", () => { void updateOrder("CLAIM"); });
+  select("#dispatch-copy-ref").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(activeReference);
+      report("Order reference copied.");
+    } catch {
+      select("#dispatch-short-ref").textContent = activeReference;
+      report("Select the full order reference to copy it.");
+    }
   });
+
   select("#dispatch-copy").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(message.value);

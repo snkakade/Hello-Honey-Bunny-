@@ -1,6 +1,6 @@
 ---
 import "../styles/global.css";
-const { title, class: className } = Astro.props;
+const { title, class: className, showHeading = true } = Astro.props;
 ---
 <!doctype html>
 <html lang="en-IN">
@@ -13,8 +13,7 @@ const { title, class: className } = Astro.props;
   </head>
   <body>
     <main class:list={["order-utility", "container", className]}>
-      <a href="/">Hello Honey Bunny</a>
-      <h1>{title}</h1>
+      {showHeading && <><a href="/">Hello Honey Bunny</a><h1>{title}</h1></>}
       <slot />
     </main>
   </body>

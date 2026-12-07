@@ -280,7 +280,9 @@ async function handle(request: Request, env: Env) {
       if (action === "SESSION") return json({ actor });
       if (action === "QUEUE") {
         const [orders, exceptions] = await Promise.all([
-          statement(db,`SELECT o.id,COALESCE(q.id,o.id) AS reference,q.method,q.service_date,w.owner,w.stage,o.fulfilment_status AS status
+          statement(db,`SELECT o.id,COALESCE(q.id,o.id) AS reference,q.method,q.service_date,w.owner,w.stage,o.fulfilment_status AS status,
+            (SELECT CASE WHEN COUNT(*)=1 THEN MIN(product_id) END FROM order_items WHERE order_id=o.id) AS productId,
+            (SELECT SUM(quantity) FROM order_items WHERE order_id=o.id) AS quantity
             FROM fulfilment_work w JOIN orders o ON o.id=w.order_id LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id
             WHERE o.fulfilment_status IN ('REQUESTED','CONFIRMED','OUT_FOR_DELIVERY','FAILED_DELIVERY')
             AND o.payment_status IN ('CAPTURED','PARTIALLY_REFUNDED')
