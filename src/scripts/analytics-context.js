@@ -40,7 +40,7 @@ const checkoutCampaignLifetime = 30 * 60 * 1000;
 
 export function checkoutCampaignContext(context, storage, includeAdClick) {
   const page = new URL(context.page_location);
-  if (!/\/(try-fresh-goat-milk-in-pune|checkout-success)\/?$/.test(page.pathname)) return context;
+  if (!/\/(try-fresh-goat-milk-in-pune|checkout-success(?:\/(?:delivery|collection))?)\/?$/.test(page.pathname)) return context;
 
   try {
     if (page.search && /\/try-fresh-goat-milk-in-pune\/?$/.test(page.pathname)) {

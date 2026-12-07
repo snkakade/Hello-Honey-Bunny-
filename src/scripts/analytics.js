@@ -89,6 +89,8 @@ if (analytics) {
     "/": "home",
     "/try-fresh-goat-milk-in-pune": "buying_landing",
     "/checkout-success": "buying_landing",
+    "/checkout-success/delivery": "buying_landing",
+    "/checkout-success/collection": "buying_landing",
     "/fresh-goat-milk": "product",
     "/goat-milk-paneer": "product",
     "/products": "catalog",

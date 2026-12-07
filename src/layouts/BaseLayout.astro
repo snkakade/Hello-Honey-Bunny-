@@ -30,7 +30,7 @@ const schemas = (Array.isArray(schema) ? schema : [schema]).filter(Boolean);
 <html lang="en-IN" class:list={{ "compact-mobile-header": compactMobileHeader }}>
   <head>
     <meta charset="utf-8">
-    <AnalyticsHead separateEcommerce={["/try-fresh-goat-milk-in-pune", "/checkout-success"].includes(canonicalPath)} />
+    <AnalyticsHead separateEcommerce={canonicalPath === "/try-fresh-goat-milk-in-pune" || /^\/checkout-success(?:\/|$)/.test(canonicalPath)} />
     <script is:inline>document.documentElement.classList.add("js");</script>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{title}</title>

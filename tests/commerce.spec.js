@@ -223,7 +223,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     };
     purchaseClaimed = true;
     return route.fulfill({ json: { ...quote, state: "recorded", paymentStatus: "CAPTURED", handoverAt: 1800000000,
-      pickupMap: "https://maps.app.goo.gl/Fixture", purchase } });
+      pickupMap: "https://maps.app.goo.gl/Fixture", pickupAddress: "12 Test Road, Pune", purchase } });
   });
   await page.route("**/api/checkout/create-order", route => {
     expect(route.request().postDataJSON()).toEqual({ quoteId: "preview_request" });
@@ -325,10 +325,18 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   }
   await expect(box.getByRole("button", { name: "Change pack" })).toBeEnabled();
   await box.getByRole("button", { name: "Pay Now" }).click();
-  await expect(page).toHaveURL(/checkout-success$/);
+  await expect(page).toHaveURL(/checkout-success\/collection$/);
   await expect(page.getByRole("heading", { name: "Payment successful" })).toBeVisible();
-  await expect(page.getByText(/Your order is ready in Baner, Pune/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open collection location" })).toHaveAttribute("href", "https://maps.app.goo.gl/Fixture");
+  await expect(page.getByText(/confirm your handover time by phone or WhatsApp/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute("href", "https://maps.app.goo.gl/Fixture");
+  await expect(page.getByText("12 Test Road, Pune")).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: async text => { window.copiedLocation = text; } });
+  });
+  await page.getByRole("button", { name: "Copy map link" }).click();
+  expect(await page.evaluate(() => window.copiedLocation)).toBe("https://maps.app.goo.gl/Fixture");
+  await page.getByRole("button", { name: "Copy address" }).click();
+  expect(await page.evaluate(() => window.copiedLocation)).toBe("12 Test Road, Pune");
   const successEvents = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(e => e[0] === "event").map(e => Array.from(e)));
   const events = [...checkoutEvents, ...successEvents];
   expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
@@ -347,7 +355,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   });
   const attribution = events.find(entry => entry[1] === "purchase")[2];
   const campaignUrl = new URL(attribution.page_location);
-  expect(campaignUrl.pathname).toBe("/checkout-success");
+  expect(campaignUrl.pathname).toBe("/checkout-success/collection");
   const campaign = {
     utm_source: "Google", utm_medium: "CPC", utm_campaign: "Fresh Milk", utm_content: "Pune West",
     utm_term: "goat milk", placement: "example.com"
@@ -380,6 +388,29 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(await page.evaluate(() => window.dataLayer.some(e => e.event === "purchase" || e[0] === "event" && e[1] === "purchase"))).toBe(false);
   await page.getByRole("link", { name: "Back to the buying page" }).click();
   await expect(page.getByRole("button", { name: "Check delivery PIN code" })).toBeVisible();
+});
+
+test("delivery confirmation shows its own next steps and sends one verified purchase", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("hhb_consent_v2", JSON.stringify({ analytics: true }));
+    sessionStorage.setItem("hhb_checkout_session_confirmed", "fixture-access");
+  });
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  let claimed = false;
+  await page.route("**/api/checkout/guest-status", route => {
+    const first = !claimed;
+    claimed = true;
+    return route.fulfill({ json: { paymentStatus: "CAPTURED", method: "delivery", totalPaise: 30100, requestId: "delivery-fixture",
+      purchase: first ? { transaction_id: "delivery-fixture", value: 301, currency: "INR",
+        items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] } : undefined } });
+  });
+  await page.goto("/checkout-success/delivery");
+  await expect(page.getByText(/We’ll call or WhatsApp you shortly/)).toBeVisible();
+  await expect(page.getByText("₹301", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy address" })).toBeHidden();
+  await page.getByRole("button", { name: "Check order details" }).click();
+  await expect(page.getByRole("button", { name: "Check order details" })).toBeEnabled();
+  expect(await page.evaluate(() => window.dataLayer.filter(entry => entry.event === "purchase"))).toHaveLength(1);
 });
 
 test("purchase click IDs are removed when advertising consent is off", async ({ page }) => {

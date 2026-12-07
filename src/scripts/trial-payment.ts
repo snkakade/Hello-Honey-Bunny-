@@ -190,7 +190,7 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
     if (testMode && next.mode) testMode.hidden = next.mode !== "test";
     const latest = quote?.state !== next.state || quote?.paymentStatus !== next.paymentStatus;
     quote = next;
-    if (next.paymentStatus === "CAPTURED" && openCheckoutConfirmation(storageKey, access)) return;
+    if (next.paymentStatus === "CAPTURED" && openCheckoutConfirmation(storageKey, access, false, next.method)) return;
     form.hidden = true;
     submit.hidden = true;
     const active = next.state === "pending" || next.state === "approved";

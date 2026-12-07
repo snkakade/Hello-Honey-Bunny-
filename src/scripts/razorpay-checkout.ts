@@ -85,7 +85,14 @@ export async function checkoutAnalyticsIdentity() {
 }
 
 
-export function openCheckoutConfirmation(key: string, access: string, subscription = false) {
+export function checkoutConfirmationPath(subscription = false, method?: string) {
+  if (subscription) return withBase("/checkout-success?type=subscription");
+  if (method === "delivery") return withBase("/checkout-success/delivery");
+  if (method === "pickup" || method === "courier") return withBase("/checkout-success/collection");
+  return withBase("/checkout-success");
+}
+
+export function openCheckoutConfirmation(key: string, access: string, subscription = false, method?: string) {
   try {
     if (!access || sessionStorage.getItem(key) !== access) return false;
     sessionStorage.setItem(`${key}_confirmed`, access);
@@ -94,6 +101,6 @@ export function openCheckoutConfirmation(key: string, access: string, subscripti
     sessionStorage.removeItem("hhb_funnel_begin_checkout");
   } catch { return false; }
   funnelEvents.clear();
-  window.location.assign(withBase(subscription ? "/checkout-success?type=subscription" : "/checkout-success"));
+  window.location.assign(checkoutConfirmationPath(subscription, method));
   return true;
 }

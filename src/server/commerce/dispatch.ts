@@ -4,6 +4,7 @@ import { nowSeconds, statement, syncJob, type CommerceDb } from "./store";
 export type DispatchEnv = {
   ORDER_STATUS_SECRET?: string;
   PICKUP_MAP_URL?: string;
+  PICKUP_ADDRESS?: string;
   GOOGLE_SHEETS_OPERATIONS_ID?: string;
 };
 

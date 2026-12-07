@@ -422,9 +422,11 @@ async function handle(request: Request, env: Env) {
     }
     const purchase = paidOrder && purchaseAcknowledged !== true
       ? await claimOrderBrowserPurchase(db, paidOrder.id, confirmationPage === true).catch(() => undefined) : undefined;
-    const dispatch = confirmationPage === true && status.paymentStatus === "CAPTURED"
-      ? await dispatchOrder(db, guest.id).catch(() => null) : null;
-    return json({ ...status, purchase, ...(dispatch ? { pickupMap: publicOrder(dispatch, env).pickupMap } : {}),
+    const collection = confirmationPage === true && status.paymentStatus === "CAPTURED" && !status.fulfilmentReview &&
+      (status.method === "pickup" || status.method === "courier");
+    const pickupMap = collection && /^https:\/\/maps\.app\.goo\.gl\/[A-Za-z0-9]+$/.test(env.PICKUP_MAP_URL ?? "")
+      ? env.PICKUP_MAP_URL : undefined;
+    return json({ ...status, purchase, ...(pickupMap ? { pickupMap, pickupAddress: env.PICKUP_ADDRESS?.trim() } : {}),
       receiptByEmail: status.paymentStatus === "CAPTURED" && env.RAZORPAY_MODE === "live" &&
         confirmationPage === true && Boolean(guestPrice(guest).checkoutContact?.email),
       mode: env.RAZORPAY_MODE ?? "test", ...(instant ? { instant: true } : {}) });
