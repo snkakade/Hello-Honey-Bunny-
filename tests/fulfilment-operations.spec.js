@@ -127,7 +127,10 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
     }], exceptions: [] } });
     if (payload.action) expect(payload).toEqual({ reference: "request-fixture", action: "SCHEDULE", note: "2030-01-02 15:30" });
     else expect(payload).toEqual({ reference: "request-fixture" });
-    return route.fulfill({ json: { details: { reference: "request-fixture", payment: "CAPTURED", stage: "WAITING" },
+    return route.fulfill({ json: { details: { reference: "request-fixture", payment: "CAPTURED", stage: "WAITING", method: "pickup" }, owner: "MW",
+      payment: { id: "pay_fixture", amount_paise: 26500, captured_at: 1893588000, method: "upi" },
+      orderItems: [{ productId: "MILK-500", packMl: 500, quantity: 1 }],
+      customerName: "Fixture Buyer", customerEmail: "long-checkout-email-address@delivery.example",
       updates: payload.action ? [{ kind: "SCHEDULE", actor: "MW", created_at: 1893588000 }] : [], body: "Order update" } });
   });
   await page.goto("/staff-dispatch#request-fixture");
@@ -136,6 +139,16 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
   await page.getByLabel("Staff access key").fill(key);
   await page.getByRole("button", { name: "Unlock order desk" }).click();
   await expect(page.getByLabel("Order update")).toBeVisible();
+  await expect(page.locator("#dispatch-name")).toHaveText("Fixture Buyer");
+  await expect(page.locator("#dispatch-order-items")).toHaveText("1 × Fresh goat milk · 500 ml");
+  await expect(page.locator("#dispatch-total")).toHaveText("₹265");
+  await expect(page.locator("#dispatch-payment-method")).toHaveText("UPI");
+  await expect(page.locator("#dispatch-list-items")).toContainText("Customer pickup");
+  await expect(page.locator("#dispatch-email")).toHaveText("long-checkout-email-address@delivery.example");
+  for (const width of [320,768,1024,1440]) {
+    await page.setViewportSize({width,height:900});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
   await page.getByLabel("Order update").selectOption("SCHEDULE");
   await expect(page.getByLabel("Date", { exact: true })).toBeVisible();
   await page.getByLabel("Date", { exact: true }).fill("2030-01-02");
@@ -180,6 +193,19 @@ test("staff dispatch sessions require a valid key, stay scoped to dispatch and b
     expect((await request({ action: "QUEUE" }, auth, undefined, "https://elsewhere.example")).status).toBe(401);
     expect((await request({ action: "QUEUE" }, auth, "/api/admin/inventory")).status).toBe(401);
     expect(await (await request({ action: "SESSION" }, auth)).json()).toEqual({ actor: "MW" });
+    const orderRequest = { reference: "request-fixture" };
+    expect(await (await request(orderRequest, auth)).json()).toMatchObject({ customerName: null, customerEmail: null });
+    fixture.insert("UPDATE checkout_requests SET snapshot=? WHERE id=?", JSON.stringify({
+      checkoutContact: { name: "Fixture Buyer", email: "buyer@example.com" }
+    }), "request-fixture");
+    fixture.insert("INSERT INTO payments (id,order_id,amount_paise,captured_at) VALUES ('pay_fixture','order-fixture',26500,1893588000)");
+    fixture.insert("INSERT INTO payment_methods VALUES ('pay_fixture','upi')");
+    expect((await request(orderRequest)).status).toBe(401);
+    expect(await (await request(orderRequest, auth)).json()).toMatchObject({
+      customerName: "Fixture Buyer", customerEmail: "buyer@example.com",
+      orderItems: [{ productId: "MILK-500", packMl: 500, quantity: 1 }],
+      payment: { id: "pay_fixture", amount_paise: 26500, captured_at: 1893588000, method: "upi" }
+    });
     const action = await request({ reference: "request-fixture", action: "CLAIM", actor: "SK", note: "" }, auth);
     expect(action.status).toBe(200);
     expect((await action.json()).owner).toBe("MW");

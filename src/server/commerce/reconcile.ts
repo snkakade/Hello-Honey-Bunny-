@@ -1,6 +1,6 @@
 import { trialDeliveryWindow, type SubscriptionFrequency } from "../../data/trial";
 import { cycleDates } from "./fulfilment";
-import { capturedPayment, razorpay, razorpayConfig, type ProviderPayment } from "./razorpay";
+import { capturedPayment, providerPaymentMethod, razorpay, razorpayConfig, type ProviderPayment } from "./razorpay";
 import { audit, nowSeconds, statement, syncJob, type CommerceDb, type Order } from "./store";
 
 type Config = ReturnType<typeof razorpayConfig>;
@@ -19,6 +19,7 @@ export async function reconcileOrder(db: CommerceDb, order: Order, payment: Prov
     const refunded = payment.amount_refunded ?? 0;
     if (!Number.isSafeInteger(refunded) || refunded < 0 || refunded > payment.amount) throw new Error("Invalid refund amount");
     const status = refunded === payment.amount ? "REFUNDED" : refunded > 0 ? "PARTIALLY_REFUNDED" : "CAPTURED";
+    const method = providerPaymentMethod(payment);
     await db.batch([
       ...(status === "CAPTURED" ? [statement(db, `INSERT OR IGNORE INTO checkout_stock_holds (quote_id,product_id)
         SELECT r.quote_id,r.product_id FROM released_checkout_holds r
@@ -27,6 +28,7 @@ export async function reconcileOrder(db: CommerceDb, order: Order, payment: Prov
         AND NOT EXISTS (SELECT 1 FROM checkout_stock_holds WHERE quote_id=r.quote_id)`, order.id)] : []),
       statement(db, "INSERT OR IGNORE INTO payments (id,order_id,amount_paise,captured_at) VALUES (?,?,?,?)",
         payment.id, order.id, payment.amount, payment.created_at),
+      ...(method ? [statement(db, "INSERT OR IGNORE INTO payment_methods (payment_id,method) VALUES (?,?)", payment.id, method)] : []),
       ...(status === "CAPTURED" && Number.isSafeInteger(payment.created_at) && payment.created_at > 0 ? [
         statement(db, `UPDATE checkout_requests SET service_date=CASE WHEN method='delivery' THEN ? ELSE ? END
           WHERE quote_id=(SELECT quote_id FROM orders WHERE id=?)

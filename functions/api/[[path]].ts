@@ -1,5 +1,5 @@
 import { workbookBridge, type BridgeEnv } from "../../src/server/commerce/workbook-bridge";
-import { allowDispatchLogin, applyDispatchAction, clearDispatchSession, createDispatchSession, dispatchCredentials, dispatchMessage, dispatchOrder, dispatchSessionActor, isDispatchStaff, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
+import { allowDispatchLogin, applyDispatchAction, clearDispatchSession, createDispatchSession, dispatchCredentials, dispatchMessage, dispatchOrder, dispatchOrderPayment, dispatchSessionActor, isDispatchStaff, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
 import { deliverDispatchNotifications, scanDispatchExceptions, type NotificationEnv } from "../../src/server/commerce/dispatch-notifications";
 import { acknowledgeBrowserPurchase, claimOrderBrowserPurchase, deliverCheckoutConversions, hasServerMeasurement, storeCheckoutAttribution } from "../../src/server/commerce/checkout-measurement";
 import { deliveryRoutes } from "../../src/data/deliveryRoutes";
@@ -8,7 +8,7 @@ import { applyGuestCoupon, validGuestCoupon, guestByHash, guestById, guestPrice,
 import { recoverExpiredCheckoutStock } from "../../src/server/commerce/checkout-recovery";
 import { releaseUnusedCheckoutStock, reserveGuestCheckout } from "../../src/server/commerce/instant-checkout";
 import { readPricing, type PricingEnv } from "../../src/server/commerce/sheets";
-import { accessHash, razorpay, razorpayConfig, RazorpayApiError, verifySignature, type ProviderPayment } from "../../src/server/commerce/razorpay";
+import { accessHash, providerPaymentMethod, razorpay, razorpayConfig, RazorpayApiError, verifySignature, type ProviderPayment } from "../../src/server/commerce/razorpay";
 import { reconcileEvent, reconcileOrder, subscriptionBy, verifySubscriptionProvider } from "../../src/server/commerce/reconcile";
 import { syncOperations, type OperationsEnv } from "../../src/server/commerce/sync";
 import { subscriptionCheckout, type SubscriptionCheckoutEnv } from "../../src/server/commerce/subscription-checkout";
@@ -297,10 +297,22 @@ async function handle(request: Request, env: Env) {
       }
       const order = await dispatchOrder(db,reference);
       if (!order?.stage) return json({error:"Paid order unavailable."},404);
-      const { results: updates } = await statement(db, `SELECT kind,actor,created_at FROM dispatch_actions
-        WHERE order_id=? AND result='Applied' ORDER BY created_at DESC,rowid DESC LIMIT 12`, order.id).all();
+      const [{ results: updates }, contact, { results: orderItems }, payment] = await Promise.all([
+        statement(db, `SELECT kind,actor,created_at FROM dispatch_actions
+          WHERE order_id=? AND result='Applied' ORDER BY created_at DESC,rowid DESC LIMIT 12`, order.id).all(),
+        statement(db, `SELECT json_extract(snapshot,'$.checkoutContact.name') AS name,
+          json_extract(snapshot,'$.checkoutContact.email') AS email
+          FROM checkout_requests WHERE id=? AND json_valid(snapshot)`, order.request_id)
+          .first<{ name: unknown; email: unknown }>(),
+        statement(db, `SELECT i.product_id AS productId, p.pack_ml AS packMl, i.quantity
+          FROM order_items i LEFT JOIN products p ON i.product_id=p.id
+          WHERE i.order_id=? ORDER BY p.pack_ml, i.product_id`, order.id).all(),
+        dispatchOrderPayment(db, order, env)
+      ]);
       return json({ ...(await dispatchMessage(order,env,new URL(request.url).origin)),
-        address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at, updates });
+        address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at, updates,
+        customerName: typeof contact?.name === "string" ? contact.name.trim() || null : null,
+        customerEmail: typeof contact?.email === "string" ? contact.email.trim() || null : null, orderItems, payment });
     }
     if (!await requireAdmin(env, request)) return unauthorized();
     if (post && route === "admin/sync-operations") return json(await syncOperations(db, env));
@@ -573,7 +585,7 @@ async function handle(request: Request, env: Env) {
     const payment = await razorpay<ProviderPayment>(config, `payments/${body.razorpay_payment_id}`);
     if (payment.id !== body.razorpay_payment_id) return unauthorized();
     const status = await reconcileOrder(db, order, payment);
-    const paymentType = /^(upi|card|netbanking|wallet|emi|paylater|cardless_emi)$/.test(payment.method ?? "") ? payment.method : undefined;
+    const paymentType = providerPaymentMethod(payment);
     const purchase = status === "CAPTURED" && config.mode === "live" && body.analyticsConsent === true &&
       (!guest || !await hasServerMeasurement(db, env, guest.id))
       ? await claimOrderBrowserPurchase(db, order.id).catch(() => undefined) : undefined;

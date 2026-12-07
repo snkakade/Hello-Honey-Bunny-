@@ -22,12 +22,12 @@ export class RazorpayApiError extends Error {
   }
 }
 
-export async function razorpay<T>(config: ReturnType<typeof razorpayConfig>, path: string, payload?: object) {
+export async function razorpay<T>(config: ReturnType<typeof razorpayConfig>, path: string, payload?: object, timeoutMs = 10000) {
   const response = await fetch(`https://api.razorpay.com/v1/${path}`, {
     method: payload ? "POST" : "GET",
     headers: { Authorization: `Basic ${btoa(`${config.keyId}:${config.secret}`)}`, "Content-Type": "application/json" },
     body: payload ? JSON.stringify(payload) : undefined,
-    signal: AbortSignal.timeout(10000)
+    signal: AbortSignal.timeout(timeoutMs)
   }).catch(() => { throw new RazorpayApiError(500); });
   if (!response.ok) throw new RazorpayApiError(response.status === 401 || response.status === 403 ? 401 : 500);
   return await response.json().catch(() => { throw new RazorpayApiError(500); }) as T;
@@ -53,4 +53,9 @@ export type ProviderPayment = {
 export function capturedPayment(payment: ProviderPayment, providerOrder: string, amount: number) {
   return payment.order_id === providerOrder && payment.currency === "INR" && payment.amount === amount &&
     payment.captured === true && ["captured", "refunded"].includes(payment.status);
+}
+
+
+export function providerPaymentMethod(payment: ProviderPayment) {
+  return /^(upi|card|netbanking|wallet|emi|paylater|cardless_emi)$/.test(payment.method ?? "") ? payment.method : undefined;
 }

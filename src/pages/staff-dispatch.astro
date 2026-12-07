@@ -62,16 +62,41 @@ const actions = [
         </form>
         <div id="dispatch-details" hidden>
           <div class="dispatch-order-heading">
-            <p id="dispatch-order"></p>
+            <h3 id="dispatch-order" tabindex="-1"></h3>
             <span id="dispatch-payment" class="dispatch-badge"></span>
           </div>
-          <dl class="dispatch-facts">
-            <div><dt>Status</dt><dd id="dispatch-stage"></dd></div>
-            <div><dt>Assigned to</dt><dd id="dispatch-owner"></dd></div>
-            <div><dt>Address</dt><dd id="dispatch-address"></dd></div>
-            <div><dt>Phone</dt><dd id="dispatch-phone"></dd></div>
-          </dl>
+          <div class="dispatch-summary">
+            <section class="dispatch-summary-card" aria-labelledby="dispatch-packing-title">
+              <h4 id="dispatch-packing-title">What to pack</h4>
+              <ul id="dispatch-order-items" role="list"></ul>
+              <dl class="dispatch-facts">
+                <div><dt>Fulfilment</dt><dd id="dispatch-method"></dd></div>
+                <div><dt>Handover time</dt><dd id="dispatch-time"></dd></div>
+                <div><dt>Status</dt><dd id="dispatch-stage"></dd></div>
+                <div><dt>Assigned to</dt><dd id="dispatch-owner"></dd></div>
+              </dl>
+            </section>
+            <section class="dispatch-summary-card" aria-labelledby="dispatch-payment-title">
+              <h4 id="dispatch-payment-title">Payment details</h4>
+              <dl class="dispatch-facts">
+                <div><dt>Amount paid</dt><dd id="dispatch-total" class="dispatch-total"></dd></div>
+                <div><dt>Payment method</dt><dd id="dispatch-payment-method"></dd></div>
+                <div><dt>Paid on</dt><dd id="dispatch-paid-at"></dd></div>
+                <div><dt>Payment reference</dt><dd id="dispatch-payment-id"></dd></div>
+              </dl>
+            </section>
+          </div>
+          <section class="dispatch-summary-card" aria-labelledby="dispatch-customer-title">
+            <h4 id="dispatch-customer-title">Customer details</h4>
+            <dl class="dispatch-facts">
+              <div><dt>Customer name</dt><dd id="dispatch-name"></dd></div>
+              <div><dt>Phone</dt><dd id="dispatch-phone"></dd></div>
+              <div><dt>Email</dt><dd id="dispatch-email"></dd></div>
+              <div><dt>Address</dt><dd id="dispatch-address"></dd></div>
+            </dl>
+          </section>
           <form id="dispatch-form" method="post">
+            <p id="dispatch-action-hint" class="dispatch-action-hint"></p>
             <label>Order update
               <select name="action" required><option value="">Choose an action</option>{actions.map(([value,label]) => <option value={value}>{label}</option>)}</select>
             </label>
@@ -131,7 +156,8 @@ const actions = [
   .dispatch-session, .dispatch-card-head, .dispatch-order-heading, .dispatch-tools { display: flex; flex-wrap: wrap; gap: .55rem 1rem; align-items: center; }
   .dispatch-session, .dispatch-card-head, .dispatch-order-heading { justify-content: space-between; }
   .dispatch-session { padding: .65rem 0 1rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
-  .dispatch-session p, .dispatch-order-heading p { margin: 0; }
+  .dispatch-session p, .dispatch-order-heading h3 { margin: 0; }
+  .dispatch-order-heading h3 { font: inherit; overflow-wrap: anywhere; min-width: 0; }
   .dispatch-grid { display: grid; gap: 1rem; align-items: start; }
   .dispatch-page .dispatch-card { background: var(--milk); gap: 1rem; min-width: 0; }
   .dispatch-page :is(.dispatch-session, .dispatch-card-head) .button { padding: .45rem .9rem; }
@@ -142,8 +168,18 @@ const actions = [
   #dispatch-details { display: grid; gap: 1rem; }
   .dispatch-order-heading { border-top: 1px solid var(--line); padding-top: 1rem; font-weight: 700; }
   .dispatch-badge { background: var(--cream); color: var(--forest); padding: .25rem .65rem; border-radius: 2rem; font-size: .85rem; }
-  .dispatch-page .dispatch-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; background: var(--cream); padding: .85rem; border-radius: var(--radius-sm); }
-  .dispatch-page .dispatch-facts dd { margin: 0; }
+  .dispatch-summary { display: grid; gap: .6rem; }
+  .dispatch-page .dispatch-summary-card { align-content: start; gap: .55rem; min-width: 0; background: var(--cream); padding: .85rem; border-radius: var(--radius-sm); }
+  .dispatch-summary-card h4 { margin: 0; color: var(--forest); font: 700 1rem/1.35 var(--font-sans); }
+  .dispatch-page .dispatch-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; margin: 0; }
+  .dispatch-total { font-weight: 750; }
+  .dispatch-action-hint { margin: 0; color: var(--muted); font-size: .9rem; }
+  #dispatch-order-items { list-style: none; padding: 0 0 .55rem; margin: 0 0 .65rem; border-bottom: 1px solid var(--line); font-weight: 700; }
+  @media (min-width: 64rem) {
+    .dispatch-summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .dispatch-summary .dispatch-facts { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+  }
+  .dispatch-page .dispatch-facts dd { margin: 0; overflow-wrap: anywhere; }
   .dispatch-page .dispatch-facts dt { font-size: .85rem; color: var(--muted); }
   #dispatch-schedule { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding: .6rem; border: 1px solid var(--line); min-width: 0; }
   .dispatch-history-block, .dispatch-message-block { border-top: 1px solid var(--line); padding-top: .8rem; }
@@ -163,6 +199,7 @@ const actions = [
 </style>
 
 <script>
+  import { formatTrialPrice } from "../data/trial";
   const select = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   const lock = select("#dispatch-lock");
   const workspace = select("#dispatch-workspace");
@@ -196,7 +233,8 @@ const actions = [
     FAILED:"Pickup or delivery didn’t happen", CUSTOMER_NOTIFIED:"Contacted customer",
     RETURN_BOTTLES:"Recorded returned bottles", REFUND_REVIEW:"Requested refund review",
     WAITING:"Waiting to be packed", OUT_FOR_DELIVERY:"Out for delivery", FAILED_DELIVERY:"Needs follow-up",
-    REQUESTED:"Needs confirmation", CONFIRMED:"Confirmed", CAPTURED:"Paid",
+    REQUESTED:"Needs confirmation", CONFIRMED:"Confirmed", CAPTURED:"Paid", PARTIALLY_REFUNDED:"Partly refunded", REFUNDED:"Refunded",
+    upi:"UPI", card:"Card", netbanking:"Net banking", wallet:"Wallet", emi:"EMI", paylater:"Pay later", cardless_emi:"Cardless EMI",
     pickup:"Customer pickup", courier:"Porter pickup", delivery:"Delivery"
   };
   const friendly = (value: string) => labels[value] ?? value;
@@ -223,7 +261,8 @@ const actions = [
   function clearWork() {
     activeReference = "";
     details.hidden = true;
-    for (const id of ["order", "payment", "stage", "owner", "address", "phone", "history"]) {
+    for (const id of ["order", "payment", "stage", "owner", "name", "email", "address", "phone", "history",
+      "method", "time", "total", "payment-method", "paid-at", "payment-id", "order-items", "action-hint"]) {
       select(`#dispatch-${id}`).textContent = "";
     }
     message.value = "";
@@ -270,45 +309,52 @@ const actions = [
     finally { setBusy(false); }
   }
 
+  async function loadQueue() {
+    const data = await send({ action: "QUEUE" });
+    items.replaceChildren();
+    exceptions.replaceChildren();
+    for (const order of data.orders) {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "dispatch-queue-row";
+      button.dataset.reference = order.reference;
+      if (order.reference === activeReference) button.setAttribute("aria-current", "true");
+      const title = document.createElement("strong");
+      title.textContent = [friendly(order.method), friendly(order.stage || order.status)].filter(Boolean).join(" · ");
+      const meta = document.createElement("small");
+      meta.textContent = [order.service_date, order.owner ? staffName(order.owner) : "Unassigned", `Ref ${order.reference}`].filter(Boolean).join(" · ");
+      button.append(title, meta);
+      button.addEventListener("click", () => {
+        if (busy) return;
+        reference.value = order.reference;
+        void openOrder(true);
+      });
+      row.append(button);
+      items.append(row);
+    }
+    for (const exception of data.exceptions) {
+      const row = document.createElement("li");
+      row.textContent = `${exception.kind} · ${exception.reference}`;
+      exceptions.append(row);
+    }
+    select("#dispatch-exceptions-panel").hidden = !exceptions.childElementCount;
+    select("#dispatch-queue-note").textContent = items.childElementCount
+      ? `${items.childElementCount} ${items.childElementCount === 1 ? "order" : "orders"} in the queue` : "No paid orders are waiting.";
+  }
+
   async function showQueue() {
     await runTask("Loading paid orders…", async () => {
-      const data = await send({ action: "QUEUE" });
-      items.replaceChildren();
-      exceptions.replaceChildren();
-      for (const order of data.orders) {
-        const row = document.createElement("li");
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "dispatch-queue-row";
-        button.dataset.reference = order.reference;
-        if (order.reference === activeReference) button.setAttribute("aria-current", "true");
-        const title = document.createElement("strong");
-        title.textContent = [friendly(order.method), friendly(order.stage || order.status)].filter(Boolean).join(" · ");
-        const meta = document.createElement("small");
-        meta.textContent = [order.service_date, order.owner ? staffName(order.owner) : "Unassigned", `Ref ${order.reference}`].filter(Boolean).join(" · ");
-        button.append(title, meta);
-        button.addEventListener("click", () => {
-          if (busy) return;
-          reference.value = order.reference;
-          void openOrder(true);
-        });
-        row.append(button);
-        items.append(row);
-      }
-      for (const exception of data.exceptions) {
-        const row = document.createElement("li");
-        row.textContent = `${exception.kind} · ${exception.reference}`;
-        exceptions.append(row);
-      }
-      select("#dispatch-exceptions-panel").hidden = !exceptions.childElementCount;
-      select("#dispatch-queue-note").textContent = items.childElementCount
-        ? `${items.childElementCount} ${items.childElementCount === 1 ? "order" : "orders"} in the queue` : "No paid orders are waiting.";
+      await loadQueue();
       report("Queue updated.");
     });
   }
 
   function renderOrder(data: {
-    details: { reference: string; payment: string; stage: string }, owner?: string, address?: string, recipient?: string,
+    details: { reference: string; payment: string; stage: string; method?: string; handoverAt?: number }, owner?: string, address?: string, recipient?: string,
+    customerName?: string | null, customerEmail?: string | null,
+    orderItems?: { productId: string; packMl: number | null; quantity: number }[],
+    payment?: { id: string; amount_paise: number; captured_at: number; method: string | null } | null,
     body: string, updates?: { kind: string; actor: string; created_at: number }[]
   }) {
     activeReference = data.details.reference;
@@ -316,8 +362,36 @@ const actions = [
     select("#dispatch-payment").textContent = friendly(data.details.payment);
     select("#dispatch-stage").textContent = friendly(data.details.stage);
     select("#dispatch-owner").textContent = data.owner ? staffName(data.owner) : "Unassigned";
-    select("#dispatch-address").textContent = data.address ?? "Baner collection";
+    const assignedElsewhere = !!data.owner && staffName(data.owner) !== select("#dispatch-actor").textContent;
+    form.hidden = assignedElsewhere;
+    for (const option of actionField.options) {
+      if (option.value) option.disabled = data.owner ? option.value === "CLAIM" : option.value !== "CLAIM";
+    }
+    select("#dispatch-action-hint").textContent = data.owner ? "" : "Choose “Take this order” to make updates.";
+    select("#dispatch-address").textContent = data.address ?? (["pickup", "courier"].includes(data.details.method ?? "") ? "Collection" : "Not provided");
+    select("#dispatch-name").textContent = data.customerName ?? "Not provided";
+    select("#dispatch-email").textContent = data.customerEmail ?? "Not provided";
     select("#dispatch-phone").textContent = data.recipient ?? "Unavailable";
+    select("#dispatch-method").textContent = data.details.method ? friendly(data.details.method) : "Not recorded";
+    select("#dispatch-time").textContent = data.details.handoverAt ? timestamp.format(data.details.handoverAt * 1000) : "To be confirmed";
+    select("#dispatch-total").textContent = data.payment ? formatTrialPrice(data.payment.amount_paise) : "Not recorded";
+    select("#dispatch-payment-method").textContent = data.payment?.method ? friendly(data.payment.method) : "Not recorded";
+    select("#dispatch-paid-at").textContent = data.payment?.captured_at ? timestamp.format(data.payment.captured_at * 1000) : "Not recorded";
+    select("#dispatch-payment-id").textContent = data.payment?.id ?? "Not recorded";
+    const packing = select("#dispatch-order-items");
+    packing.replaceChildren();
+    for (const item of data.orderItems ?? []) {
+      const row = document.createElement("li");
+      const pack = item.packMl === 1000 ? "Fresh goat milk · 1 litre"
+        : item.packMl === 500 ? "Fresh goat milk · 500 ml" : item.productId;
+      row.textContent = `${item.quantity} × ${pack}`;
+      packing.append(row);
+    }
+    if (!packing.childElementCount) {
+      const row = document.createElement("li");
+      row.textContent = "No items recorded";
+      packing.append(row);
+    }
     message.value = data.body;
     const history = select("#dispatch-history");
     history.replaceChildren();
@@ -345,7 +419,8 @@ const actions = [
       clearWork();
       renderOrder(await send({ reference: id }));
       report("Order opened.");
-      if (focus) actionField.focus();
+      if (focus) select("#dispatch-order").focus();
+      if (!items.childElementCount) await loadQueue();
     });
   }
 
@@ -394,6 +469,7 @@ const actions = [
       renderOrder(await send({ reference: activeReference, action, note }));
       form.reset();
       showFields();
+      await loadQueue().catch(() => {});
       report("Order updated.");
     });
   });

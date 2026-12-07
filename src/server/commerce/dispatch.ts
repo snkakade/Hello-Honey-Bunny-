@@ -1,4 +1,4 @@
-import { accessHash, verifySignature } from "./razorpay";
+import { accessHash, capturedPayment, providerPaymentMethod, razorpay, razorpayConfig, verifySignature, type ProviderPayment } from "./razorpay";
 import { nowSeconds, statement, syncJob, type CommerceDb } from "./store";
 
 export type DispatchEnv = {
@@ -8,7 +8,7 @@ export type DispatchEnv = {
   GOOGLE_SHEETS_OPERATIONS_ID?: string;
 };
 
-export const dispatchOrderQuery = `SELECT o.id, o.total_paise, o.payment_status, o.fulfilment_status,
+export const dispatchOrderQuery = `SELECT o.id, o.total_paise, o.provider_order_id, o.payment_status, o.fulfilment_status,
   q.id AS request_id, q.phone, q.address, q.method, q.service_date, q.handover_at, q.product_id,
   w.owner, w.stage, w.customer_notified_at,
   (SELECT MIN(p.captured_at) FROM payments p WHERE p.order_id=o.id) AS paid_at
@@ -17,7 +17,7 @@ export const dispatchOrderQuery = `SELECT o.id, o.total_paise, o.payment_status,
   LEFT JOIN fulfilment_work w ON w.order_id=o.id`;
 
 type DispatchOrder = {
-  id: string; total_paise: number; payment_status: string; fulfilment_status: string;
+  id: string; total_paise: number; provider_order_id: string | null; payment_status: string; fulfilment_status: string;
   request_id: string | null; phone: string | null; address: string | null;
   method: string | null; service_date: string | null; handover_at: number | null;
   product_id: string | null; owner: string | null; stage: string | null;
@@ -35,6 +35,27 @@ const orderKey = /^[a-zA-Z0-9_-]{8,80}$/;
 
 export function dispatchOrder(db: CommerceDb, reference: string) {
   return statement(db, dispatchOrderQuery + " WHERE o.id=? OR q.id=?", reference, reference).first<DispatchOrder>();
+}
+
+export async function dispatchOrderPayment(db: CommerceDb, order: DispatchOrder, env: Parameters<typeof razorpayConfig>[0]) {
+  const payment = await statement(db, `SELECT p.id, p.amount_paise, p.captured_at, m.method
+    FROM payments p LEFT JOIN payment_methods m ON p.id=m.payment_id
+    WHERE p.order_id=? AND p.amount_paise=? ORDER BY p.captured_at, p.id LIMIT 1`,
+    order.id, order.total_paise).first<{ id: string; amount_paise: number; captured_at: number; method: string | null }>();
+  if (!payment) return null;
+  if (!payment.method && order.provider_order_id && /^pay_[A-Za-z0-9]+$/.test(payment.id)) {
+    try {
+      const verified = await razorpay<ProviderPayment>(razorpayConfig(env), `payments/${payment.id}`, undefined, 2000);
+      const method = providerPaymentMethod(verified);
+      if (method && verified.id === payment.id && capturedPayment(verified, order.provider_order_id, payment.amount_paise)) {
+        payment.method = method;
+        await statement(db, "INSERT OR IGNORE INTO payment_methods (payment_id,method) VALUES (?,?)", payment.id, method).run();
+      }
+    } catch {
+      // Keep packing and contact details usable if the provider is temporarily unavailable.
+    }
+  }
+  return payment;
 }
 
 async function statusSignature(secret: string, value: string) {
