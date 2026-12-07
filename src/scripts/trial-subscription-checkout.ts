@@ -1,7 +1,7 @@
 import { enableAddressSearch } from "./address-autocomplete";
 import { scrollToSection } from "./page-scroll";
 import { formatTrialPrice } from "../data/trial";
-import { checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type SubscriptionReply } from "./razorpay-checkout";
+import { razorpayBrand, checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type SubscriptionReply } from "./razorpay-checkout";
 
 import type { SubscriptionFrequency } from "../data/trial";
 
@@ -190,7 +190,7 @@ if (panel && orderForm) {
     const Razorpay = await loadCheckout();
     let verifying = false;
     const checkout = new Razorpay({
-      key: mandate.keyId, subscription_id: mandate.providerSubscriptionId, name: "Hello Honey Bunny",
+      ...razorpayBrand, key: mandate.keyId, subscription_id: mandate.providerSubscriptionId,
       description: "Fresh goat milk subscription", prefill: { contact: phone.value.trim(), name: [firstName.value.trim(), lastName.value.trim()].filter(Boolean).join(" ") },
       modal: { ondismiss: () => {
         if (verifying) return;

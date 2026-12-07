@@ -425,6 +425,8 @@ async function handle(request: Request, env: Env) {
     const dispatch = confirmationPage === true && status.paymentStatus === "CAPTURED"
       ? await dispatchOrder(db, guest.id).catch(() => null) : null;
     return json({ ...status, purchase, ...(dispatch ? { pickupMap: publicOrder(dispatch, env).pickupMap } : {}),
+      receiptByEmail: status.paymentStatus === "CAPTURED" && env.RAZORPAY_MODE === "live" &&
+        confirmationPage === true && Boolean(guestPrice(guest).checkoutContact?.email),
       mode: env.RAZORPAY_MODE ?? "test", ...(instant ? { instant: true } : {}) });
   }
   const customer = guest
@@ -513,9 +515,11 @@ async function handle(request: Request, env: Env) {
         current.items.some((item,index) => item.unitPricePaise !== items[index].unitPricePaise)) {
       return json({ error: "Pricing changed. Please request and approve a new quote." }, 409);
     }
+    const contact = guest ? guestPrice(guest).checkoutContact : undefined;
+    const checkoutContact = guest && contact?.email ? { name: contact.name, email: contact.email, contact: guest.phone } : undefined;
     const order = await statement(db, "SELECT * FROM orders WHERE quote_id=?", quote.id).first<Order>();
     if (["CAPTURED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(order?.payment_status ?? "")) return conflict();
-    if (order?.provider_order_id) return json({ orderId: order.id, providerOrderId: order.provider_order_id, keyId: config.keyId, amount: order.total_paise, currency: "INR" });
+    if (order?.provider_order_id) return json({ orderId: order.id, providerOrderId: order.provider_order_id, keyId: config.keyId, amount: order.total_paise, currency: "INR", checkoutContact });
     const orderId = crypto.randomUUID();
     const syncGuestOrder = guest && config.mode === "live" && env.FULFILMENT_OPERATIONS_ENABLED === "true";
     try {
@@ -544,7 +548,7 @@ async function handle(request: Request, env: Env) {
       ...(syncGuestOrder ? [syncJob(db, "order", orderId)] : []),
       audit(db, customer.id, "order_created", orderId)
     ]);
-    return json({ orderId, providerOrderId: provider.id, keyId: config.keyId, amount, currency: "INR" }, 201);
+    return json({ orderId, providerOrderId: provider.id, keyId: config.keyId, amount, currency: "INR", checkoutContact }, 201);
   }
 
   if (route === "checkout/verify") {

@@ -25,7 +25,12 @@ import { withBase } from "../config/site";
             <p id="handover-time" hidden></p>
             <a id="handover-map" class="button button-secondary" rel="noreferrer" hidden>Open collection location</a>
           </div>
-          <p id="payment-reference" class="confirmation-reference" hidden></p>
+          <aside id="confirmation-receipt" class="confirmation-receipt" aria-label="Payment summary" hidden>
+            <p class="confirmation-paid-label">Total paid</p>
+            <p id="payment-total" class="confirmation-total"></p>
+            <p id="payment-reference" class="confirmation-reference"></p>
+            <p id="payment-email" class="confirmation-email" hidden>Look for your PDF receipt in your email shortly.</p>
+          </aside>
         </section>
         <div class="confirmation-actions">
           <button id="payment-refresh" class="button button-secondary" type="button" hidden>Refresh payment status</button>
@@ -38,19 +43,25 @@ import { withBase } from "../config/site";
 
 <style>
   .confirmation-page { padding-block: clamp(1.25rem, 4vw, 3.5rem); }
-  .confirmation-card { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--milk); }
-  .confirmation-hero { display: grid; background: var(--forest); color: var(--milk); }
+  .confirmation-card { width: min(calc(100% - 2rem), 54rem); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--milk); }
+  .confirmation-hero { display: grid; border-bottom: 3px solid var(--honey); background: var(--forest); color: var(--milk); }
   .confirmation-intro { padding: clamp(1.35rem, 4vw, 2.75rem); }
   .confirmation-hero h1 { margin: .5rem 0 0; color: inherit; font-size: clamp(2.15rem, 5.2vw, 3.5rem); line-height: 1.02; }
   .confirmation-hero p { max-width: 36ch; margin: .7rem 0 0; line-height: 1.5; }
   .confirmation-art { display: none; width: 100%; height: 100%; object-fit: cover; }
   .confirmation-body { padding: clamp(1.25rem, 4vw, 2rem) clamp(1.25rem, 4vw, 2.75rem); }
-  .confirmation-next { padding: 1rem 1.2rem; border-radius: var(--radius-sm); background: var(--cream); }
+  #handover-details:not([hidden]) { display: grid; gap: .75rem; }
+  .confirmation-next, .confirmation-receipt { padding: 1rem 1.2rem; border-radius: var(--radius-sm); }
+  .confirmation-next { border: 1px solid var(--line); background: var(--cream); }
+  .confirmation-receipt { border: 1px solid var(--line); }
+  .confirmation-paid-label { margin: 0; color: var(--muted); font-size: .85rem; font-weight: 650; }
+  .confirmation-total { margin: .05rem 0 .35rem; color: var(--forest); font: 500 clamp(1.8rem, 4vw, 2.25rem)/1.1 var(--font-display); }
+  .confirmation-email { margin: .65rem 0 0; padding-top: .65rem; border-top: 1px solid var(--line); color: var(--forest); font-size: .9rem; }
   .confirmation-next h2 { font-size: clamp(1.45rem, 3vw, 1.85rem); margin: 0 0 .4rem; line-height: 1.15; }
   .confirmation-next p { margin: 0; }
   #handover-time { margin-top: .55rem; color: var(--forest); font-weight: 650; }
   #handover-map { margin-top: .85rem; }
-  .confirmation-reference { margin: 1rem 0 0; overflow-wrap: anywhere; font-size: .88rem; color: var(--muted); }
+  .confirmation-reference { margin: 0; overflow-wrap: anywhere; font-size: .88rem; color: var(--muted); }
   .confirmation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
   #handover-details:not([hidden]) + .confirmation-actions { margin-top: .8rem; }
   .confirmation-actions .text-link { display: inline-flex; align-items: center; min-height: 44px; }
@@ -61,6 +72,7 @@ import { withBase } from "../config/site";
   .confirmation-mark span::before { content: ""; width: .65rem; height: 1.15rem; border: solid currentColor; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
   .confirmation-mark i { display: none; }
   @media (min-width: 40rem) {
+    #handover-details:not([hidden]):has(.confirmation-receipt:not([hidden])) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
     .confirmation-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 29%); }
     .confirmation-art { display: block; }
   }
@@ -99,7 +111,10 @@ import { withBase } from "../config/site";
   const nextHeading = document.querySelector("#handover-heading")!;
   const handover = document.querySelector<HTMLElement>("#handover-details")!;
   const instructions = document.querySelector("#handover-instructions")!;
-  const reference = document.querySelector<HTMLElement>("#payment-reference")!;
+  const reference = document.querySelector("#payment-reference")!;
+  const receipt = document.querySelector<HTMLElement>("#confirmation-receipt")!;
+  const total = document.querySelector("#payment-total")!;
+  const emailNote = document.querySelector<HTMLElement>("#payment-email")!;
   const time = document.querySelector<HTMLElement>("#handover-time")!;
   const map = document.querySelector<HTMLAnchorElement>("#handover-map")!;
   const refresh = document.querySelector<HTMLButtonElement>("#payment-refresh")!;
@@ -156,8 +171,10 @@ import { withBase } from "../config/site";
         instructions.textContent = "We’ll be in touch with your first delivery date and time as soon as your route is confirmed.";
         return;
       }
-      reference.hidden = false;
-      reference.textContent = `Order reference ${order.requestId} · ${formatTrialPrice(order.totalPaise)} paid`;
+      receipt.hidden = false;
+      emailNote.hidden = order.receiptByEmail !== true;
+      total.textContent = formatTrialPrice(order.totalPaise);
+      reference.textContent = `Order reference ${order.requestId}`;
       const collection = order.method === "pickup" || order.method === "courier";
       const locationReady = collection && !order.fulfilmentReview &&
         /^https:\/\/maps\.app\.goo\.gl\/[A-Za-z0-9]+$/.test(order.pickupMap ?? "");

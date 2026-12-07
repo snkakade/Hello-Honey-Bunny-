@@ -1,10 +1,12 @@
-import { withBase } from "../config/site";
+import { site, withBase } from "../config/site";
 export type PaymentReply = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
 export type SubscriptionReply = { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string };
+export type CheckoutContact = { name: string; email: string; contact: string };
+export const razorpayBrand = { name: site.name, image: site.url + "/assets/brand/payment-logo.png", theme: { color: "#183d2b" } };
 type CheckoutProvider = new (options: {
-  key: string; name: string; timeout?: number; modal: { ondismiss: () => void };
+  key: string; name: string; image?: string; theme?: { color: string }; timeout?: number; modal: { ondismiss: () => void };
 } & (
-  { order_id: string; amount: number; currency: string; handler: (payment: PaymentReply) => Promise<void> }
+  { order_id: string; amount: number; currency: string; prefill?: CheckoutContact; readonly?: { email: boolean }; handler: (payment: PaymentReply) => Promise<void> }
   | { subscription_id: string; description: string; prefill: { contact: string; name: string }; handler: (payment: SubscriptionReply) => Promise<void> }
 )) => { open(): void; on(event: string, handler: () => void): void };
 

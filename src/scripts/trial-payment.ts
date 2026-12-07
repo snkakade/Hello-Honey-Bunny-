@@ -2,7 +2,7 @@ import { enableAddressSearch } from "./address-autocomplete";
 import { scrollToSection } from "./page-scroll";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
 import { formatTrialPrice, trialCollectionEstimate, trialDeliveryEstimate } from "../data/trial";
-import { analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type PaymentReply } from "./razorpay-checkout";
+import { razorpayBrand, type CheckoutContact, analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type PaymentReply } from "./razorpay-checkout";
 
 type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L"; quantity: number };
 type Quote = {
@@ -453,7 +453,7 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
     const release = () => { paymentInProgress = false; pay.disabled = false; back.disabled = false; };
     try {
       const [order, Razorpay] = await Promise.all([
-        post<{ orderId: string; providerOrderId: string; keyId: string; amount: number; currency: string }>(
+        post<{ orderId: string; providerOrderId: string; keyId: string; amount: number; currency: string; checkoutContact?: CheckoutContact }>(
           "create-order", { quoteId: approved.requestId }, credential
         ),
         loadCheckout()
@@ -461,7 +461,8 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
       if (order.amount !== approved.totalPaise || order.currency !== "INR") throw new Error("The payment total changed. Check the order status before paying.");
       let verifying = false;
       const checkout = new Razorpay({
-        key: order.keyId, order_id: order.providerOrderId, amount: order.amount, currency: order.currency, name: "Hello Honey Bunny",
+        ...razorpayBrand, key: order.keyId, order_id: order.providerOrderId, amount: order.amount, currency: order.currency,
+        ...(order.checkoutContact ? { prefill: order.checkoutContact, readonly: { email: true } } : {}),
         timeout: approved.expiresAt ? Math.max(1, approved.expiresAt - Math.floor(Date.now() / 1000)) : undefined,
         modal: { ondismiss: () => {
           if (verifying) return;

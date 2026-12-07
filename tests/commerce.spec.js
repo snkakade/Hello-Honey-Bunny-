@@ -179,7 +179,8 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
       constructor(options) { this.options = options; }
       on() {}
       open() {
-        window.__paymentOpened = { order: this.options.order_id, amount: this.options.amount };
+        window.__paymentOpened = { order: this.options.order_id, amount: this.options.amount,
+          prefill: this.options.prefill, readonly: this.options.readonly, image: this.options.image };
         window.__paymentAttempts = (window.__paymentAttempts ?? 0) + 1;
         if (window.__paymentAttempts === 1) { this.options.modal.ondismiss(); return; }
         void this.options.handler({ razorpay_payment_id: "pay_fixture", razorpay_order_id: this.options.order_id, razorpay_signature: "fixture" });
@@ -226,12 +227,16 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   });
   await page.route("**/api/checkout/create-order", route => {
     expect(route.request().postDataJSON()).toEqual({ quoteId: "preview_request" });
-    return route.fulfill({ json: { orderId: "fixture", providerOrderId: "order_fixture", keyId: "rzp_test_fixture", amount: 26500, currency: "INR" } });
+    return route.fulfill({ json: { orderId: "fixture", providerOrderId: "order_fixture", keyId: "rzp_test_fixture", amount: 26500, currency: "INR",
+      checkoutContact: { name: "Fixture Customer", email: "buyer@example.com", contact: "+919990000000" } } });
   });
   await page.route("**/api/checkout/verify", async route => {
     expect(route.request().postDataJSON()).toMatchObject({ razorpay_order_id: "order_fixture", razorpay_payment_id: "pay_fixture" });
     checkoutEvents = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(e => e[0] === "event").map(e => Array.from(e)));
-    expect(await page.evaluate(() => window.__paymentOpened)).toEqual({ order: "order_fixture", amount: 26500 });
+    expect(await page.evaluate(() => window.__paymentOpened)).toEqual({
+      order: "order_fixture", amount: 26500, image: "https://hellohoneybunny.com/assets/brand/payment-logo.png",
+      prefill: { name: "Fixture Customer", email: "buyer@example.com", contact: "+919990000000" }, readonly: { email: true }
+    });
     return route.fulfill({ json: { status: "CAPTURED", paymentType: "upi" } });
   });
 
@@ -644,6 +649,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(response.status).toBe(201);
     const order = await response.json();
     expect(order.amount).toBe(26500);
+    expect(order.checkoutContact).toEqual({ name: "Fixture Customer", email: details.email, contact: "+919990000000" });
     expect((await (await create()).json()).providerOrderId).toBe(order.providerOrderId);
     expect(providerCalls).toHaveLength(1);
     expect(providerCalls[0]).toMatchObject({ amount: 26500, notes: { fulfilment: "pickup" } });
