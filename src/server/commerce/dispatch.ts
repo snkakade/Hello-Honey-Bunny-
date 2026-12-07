@@ -147,27 +147,33 @@ export function publicOrder(order: DispatchOrder, env: DispatchEnv) {
   };
 }
 
-export async function dispatchMessage(order: DispatchOrder, env: DispatchEnv, origin: string) {
+export function dispatchMessage(order: DispatchOrder, env: DispatchEnv) {
   const details = publicOrder(order, env);
-  const token = await orderStatusToken(env, order.id);
-  const pack = order.product_id === "MILK-1L" ? "1 litre" : order.product_id === "MILK-500" ? "500 ml" : "Fresh goat milk";
-  const amount = new Intl.NumberFormat("en-IN", {style:"currency",currency:"INR",maximumFractionDigits:2}).format(details.amountPaise / 100);
+  const collection = details.method === "pickup" || details.method === "courier";
+  const porter = details.method === "courier";
+  const confirmedTime = details.handoverAt && details.handoverAt > nowSeconds() && ["WAITING", "PACKED", "READY"].includes(details.stage ?? "") &&
+    details.payment === "CAPTURED" && details.fulfilment !== "REQUESTED"
+    ? new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })
+      .format(details.handoverAt * 1000)
+    : "";
+  const update = details.payment === "REFUNDED" ? "We’ve issued a full refund for your order."
+    : details.payment === "PARTIALLY_REFUNDED" ? "We’ve issued a partial refund for your order."
+    : details.fulfilment === "REQUESTED" ? "Thanks for your order! We’re checking availability and will be in touch shortly."
+    : details.stage === "READY" ? porter
+      ? "Your milk is ready for your Porter to collect. Please share the pickup location with your driver."
+      : "Your milk is ready for pickup. We’ll see you soon!"
+    : details.stage === "DISPATCHED" ? "Your milk is on its way. Please keep your phone nearby in case the driver needs to reach you."
+    : details.stage === "DELIVERED" ? "Your milk has been handed over. Thanks for ordering from us!"
+    : details.stage === "FAILED" ? "We couldn’t complete your handover. Please reply so we can arrange the next step."
+    : confirmedTime ? `Thanks for your order! Your ${collection ? "pickup" : "delivery"} is scheduled.`
+    : `Thanks for your order! We’ll be in touch shortly to confirm your ${collection ? "pickup" : "delivery"} time.`;
   const body = [
-    "Hello from Hello Honey Bunny.",
-    details.payment === "REFUNDED" ? "A full refund is recorded for your order."
-      : details.payment === "PARTIALLY_REFUNDED" ? "A partial refund is recorded for your order."
-      : details.fulfilment === "REQUESTED" ? "We received your payment and are checking your handover. We’ll update you shortly."
-      : details.stage === "READY" ? "Your order is ready for collection in Baner, Pune."
-      : details.stage === "DISPATCHED" ? "Your order is out for delivery."
-      : details.stage === "DELIVERED" ? "Your order has been handed over."
-      : details.stage === "FAILED" ? "We couldn’t complete the handover. Please reply so we can help."
-      : "Your payment has been verified.",
-    `Order ${details.reference} · ${pack} · ${amount}`,
-    details.handoverAt ? `Handover ${new Intl.DateTimeFormat("en-IN", {dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"}).format(details.handoverAt*1000)}`
-      : details.serviceDate ? `Service date ${details.serviceDate}` : "",
-    details.pickupMap ?? "",
-    token ? `Order updates ${origin}/order-status#${token}` : ""
-  ].filter(Boolean).join("\n");
+    "Hi! It’s the Hello Honey Bunny team.",
+    update,
+    [confirmedTime ? `${collection ? "Pickup" : "Delivery"} time: ${confirmedTime}` : "",
+      details.pickupMap ? `Pickup location: ${details.pickupMap}` : ""].filter(Boolean).join("\n"),
+    details.stage === "FAILED" && details.payment === "CAPTURED" ? "" : "Need anything? Just reply here."
+  ].filter(Boolean).join("\n\n");
   return { body, recipient: order.phone, details };
 }
 

@@ -58,9 +58,9 @@ const actions = [
           <button class="desk-button desk-quiet" type="submit">Open order</button>
         </form>
         <div class="desk-filters" role="group" aria-label="Filter paid orders">
-          <button type="button" data-filter="all" aria-pressed="true">All</button>
-          <button type="button" data-filter="unassigned" aria-pressed="false">Unassigned</button>
-          <button type="button" data-filter="mine" aria-pressed="false">My orders</button>
+          <button type="button" data-filter="all" aria-pressed="true">All <span class="desk-filter-count"></span></button>
+          <button type="button" data-filter="unassigned" aria-pressed="false">Unassigned <span class="desk-filter-count"></span></button>
+          <button type="button" data-filter="mine" aria-pressed="false">My orders <span class="desk-filter-count"></span></button>
         </div>
         <p id="dispatch-queue-note" class="desk-queue-note" role="status">Loading orders…</p>
         <ul id="dispatch-list-items" class="desk-queue-list" role="list"></ul>
@@ -160,16 +160,16 @@ const actions = [
           <div class="desk-disclosures">
             <details id="dispatch-message-panel">
               <summary>Customer message</summary>
-              <label>Message to send<textarea id="dispatch-message" readonly></textarea></label>
+              <label>Suggested WhatsApp reply<textarea id="dispatch-message" rows="7" readonly></textarea></label>
               <div class="desk-tools">
                 <button class="desk-button desk-quiet" id="dispatch-copy" type="button">Copy message</button>
                 <a href="https://web.whatsapp.com/" rel="noreferrer" target="_blank">Open WhatsApp Business</a>
               </div>
             </details>
-            <details id="dispatch-history-panel">
-              <summary>Recent updates</summary>
+            <section class="desk-history" aria-labelledby="dispatch-history-title">
+              <h3 id="dispatch-history-title">Recent updates</h3>
               <ul id="dispatch-history" role="list"></ul>
-            </details>
+            </section>
           </div>
         </div>
       </div>
@@ -205,8 +205,9 @@ const actions = [
   .dispatch-page #dispatch-find { grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: .3rem .4rem; }
   #dispatch-find label { grid-column: 1 / -1; }
   #dispatch-find button { align-self: stretch; }
-  .desk-filters { display: flex; border-bottom: 1px solid var(--line); gap: .5rem; }
+  .desk-filters { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); gap: .5rem; }
   .desk-filters button { border: 0; border-bottom: 2px solid transparent; padding: .35rem .2rem; background: transparent; color: var(--muted); font: 650 .8rem/1.15 var(--font-sans); cursor: pointer; }
+  .desk-filter-count { font-variant-numeric: tabular-nums; }
   .desk-filters button[aria-pressed="true"] { border-bottom-color: var(--forest); color: var(--forest); }
   .desk-queue-note { color: var(--muted); font-size: .79rem; }
   .desk-queue-list, #dispatch-exceptions, #dispatch-order-items, #dispatch-history { list-style: none; padding: 0; margin: 0; }
@@ -243,11 +244,23 @@ const actions = [
   .dispatch-page #dispatch-schedule { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; padding: .55rem; border: 1px solid var(--line); min-width: 0; margin: 0; }
   .desk-records { display: grid; gap: .8rem 1.2rem; }
   .dispatch-page .desk-records section { gap: .55rem; border-top: 1px solid var(--line); padding-top: .72rem; min-width: 0; }
+  .desk-disclosures { display: grid; gap: .9rem 1.1rem; align-items: start; }
   .desk-disclosures details, .desk-follow-up { border-top: 1px solid var(--line); }
-  .desk-disclosures details:last-child { border-bottom: 1px solid var(--line); }
+  .desk-disclosures details { border-bottom: 1px solid var(--line); }
+  .dispatch-page .desk-history { padding: .75rem .85rem; border: 1px solid var(--line); border-radius: var(--radius-sm); gap: .65rem; background: var(--cream); min-width: 0; }
+  #dispatch-history { display: grid; gap: .35rem; }
+  #dispatch-history li[data-tone] { display: grid; gap: .12rem; padding: .35rem .5rem; border-inline-start: 3px solid var(--timeline-accent, var(--forest)); background: var(--timeline-bg, var(--milk)); border-radius: 0 .25rem .25rem 0; }
+  #dispatch-history li[data-tone="schedule"] { --timeline-accent: var(--honey-dark); --timeline-bg: #fbefda; }
+  #dispatch-history li[data-tone="completed"] { --timeline-accent: #396846; --timeline-bg: #e9f0e5; }
+  #dispatch-history li[data-tone="issue"] { --timeline-accent: #a14832; --timeline-bg: #f8eae3; }
+  #dispatch-history li strong { color: var(--ink); }
+  #dispatch-history li small { font-size: .78rem; }
+  @media (min-width: 60rem) {
+    .desk-disclosures { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
   .dispatch-page summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 700; color: var(--forest); }
   .desk-disclosures details[open] { padding-bottom: .7rem; }
-  .desk-disclosures textarea { min-height: 7rem; }
+  .desk-disclosures textarea { min-height: 7rem; font-weight: 400; line-height: 1.5; }
   .desk-tools { justify-content: start; margin-top: .45rem; }
   .desk-tools a { display: inline-flex; align-items: center; min-height: 44px; }
   #dispatch-history li, #dispatch-exceptions li { padding: .4rem 0; color: var(--muted); font-size: .86rem; }
@@ -377,7 +390,6 @@ const actions = [
     }
     select("#dispatch-short-ref").textContent = "";
     select<HTMLDetailsElement>("#dispatch-message-panel").open = false;
-    select<HTMLDetailsElement>("#dispatch-history-panel").open = false;
     message.value = "";
     form.reset();
     showFields();
@@ -392,10 +404,14 @@ const actions = [
     queue = [];
     filter = "all";
     queueLoaded = false;
-    for (const button of filters) button.setAttribute("aria-pressed", String(button.dataset.filter === "all"));
+    for (const button of filters) {
+      button.setAttribute("aria-pressed", String(button.dataset.filter === "all"));
+      button.querySelector(".desk-filter-count")!.textContent = "";
+    }
     items.replaceChildren();
     exceptions.replaceChildren();
     select("#dispatch-exceptions-panel").hidden = true;
+    select("#dispatch-queue-note").classList.remove("desk-visually-hidden");
     select("#dispatch-queue-note").textContent = "Loading orders…";
     select("#dispatch-actor").textContent = "";
     clearWork();
@@ -431,7 +447,16 @@ const actions = [
 
   function renderQueue() {
     items.replaceChildren();
-    const visible = queue.filter(order => filter === "all" || (filter === "unassigned" ? !order.owner : order.owner === signedInActor));
+    const groups = {
+      all: queue,
+      unassigned: queue.filter(order => !order.owner),
+      mine: queue.filter(order => order.owner === signedInActor)
+    };
+    for (const button of filters) {
+      const group = button.dataset.filter as keyof typeof groups;
+      button.querySelector(".desk-filter-count")!.textContent = `(${groups[group].length})`;
+    }
+    const visible = groups[filter as keyof typeof groups];
     for (const order of visible) {
       const row = document.createElement("li");
       const button = document.createElement("button");
@@ -459,8 +484,9 @@ const actions = [
       row.append(button);
       items.append(row);
     }
-    select("#dispatch-queue-note").textContent = visible.length
-      ? `${visible.length} ${visible.length === 1 ? "order" : "orders"}`
+    const note = select("#dispatch-queue-note");
+    note.classList.toggle("desk-visually-hidden", visible.length > 0);
+    note.textContent = visible.length ? `${visible.length} ${visible.length === 1 ? "order" : "orders"}`
       : filter === "all" ? "No paid orders are waiting." : filter === "mine" ? "No orders assigned to you." : "No unassigned orders.";
   }
 
@@ -577,7 +603,14 @@ const actions = [
     history.replaceChildren();
     for (const update of data.updates ?? []) {
       const item = document.createElement("li");
-      item.textContent = `${friendly(update.kind)} · ${update.actor} · ${timestamp.format(update.created_at * 1000)}`;
+      item.dataset.tone = ["FAILED", "REFUND_REVIEW"].includes(update.kind) ? "issue"
+        : update.kind === "SCHEDULE" ? "schedule"
+        : ["PACKED", "READY", "DISPATCHED", "DELIVERED", "RETURN_BOTTLES"].includes(update.kind) ? "completed" : "neutral";
+      const action = document.createElement("strong");
+      action.textContent = friendly(update.kind);
+      const byline = document.createElement("small");
+      byline.textContent = `${update.actor} · ${timestamp.format(update.created_at * 1000)}`;
+      item.append(action, byline);
       history.append(item);
     }
     if (!history.childElementCount) {

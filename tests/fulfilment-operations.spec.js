@@ -5,7 +5,7 @@ import { createHmac } from "node:crypto";
 import { onRequest } from "../functions/api/[[path]].ts";
 import { syncJob } from "../src/server/commerce/store.ts";
 import { workbookBridge } from "../src/server/commerce/workbook-bridge.ts";
-import { applyDispatchAction, dispatchOrder, orderStatusToken, publicOrder, tokenOrder } from "../src/server/commerce/dispatch.ts";
+import { applyDispatchAction, dispatchMessage, dispatchOrder, orderStatusToken, publicOrder, tokenOrder } from "../src/server/commerce/dispatch.ts";
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
@@ -73,6 +73,10 @@ test("one paid order creates one task and only its owner can release paid pickup
   expect(await applyDispatchAction(db,"request-fixture","PACKED","SK","")).toBe("Applied");
   expect(await applyDispatchAction(db,"request-fixture","READY","SK","")).toBe("Applied");
   expect(publicOrder(await tokenOrder(db,env,token),env).pickupMap).toBe(env.PICKUP_MAP_URL);
+  const readyMessage = dispatchMessage(await dispatchOrder(db, "request-fixture"), env).body;
+  expect(readyMessage).toContain("Your milk is ready for pickup.");
+  expect(readyMessage).toContain(`Pickup location: ${env.PICKUP_MAP_URL}`);
+  expect(readyMessage).not.toMatch(/order-status|order-fixture|request-fixture|verified|₹/);
   insert("UPDATE orders SET payment_status='REFUNDED' WHERE id='order-fixture'");
   const refunded=publicOrder(await tokenOrder(db,env,token),env);
   expect(refunded.fulfilment).toBe("CANCELLED");
@@ -155,7 +159,8 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
   await page.getByLabel("Date", { exact: true }).fill("2030-01-02");
   await page.getByLabel("Time", { exact: true }).fill("15:30");
   await page.getByRole("button", { name: "Save update" }).click();
-  await expect(page.locator("#dispatch-history")).toContainText(/Set pickup or delivery time · MW · .+2030/);
+  await expect(page.locator("#dispatch-history li")).toHaveAttribute("data-tone", "schedule");
+  await expect(page.locator("#dispatch-history")).toContainText(/Set pickup or delivery time.*MW · .+2030/);
   await page.reload();
   await expect(page.getByLabel("Order update")).toBeVisible();
   await expect(page.getByLabel("Staff access key")).toBeHidden();
@@ -184,7 +189,9 @@ test("mobile staff can filter the queue, claim an order and return to the queue"
   });
   await page.goto("/staff-dispatch");
   await expect(page.locator("#dispatch-list-items li")).toHaveCount(2);
-  await page.getByRole("button", { name: "Unassigned", exact: true }).click();
+  await expect(page.getByRole("button", { name: "All (2)", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "My orders (0)", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Unassigned (1)", exact: true }).click();
   await expect(page.locator("#dispatch-list-items li")).toHaveCount(1);
   await page.getByRole("button", { name: /1 × 1 litre/ }).click();
   await expect(page.getByRole("heading", { name: "Delivery order" })).toBeFocused();
@@ -195,7 +202,7 @@ test("mobile staff can filter the queue, claim an order and return to the queue"
   await expect(page.locator("#dispatch-owner")).toHaveText("Shrey Kakade");
   await expect(page.locator('option[value="READY"]')).toHaveAttribute("disabled", "");
   await page.getByRole("button", { name: /All orders/ }).click();
-  await page.getByRole("button", { name: "My orders" }).click();
+  await page.getByRole("button", { name: "My orders (1)" }).click();
   await expect(page.locator("#dispatch-list-items li")).toHaveCount(1);
   await expect(page.locator("#dispatch-list-items")).toContainText("1 × 1 litre");
 });

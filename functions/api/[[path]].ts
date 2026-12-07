@@ -311,7 +311,7 @@ async function handle(request: Request, env: Env) {
           WHERE i.order_id=? ORDER BY p.pack_ml, i.product_id`, order.id).all(),
         dispatchOrderPayment(db, order, env)
       ]);
-      return json({ ...(await dispatchMessage(order,env,new URL(request.url).origin)),
+      return json({ ...dispatchMessage(order, env),
         address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at, updates,
         customerName: typeof contact?.name === "string" ? contact.name.trim() || null : null,
         customerEmail: typeof contact?.email === "string" ? contact.email.trim() || null : null, orderItems, payment });
