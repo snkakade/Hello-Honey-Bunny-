@@ -52,6 +52,32 @@ export function isDispatchStaff(value: unknown): value is keyof typeof dispatchS
   return typeof value === "string" && Object.hasOwn(dispatchStaff, value);
 }
 
+export function dispatchCredentials(config: string | undefined) {
+  try {
+    const settings = JSON.parse(config ?? "null") as Record<string, unknown> | null;
+    const { secret, SK, MW, KS } = settings ?? {};
+    const isDigest = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+    if (!isDigest(secret) || !isDigest(SK) || !isDigest(MW) || !isDigest(KS)) return null;
+    const hashes = { SK, MW, KS };
+    // Including the verifier set invalidates existing sessions on a credential rotation.
+    return { secret, hashes, sessionSecret: `${secret}:${SK}:${MW}:${KS}` };
+  } catch {
+    return null;
+  }
+}
+
+export async function allowDispatchLogin(db: CommerceDb, actor: keyof typeof dispatchStaff, ip: string) {
+  const bucket = Math.floor(nowSeconds() / 600) * 10;
+  const count = (key: string) => statement(db,
+    `INSERT INTO commerce_rate_limits VALUES (?,?,1)
+     ON CONFLICT(bucket_key,minute) DO UPDATE SET requests=requests+1 RETURNING requests`,
+    key, bucket).first<{ requests: number }>();
+  const network = await count(`dispatch:ip:${actor}:${await accessHash(ip)}`);
+  if (!network || network.requests > 5) return false;
+  const account = await count(`dispatch:staff:${actor}`);
+  return !!account && account.requests <= 20;
+}
+
 function dispatchCookieHeader(value: string, age: number) {
   return `${dispatchCookie}=${value}; Max-Age=${age}; Path=/; Secure; HttpOnly; SameSite=Strict`;
 }

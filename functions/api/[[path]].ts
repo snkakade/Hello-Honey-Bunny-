@@ -1,5 +1,5 @@
 import { workbookBridge, type BridgeEnv } from "../../src/server/commerce/workbook-bridge";
-import { applyDispatchAction, clearDispatchSession, createDispatchSession, dispatchMessage, dispatchOrder, dispatchSessionActor, isDispatchStaff, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
+import { allowDispatchLogin, applyDispatchAction, clearDispatchSession, createDispatchSession, dispatchCredentials, dispatchMessage, dispatchOrder, dispatchSessionActor, isDispatchStaff, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
 import { deliverDispatchNotifications, scanDispatchExceptions, type NotificationEnv } from "../../src/server/commerce/dispatch-notifications";
 import { acknowledgeBrowserPurchase, claimOrderBrowserPurchase, deliverCheckoutConversions, hasServerMeasurement, storeCheckoutAttribution } from "../../src/server/commerce/checkout-measurement";
 import { deliveryRoutes } from "../../src/data/deliveryRoutes";
@@ -21,7 +21,7 @@ type Env = BridgeEnv & NotificationEnv & OperationsEnv & PricingEnv & Subscripti
   INSTANT_CHECKOUT_ENABLED?: string;
   COMMERCE_ADMIN_TOKEN_HASH?: string;
   CHECKOUT_MAINTENANCE_TOKEN_HASH?: string;
-  DISPATCH_ACCESS_TOKEN_HASH?: string;
+  DISPATCH_STAFF_CREDENTIALS?: string;
   QUOTE_VALIDITY_SECONDS?: string;
 };
 
@@ -256,25 +256,28 @@ async function handle(request: Request, env: Env) {
 
   if (route.startsWith("admin/")) {
     if (post && route === "admin/dispatch" && env.FULFILMENT_OPERATIONS_ENABLED === "true") {
-      const accessHash = env.DISPATCH_ACCESS_TOKEN_HASH ?? env.COMMERCE_ADMIN_TOKEN_HASH;
-      const sessionSecret = accessHash && `${accessHash}:${env.ORDER_STATUS_SECRET ?? ""}`;
       const { body } = await getBody(request);
       const { reference, action, note } = body;
-      const isStaffKey = () => requireAdmin({ ...env, COMMERCE_ADMIN_TOKEN_HASH: accessHash }, request);
-      const sameOrigin = request.headers.get("origin") === new URL(request.url).origin;
-      const sessionActor = sameOrigin ? await dispatchSessionActor(request, sessionSecret) : null;
+      if (request.headers.get("origin") !== new URL(request.url).origin) return unauthorized();
       const sessionReply = (data: object, cookie: string) => Response.json(data, {
         headers: { "Cache-Control": "no-store", "Set-Cookie": cookie }
       });
-      if (action === "LOCK") return sameOrigin ? sessionReply({ actor: null }, clearDispatchSession()) : unauthorized();
+      if (action === "LOCK") return sessionReply({ actor: null }, clearDispatchSession());
+      const credentials = dispatchCredentials(env.DISPATCH_STAFF_CREDENTIALS);
       if (action === "UNLOCK") {
-        if (!sameOrigin || !sessionSecret || !await isStaffKey()) return unauthorized();
-        if (!isDispatchStaff(body.actor)) return bad();
-        return sessionReply({ actor: body.actor }, await createDispatchSession(sessionSecret, body.actor));
+        const pin = /^Bearer (\d{7})$/.exec(request.headers.get("authorization") ?? "")?.[1];
+        const actor: unknown = body.actor;
+        if (!credentials || !pin || !isDispatchStaff(actor)) return unauthorized();
+        const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+        if (!await allowDispatchLogin(db, actor, ip)) {
+          return json({ error: "Too many sign-in attempts. Wait up to 10 minutes and try again." }, 429);
+        }
+        if (!await verifySignature(credentials.secret, `dispatch-pin:${actor}:${pin}`, credentials.hashes[actor])) return unauthorized();
+        return sessionReply({ actor }, await createDispatchSession(credentials.sessionSecret, actor));
       }
-      if (action === "SESSION") return sessionActor ? json({ actor: sessionActor }) : unauthorized();
-      if (!sessionActor && !await isStaffKey()) return unauthorized();
-      const actor = sessionActor ?? body.actor;
+      const actor = await dispatchSessionActor(request, credentials?.sessionSecret);
+      if (!actor) return unauthorized();
+      if (action === "SESSION") return json({ actor });
       if (action === "QUEUE") {
         const [orders, exceptions] = await Promise.all([
           statement(db,`SELECT o.id,COALESCE(q.id,o.id) AS reference,q.method,q.service_date,w.owner,w.stage,o.fulfilment_status AS status

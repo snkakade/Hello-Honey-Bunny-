@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { onRequest } from "../functions/api/[[path]].ts";
 import { syncJob } from "../src/server/commerce/store.ts";
 import { workbookBridge } from "../src/server/commerce/workbook-bridge.ts";
@@ -106,7 +106,7 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content",/noindex/);
     }
   }
-  const key = "fixture".repeat(6);
+  const key = "0123456";
   let signedIn = false;
   await page.route("**/api/admin/dispatch", route => {
     const payload = route.request().postDataJSON();
@@ -153,10 +153,14 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
 test("staff dispatch sessions require a valid key, stay scoped to dispatch and bind the staff name", async () => {
   const fixture = database();
   checkout(fixture);
-  const key = "dispatch_test_key_only".repeat(2);
+  const key = "0123456";
+  const secret = "c".repeat(64);
+  const fixturePin = (actor, pin) => createHmac("sha256", secret).update(`dispatch-pin:${actor}:${pin}`).digest("hex");
   const env = {
     COMMERCE_DB: fixture.db, FULFILMENT_OPERATIONS_ENABLED: "true",
-    DISPATCH_ACCESS_TOKEN_HASH: createHash("sha256").update(key).digest("hex")
+    DISPATCH_STAFF_CREDENTIALS: JSON.stringify({
+      secret, SK: fixturePin("SK", "0567890"), MW: fixturePin("MW", key), KS: fixturePin("KS", "0789012")
+    })
   };
   const origin = "https://hellohoneybunny.com";
   const request = (data, auth = {}, page = "/api/admin/dispatch", from = origin) => onRequest({
@@ -166,6 +170,7 @@ test("staff dispatch sessions require a valid key, stay scoped to dispatch and b
   });
   try {
     expect((await request({ action: "UNLOCK", actor: "MW" })).status).toBe(401);
+    expect((await request({ action: "UNLOCK", actor: "SK" }, { Authorization: `Bearer ${key}` })).status).toBe(401);
     const signedIn = await request({ action: "UNLOCK", actor: "MW" }, { Authorization: `Bearer ${key}` });
     expect(signedIn.status).toBe(200);
     const cookie = signedIn.headers.get("set-cookie");
@@ -179,6 +184,10 @@ test("staff dispatch sessions require a valid key, stay scoped to dispatch and b
     expect(action.status).toBe(200);
     expect((await action.json()).owner).toBe("MW");
     expect((await request({ action: "LOCK" }, auth)).headers.get("set-cookie")).toContain("Max-Age=0");
+    for (let i = 0; i < 5; i++) {
+      expect((await request({ action: "UNLOCK", actor: "KS" }, { Authorization: "Bearer 0000000" })).status).toBe(401);
+    }
+    expect((await request({ action: "UNLOCK", actor: "KS" }, { Authorization: "Bearer 0789012" })).status).toBe(429);
   } finally {
     fixture.sqlite.close();
   }

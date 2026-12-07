@@ -18,7 +18,7 @@ const actions = [
   <section id="dispatch-lock" class="dispatch-lock">
     <div class="dispatch-lock-intro">
       <h2>Unlock the order desk</h2>
-      <p>Enter your access key once per session. Lock the desk when you leave a shared device.</p>
+      <p>Enter your own 7-digit access key once per session. Lock the desk when you leave a shared device.</p>
     </div>
     <form id="dispatch-sign-in" method="post">
       <label>Your name
@@ -28,7 +28,7 @@ const actions = [
         </select>
       </label>
       <label>Staff access key
-        <input name="access" type="password" autocomplete="off" required minlength="32" maxlength="160" />
+        <input name="access" type="password" autocomplete="current-password" inputmode="numeric" pattern="[0-9]{7}" title="Enter your 7-digit access key" required minlength="7" maxlength="7" />
       </label>
       <button class="button button-primary" type="submit" disabled>Unlock order desk</button>
       <noscript>Enable JavaScript to open the order desk.</noscript>
