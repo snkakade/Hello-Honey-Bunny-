@@ -442,7 +442,7 @@ test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed 
   await page.getByRole("button", { name: "Save choices" }).click();
   // A new paid landing visit with Advertising consent retains the click ID in the sanitized URL.
   await page.reload();
-  const paidView = await page.evaluate(() => Array.from(window.dataLayer.find(entry => entry[0] === "event" && entry[1] === "page_view") ?? []));
+  const paidView = await page.evaluate(() => Array.from((window.hhbGoogleLayer ?? window.dataLayer).find(entry => entry[0] === "event" && entry[1] === "page_view") ?? []));
   expect(paidView[2].page_location).toContain(`gclid=${longClickId}`);
   expect(paidView[2].page_location).not.toContain("411008");
 
@@ -469,7 +469,7 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
   await expect(buyNow).toHaveAttribute("href", "/fresh-goat-milk#trial-request");
   await buyNow.evaluate(el => el.addEventListener("click", event => event.preventDefault(), { once: true }));
   await buyNow.click();
-  const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
+  const events = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
   for (const name of ["internal_link_click", "order_flow_enter"]) {
     expect(events.find(entry => entry[1] === name)[2]).toMatchObject({
       placement: "journal_pickup_delivery_buy", content_group: "journal",
@@ -493,7 +493,7 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   await page.getByRole("button", { name: "Customise" }).click();
   await page.getByRole("button", { name: "Reject all" }).click();
   await page.getByRole("radio", { name: "1 litre" }).check();
-  expect(await page.evaluate(() => window.dataLayer.some(entry => entry[0] === "event"))).toBe(false);
+  expect(await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).some(entry => entry[0] === "event"))).toBe(false);
 
   await page.getByRole("button", { name: "Cookie settings" }).click();
   await page.locator("[data-cookie-manager] input[name=analytics]").check();
@@ -510,8 +510,8 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   await page.getByRole("button", { name: "Next product image" }).click();
   await page.getByLabel("Delivery PIN code").fill("411008");
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => window.dataLayer.some(entry => entry[1] === "gallery_image_view"))).toBe(true);
-  const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
+  await expect.poll(() => page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).some(entry => entry[1] === "gallery_image_view"))).toBe(true);
+  const events = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
   expect(events.filter(entry => entry[1] === "page_view")).toHaveLength(1);
   expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
     "pack_selected", "faq_open", "gallery_image_view", "delivery_check_result", "delivery_quote_result", "checkout_eligibility"
@@ -539,11 +539,11 @@ test("subscription selection and business enquiries emit distinct events without
   const plan = page.locator("[data-subscription-plan]").first();
   await plan.evaluate(link => link.addEventListener("click", event => event.preventDefault(), { once: true }));
   await plan.click();
-  expect(await page.evaluate(() => window.dataLayer.find(entry => entry[1] === "subscription_plan_selected")[2])).toMatchObject({
+  expect(await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).find(entry => entry[1] === "subscription_plan_selected")[2])).toMatchObject({
     pack_size: "500 ml", subscription_frequency: "daily", placement: "subscription_plan"
   });
 
-  expect(await page.evaluate(() => window.dataLayer.some(entry => ["contact_intent", "subscription_enquiry_handoff"].includes(entry[1])))).toBe(false);
+  expect(await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).some(entry => ["contact_intent", "subscription_enquiry_handoff"].includes(entry[1])))).toBe(false);
 
   await page.goto("/for-chefs-and-retailers");
   await page.locator("#business-contact").fill("Private Customer");
@@ -555,7 +555,7 @@ test("subscription selection and business enquiries emit distinct events without
   await page.locator("#business-product").selectOption({ label: "Fresh Goat Milk" });
   await page.locator("#business-method").selectOption("email");
   await page.getByRole("button", { name: "Prepare business enquiry" }).click();
-  const events = await page.evaluate(() => window.dataLayer.filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
+  const events = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
   expect(events.find(entry => entry[1] === "business_enquiry_handoff")[2]).toMatchObject({
     contact_method: "email", content_group: "business", placement: "business_enquiry"
   });

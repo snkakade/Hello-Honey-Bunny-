@@ -1,16 +1,24 @@
 ---
 const measurementId = (import.meta.env.VITE_GA_MEASUREMENT_ID || "").trim();
 const containerId = "GTM-MFBLQMHN";
+const { separateEcommerce = false } = Astro.props;
 ---
 {/^G-[A-Z0-9]+$/i.test(measurementId) && (
-<script is:inline define:vars={{ measurementId, containerId }}>
+<script is:inline define:vars={{ measurementId, containerId, separateEcommerce }}>
   window.dataLayer = window.dataLayer || [];
-  window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+  const googleLayerName = separateEcommerce ? "hhbGoogleLayer" : "dataLayer";
+  window[googleLayerName] = window[googleLayerName] || [];
+  window.gtag = window.gtag || function () { window[googleLayerName].push(arguments); };
+  function gtmConsent() { window.dataLayer.push(arguments); }
+  function consent(state, values) {
+    window.gtag("consent", state, values);
+    if (separateEcommerce) gtmConsent("consent", state, values);
+  }
   const preferenceKey = "hhb_consent_v2";
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(preferenceKey) || "null"); } catch { saved = null; }
   const granted = (key) => saved?.[key] === true ? "granted" : "denied";
-  window.gtag("consent", "default", {
+  consent("default", {
     analytics_storage: granted("analytics"), ad_storage: granted("advertising"),
     ad_user_data: granted("advertising"), ad_personalization: granted("personalization"), wait_for_update: 500
   });
@@ -34,7 +42,7 @@ const containerId = "GTM-MFBLQMHN";
     document.head.append(tag);
   }
 
-  window.hhbAnalytics = { measurementId, preferenceKey, startTagManager };
+  window.hhbAnalytics = { measurementId, preferenceKey, startTagManager, googleLayerName, separateEcommerce, consent };
   startTagManager(saved);
 </script>
 )}

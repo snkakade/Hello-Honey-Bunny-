@@ -1,7 +1,7 @@
 import { adClickKeys, analyticsContext, campaignParameters, checkoutCampaignContext } from "./analytics-context";
 
 const analytics = window.hhbAnalytics;
-const checkoutEcommerceEvents = new Set(["add_to_cart", "begin_checkout", "add_shipping_info", "add_payment_info"]);
+const checkoutEcommerceEvents = new Set(["add_to_cart", "begin_checkout", "add_shipping_info", "add_payment_info", "purchase"]);
 
 if (analytics) {
   const banner = document.querySelector("[data-cookie-banner]");
@@ -32,6 +32,7 @@ if (analytics) {
   const readChoices = () => { try { return JSON.parse(localStorage.getItem(analytics.preferenceKey) || "null"); } catch { return null; } };
   let choices = readChoices();
   let vitalsRequested = false;
+  let hasEcommerceContext = false;
 
   function loadGoogleScript(url, marker) {
     if (document.querySelector(`script[${marker}]`)) return;
@@ -45,7 +46,8 @@ if (analytics) {
 
   function startGoogleTags() {
     if (!(choices?.analytics || choices?.advertising)) return;
-    loadGoogleScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(analytics.measurementId)}`, "data-google-tag");
+    const layer = analytics.separateEcommerce ? `&l=${encodeURIComponent(analytics.googleLayerName)}` : "";
+    loadGoogleScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(analytics.measurementId)}${layer}`, "data-google-tag");
     analytics.startTagManager(choices);
   }
   const canonicalPath = document.querySelector('link[rel="canonical"]')?.getAttribute("href");
@@ -109,19 +111,27 @@ if (analytics) {
       clean.element_placement = clean.placement;
       delete clean.placement;
     }
-    // Set GTM's ecommerce data before the existing event, without creating a second trigger.
-    if (checkoutEcommerceEvents.has(name) && Array.isArray(clean.items) && clean.items.length &&
-        Number.isFinite(clean.value) && typeof clean.currency === "string") {
-      const { value, currency, items, coupon, shipping_tier, payment_type } = clean;
-      const ecommerce = { value, currency, items,
-        ...(coupon ? { coupon } : {}),
-        ...(shipping_tier ? { shipping_tier } : {}),
-        ...(payment_type ? { payment_type } : {}) };
-      window.dataLayer.push({ ecommerce: null });
-      window.dataLayer.push({ ecommerce, ga4_delivery: "site" });
+    const event = { ...clean, ...context(), page_path: pagePath, content_group: pageGroup };
+    if (analytics.separateEcommerce) {
+      const { send_to, event_callback, ...tagData } = event;
+      if (checkoutEcommerceEvents.has(name)) {
+        const { value, currency, items, coupon, shipping_tier, payment_type, shipping, transaction_id, ...details } = tagData;
+        const ecommerce = Object.fromEntries(Object.entries({
+          value, currency, items, coupon, shipping_tier, payment_type, shipping, transaction_id
+        }).filter(([, field]) => field !== undefined));
+        const clickIds = name === "purchase" ? analytics.checkoutAdClicks() : {};
+        window.dataLayer.push({ ecommerce: null, ad_click_ids: null });
+        window.dataLayer.push({ ...details, event: name, ga4_delivery: "site", ecommerce,
+          ...(Object.keys(clickIds).length ? { ad_click_ids: clickIds } : {}) });
+        hasEcommerceContext = true;
+      } else {
+        window.dataLayer.push({ ...tagData, event: name, ga4_delivery: "site",
+          ...(hasEcommerceContext ? { ecommerce: null, ad_click_ids: null } : {}) });
+        hasEcommerceContext = false;
+      }
     }
-    window.gtag("event", name, { ...clean, ...context(), page_path: pagePath, content_group: pageGroup,
-      ...(name === "add_to_cart" ? { send_to: analytics.measurementId } : {}) });
+    window.gtag("event", name, { ...event,
+      ...(checkoutEcommerceEvents.has(name) ? { send_to: analytics.measurementId } : {}) });
     return true;
   };
   window.hhbTrack = track;
@@ -129,7 +139,7 @@ if (analytics) {
   function applyChoices(preferences, source) {
     const normalized = { analytics: !!preferences.analytics, advertising: !!preferences.advertising, personalization: !!preferences.personalization };
     try { localStorage.setItem(analytics.preferenceKey, JSON.stringify(normalized)); } catch { /* Applies for this page even without persistence. */ }
-    window.gtag("consent", "update", {
+    analytics.consent("update", {
       analytics_storage: normalized.analytics ? "granted" : "denied", ad_storage: normalized.advertising ? "granted" : "denied",
       ad_user_data: normalized.advertising ? "granted" : "denied", ad_personalization: normalized.personalization ? "granted" : "denied"
     });

@@ -230,7 +230,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   });
   await page.route("**/api/checkout/verify", async route => {
     expect(route.request().postDataJSON()).toMatchObject({ razorpay_order_id: "order_fixture", razorpay_payment_id: "pay_fixture" });
-    checkoutEvents = await page.evaluate(() => window.dataLayer.filter(e => e[0] === "event").map(e => Array.from(e)));
+    checkoutEvents = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(e => e[0] === "event").map(e => Array.from(e)));
     expect(await page.evaluate(() => window.__paymentOpened)).toEqual({ order: "order_fixture", amount: 26500 });
     return route.fulfill({ json: { status: "CAPTURED", paymentType: "upi" } });
   });
@@ -280,7 +280,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await box.getByLabel("Email address").fill("buyer@example.com");
   await box.getByLabel("Mobile number").fill("9990000000");
   await expect(box.getByRole("button", { name: "Check availability" })).toBeHidden();
-  expect(await page.evaluate(() => window.dataLayer.some(e => e[1] === "begin_checkout"))).toBe(false);
+  expect(await page.evaluate(() => window.dataLayer.some(e => e.event === "begin_checkout"))).toBe(false);
   await expect(box.getByRole("link", { name: "Order help, cancellations and refunds" })).toHaveAttribute("target", "_blank");
   await page.evaluate(() => {
     document.querySelector("#trial-payment-form").addEventListener("submit", event => {
@@ -292,7 +292,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   await expect(box.getByRole("status").last()).toContainText("Payment window closed");
   const builtInClickContext = await page.evaluate(() => {
     const entries = window.dataLayer;
-    const begin = entries.findIndex(entry => entry[0] === "event" && entry[1] === "begin_checkout");
+    const begin = entries.findIndex(entry => entry.event === "begin_checkout");
     const context = entries.slice(0, begin).findLast(entry => entry["gtm.elementText"] !== undefined);
     return { text: context["gtm.elementText"], element: context["gtm.element"].tagName, id: context["gtm.elementId"] };
   });
@@ -300,28 +300,31 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   const checkoutLayer = await page.evaluate(() => {
     const layer = window.dataLayer;
     return Object.fromEntries(["add_to_cart", "begin_checkout", "add_shipping_info"].map(name => {
-      const index = layer.findIndex(entry => entry[0] === "event" && entry[1] === name);
+      const index = layer.findIndex(entry => entry.event === name);
       return [name, {
-        reset: layer[index - 2], payload: layer[index - 1],
-        customEventCount: layer.filter(entry => entry.event === name).length
+        reset: layer[index - 1], payload: layer[index],
+        customEventCount: layer.filter(entry => entry.event === name).length,
+        mirroredCommandCount: layer.filter(entry => entry[0] === "event" && entry[1] === name).length
       }];
     }));
   });
   for (const event of Object.values(checkoutLayer)) {
-    expect(event.reset).toEqual({ ecommerce: null });
+    expect(event.reset).toEqual({ ecommerce: null, ad_click_ids: null });
     expect(event.payload).toMatchObject({
       ga4_delivery: "site",
       ecommerce: { value: 265, currency: "INR", items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
     });
-    expect(event.customEventCount).toBe(0);
+    expect(event.customEventCount).toBe(1);
+    expect(event.mirroredCommandCount).toBe(0);
+    expect(event.payload.items).toBeUndefined();
   }
   await expect(box.getByRole("button", { name: "Change pack" })).toBeEnabled();
   await box.getByRole("button", { name: "Pay Now" }).click();
   await expect(page).toHaveURL(/checkout-success$/);
   await expect(page.getByRole("heading", { name: "Payment successful" })).toBeVisible();
-  await expect(page.getByText(/Book your Porter when your order is ready/)).toBeVisible();
+  await expect(page.getByText(/Your order is ready in Baner, Pune/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Open collection location" })).toHaveAttribute("href", "https://maps.app.goo.gl/Fixture");
-  const successEvents = await page.evaluate(() => window.dataLayer.filter(e => e[0] === "event").map(e => Array.from(e)));
+  const successEvents = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(e => e[0] === "event").map(e => Array.from(e)));
   const events = [...checkoutEvents, ...successEvents];
   expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
     "checkout_eligibility", "add_to_cart", "begin_checkout", "checkout_form_ready", "checkout_fulfilment_select", "add_shipping_info", "checkout_payment_open", "purchase"
@@ -354,16 +357,18 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(events.find(entry => entry[1] === "add_to_cart")[2]).toHaveProperty("element_placement");
   const purchaseLayer = await page.evaluate(() => {
     const index = window.dataLayer.findIndex(entry => entry.event === "purchase");
-    return { clear: window.dataLayer[index - 1], purchases: window.dataLayer.filter(entry => entry.event === "purchase") };
+    return { clear: window.dataLayer[index - 1], purchases: window.dataLayer.filter(entry => entry.event === "purchase"), commands: window.dataLayer.filter(entry => entry[0] === "event" && entry[1] === "purchase").length };
   });
   expect(purchaseLayer.clear).toEqual({ ecommerce: null, ad_click_ids: null });
-  expect(purchaseLayer.purchases).toEqual([{
+  expect(purchaseLayer.commands).toBe(0);
+  expect(purchaseLayer.purchases).toMatchObject([{
     event: "purchase", ga4_delivery: "site",
     razorpay_order_id: "order_verified", razorpay_payment_id: "pay_verified",
     ad_click_ids: { gclid: "GoogleClick-fixture", gbraid: "IosBraid-fixture", fbclid: "MetaClick_fixture" },
     ecommerce: { transaction_id: "fixture", value: 265, currency: "INR", shipping: 0,
       items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
   }]);
+  expect(purchaseLayer.purchases[0].items).toBeUndefined();
   expect(JSON.stringify(events)).not.toMatch(/411008|9990000000|preview_request|pay_fixture|order_fixture/);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Payment successful" })).toBeVisible();
@@ -382,7 +387,7 @@ test("purchase click IDs are removed when advertising consent is off", async ({ 
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.goto("/checkout-success");
   expect(await page.evaluate(() => window.hhbAnalytics.checkoutAdClicks())).toEqual({});
-  const location = await page.evaluate(() => window.dataLayer.find(entry => entry[0] === "event" && entry[1] === "page_view")?.[2].page_location);
+  const location = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).find(entry => entry[0] === "event" && entry[1] === "page_view")?.[2].page_location);
   expect(location).toContain("utm_source=google");
   expect(location).not.toMatch(/gclid|fbclid/);
 });
@@ -930,7 +935,7 @@ test("public milk checkout quotes delivery on the second step and hands off only
   expect(porter).toContain("*Fulfilment:* Customer-booked Porter\n*Collection area:* Baner, Pune");
   expect(porter).toContain("*Milk total:* ₹400\n*Porter fee:* Customer pays Porter directly");
   expect(porter).not.toContain("Delivery PIN");
-  const events = await page.evaluate(() => window.dataLayer.map(entry => Array.from(entry)).filter(entry => entry[0] === "event"));
+  const events = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).map(entry => Array.from(entry)).filter(entry => entry[0] === "event"));
   expect(JSON.stringify(events)).toContain("order_enquiry_handoff");
   expect(JSON.stringify(events)).not.toMatch(/411016|411555|"purchase"/);
   expect(paymentRequests).toEqual([]);
@@ -1006,7 +1011,7 @@ test("paneer request carries pack, quantity and fulfilment into WhatsApp", async
   await form.getByLabel("How would you like it?").selectOption("courier");
   const porter = await submitRequest();
   expect(porter).toContain("*Fulfilment:* Customer-booked Porter\n*Collection area:* Baner, Pune");
-  const events = await page.evaluate(() => window.dataLayer.map(entry => Array.from(entry)).filter(entry => entry[0] === "event"));
+  const events = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).map(entry => Array.from(entry)).filter(entry => entry[0] === "event"));
   expect(events).toEqual(expect.arrayContaining([
     ["event", "order_enquiry_handoff", expect.objectContaining({ placement: "paneer_order", product_id: "goat-milk-paneer", quantity: 2 })]
   ]));
