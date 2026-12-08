@@ -1,5 +1,6 @@
 ---
 import ArticleCta from "../../components/ArticleCta.astro";
+import ArticleMilkPacks from "../../components/ArticleMilkPacks.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import { getArticle } from "../../data/articles";
@@ -35,6 +36,8 @@ const availabilityWhatsapp = whatsappUrl("Hello, I would like to check the curre
     <p>You can see the current areas and route information on our <a href={withBase("/delivery-areas")}>Pune goat milk delivery page</a>.</p>
     <ArticleCta placement="inline" label="Browse current pack options" />
   </section>
+
+  <ArticleMilkPacks placement="middle" />
 
   <section class="checklist-block">
     <h2>What should you check before ordering?</h2>

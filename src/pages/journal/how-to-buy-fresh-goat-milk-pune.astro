@@ -1,5 +1,6 @@
 ---
 import ArticleCta from "../../components/ArticleCta.astro";
+import ArticleMilkPacks from "../../components/ArticleMilkPacks.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import { getArticle } from "../../data/articles";
@@ -29,6 +30,8 @@ const article = getArticle("/journal/how-to-buy-fresh-goat-milk-pune");
     <h2>What quantity do you actually need?</h2>
     <p>Choose a practical quantity that you can refrigerate and use according to the batch guidance. Hello Honey Bunny customers can ask about indicative 500 ml and 1 litre quantities, subject to availability.</p>
   </section>
+
+  <ArticleMilkPacks placement="middle" />
 
   <section>
     <h2>Is pickup or delivery available?</h2>

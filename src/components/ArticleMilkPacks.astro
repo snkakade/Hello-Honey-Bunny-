@@ -3,80 +3,94 @@ import { Image } from "astro:assets";
 import milkPacks from "../assets/images/trial-milk-packs.webp";
 import { withBase } from "../config/site";
 import { formatTrialPrice, trialPacks } from "../data/trial";
+
+interface Props { placement: "middle" | "end" }
+const { placement } = Astro.props;
+const titleId = `article-milk-title-${placement}`;
 ---
 
-<section class="article-milk-packs" aria-labelledby="article-milk-title">
-  <div class="milk-packs-intro">
-    <Image src={milkPacks} width={160} alt="" loading="lazy" decoding="async" />
-    <div>
-      <h2 id="article-milk-title">Shop fresh goat milk</h2>
-      <p>Try a single pack in Pune or nearby PCMC. We confirm batch availability, final price and delivery or pickup before accepting your order.</p>
-    </div>
+<section class="article-milk-packs" aria-labelledby={titleId}>
+  <div class="milk-packs-photo">
+    <Image src={milkPacks} width={640} alt="" loading="lazy" decoding="async" />
   </div>
-  <p class="milk-packs-hint" id="article-milk-hint">Swipe or use the arrow keys to see both packs.</p>
-  <ul class="milk-packs-track" tabindex="0" aria-label="Fresh goat milk packs" aria-describedby="article-milk-hint">
-    {trialPacks.map(pack => (
-      <li class="milk-pack">
-        <h3>{pack.size}</h3>
-        <p><strong>{formatTrialPrice(pack.price * 100)}</strong> before delivery</p>
-        <a class="button button-primary" href={withBase(`/fresh-goat-milk?pack=${pack.ml}#trial-request`)} data-analytics-location="journal_article_pack_carousel" data-analytics-label={`Check availability for ${pack.size}`}>Choose {pack.size}</a>
-      </li>
-    ))}
-  </ul>
+  <div class="milk-packs-copy">
+    <h2 id={titleId}>{placement === "middle" ? "Fresh goat milk" : "Order fresh goat milk"}</h2>
+    <p class="milk-packs-area">Delivery in Pune and nearby PCMC, or ask about pickup.</p>
+    <ul class="milk-packs-options" aria-label="Fresh goat milk pack sizes">
+      {trialPacks.map(pack => (
+        <li class="milk-pack">
+          <div>
+            <h3>{pack.size}</h3>
+            <p><strong>{formatTrialPrice(pack.price * 100)}</strong> before delivery</p>
+          </div>
+          <a class="button button-accent" href={withBase(`/fresh-goat-milk?pack=${pack.ml}#trial-request`)} aria-label={`Buy now, ${pack.size} fresh goat milk`} data-analytics-location={`journal_article_pack_${placement}`} data-analytics-label={`Buy now: ${pack.size}`}>Buy now <span aria-hidden="true">→</span></a>
+        </li>
+      ))}
+    </ul>
+    <p class="milk-packs-note">We confirm batch availability, final price and handover before accepting your order.</p>
+  </div>
 </section>
 
 <style>
   .article-milk-packs {
-    padding: clamp(1rem, 4vw, 2rem);
-    background: var(--cream);
-    border: 1px solid var(--line);
+    display: grid;
+    background: var(--forest-deep);
+    color: var(--milk);
     border-radius: var(--radius-md);
+    overflow: hidden;
   }
 
-  .milk-packs-intro {
-    display: grid;
-    align-items: center;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: .9rem;
-    margin-bottom: 1rem;
+  .milk-packs-photo {
+    position: relative;
+    min-height: 9rem;
+    background: var(--cream);
   }
 
-  .milk-packs-intro img {
-    width: clamp(3rem, 12vw, 6rem);
-    height: auto;
-    border-radius: var(--radius-sm);
+  .milk-packs-photo img {
+    position: absolute;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 52%;
   }
 
-  .milk-packs-intro h2 { margin: 0 0 .35rem; font-size: clamp(1.65rem, 4vw, 2.45rem); }
-  .milk-packs-intro p, .milk-packs-hint, .milk-pack p { margin: 0; font-size: .9rem; line-height: 1.5; }
-  .milk-packs-hint { margin-bottom: .45rem; color: var(--muted); }
+  .milk-packs-copy { min-width: 0; padding: clamp(1rem, 4vw, 1.65rem); }
+  .milk-packs-copy h2 { margin: 0 0 .35rem; color: var(--milk); font-size: clamp(1.85rem, 4vw, 2.6rem); }
+  .milk-packs-area { margin: 0; font-size: .88rem; line-height: 1.45; }
 
-  .milk-packs-track {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 85%;
-    gap: .75rem;
-    margin: 0;
-    padding: .25rem .25rem .65rem;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: .25rem;
+  .milk-packs-options {
+    margin: .85rem 0 .75rem;
+    padding: 0;
+    border-block: 1px solid rgba(255, 250, 240, .28);
     list-style: none;
   }
 
   .milk-pack {
-    padding: .85rem;
-    background: var(--milk);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    scroll-snap-align: start;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem;
+    padding-block: .65rem;
   }
 
-  .milk-pack h3 { margin: 0 0 .2rem; font-size: 1.55rem; }
-  .milk-pack .button { width: 100%; margin-top: .75rem; min-height: 44px; box-shadow: none; }
+  .milk-pack + .milk-pack { border-top: 1px solid rgba(255, 250, 240, .28); }
+  .milk-pack h3 { margin: 0 0 .2rem; color: var(--milk); font-size: 1.45rem; }
+  .milk-pack p, .milk-packs-note { margin: 0; font-size: .8rem; line-height: 1.4; }
+  .milk-pack strong { color: var(--milk); }
+  .milk-pack .button {
+    flex-shrink: 0;
+    gap: .4rem;
+    min-height: 44px;
+    padding: .55rem .8rem;
+    white-space: nowrap;
+  }
+  .milk-pack .button:hover { transform: none; background: var(--cream); }
+  .milk-pack .button:focus-visible { outline-color: var(--milk); }
+  .milk-packs-note { color: var(--cream); }
 
-  @media (min-width: 580px) {
-    .milk-packs-hint { display: none; }
-    .milk-packs-track { grid-auto-columns: minmax(0, 1fr); }
+  @media (min-width: 600px) {
+    .article-milk-packs { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+    .milk-pack .button { padding-inline: 1.1rem; }
   }
 </style>

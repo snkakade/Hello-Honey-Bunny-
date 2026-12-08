@@ -1,5 +1,6 @@
 ---
 import ArticleCta from "../../components/ArticleCta.astro";
+import ArticleMilkPacks from "../../components/ArticleMilkPacks.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import { getArticle } from "../../data/articles";
@@ -33,6 +34,8 @@ const article = getArticle("/journal/how-to-store-fresh-goat-milk");
     <p>Use the storage and use-by information supplied with the confirmed batch. If the dairy gives instructions that are more specific than a general online guide, follow the batch information.</p>
     <ArticleCta placement="inline" label="Find a pack size that suits you" />
   </section>
+
+  <ArticleMilkPacks placement="middle" />
 
   <section>
     <h2 id="room-temperature">How long does goat milk last out of the fridge?</h2>

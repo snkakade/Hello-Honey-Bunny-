@@ -1,5 +1,6 @@
 ---
 import ArticleCta from "../../components/ArticleCta.astro";
+import ArticleMilkPacks from "../../components/ArticleMilkPacks.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import Sources from "../../components/Sources.astro";
@@ -75,6 +76,8 @@ const sources = [
   <DirectAnswer question="Is goat milk better for lactose intolerance?">
     <p><strong>No. Regular goat milk still contains lactose, and switching has no proven advantage for managing lactose intolerance.</strong> One UK retail study measured about 0.8 g less lactose in a 200 g serving of goat milk. In a separate study of goat and cow milk powders, adults who had trouble with cow milk generally reported similar bloating and pain with goat milk. If lactose causes your symptoms, choose milk with lactose removed or reduced. Ask a clinician or dietitian if symptoms persist. <a href={withBase("/journal/goat-milk-vs-cow-milk#lactose")}>Lactose measurements and symptom studies</a> · <a href={lactoseGuidance.url}>NIDDK guidance</a></p>
   </DirectAnswer>
+
+  <ArticleMilkPacks placement="middle" />
 
   <section>
     <h2>What goat milk proteins bring to food</h2>
