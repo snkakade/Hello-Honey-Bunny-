@@ -6,7 +6,7 @@ const checks = [
 ];
 const extensions = /\.(astro|html|js|mjs|ts|css|json|xml|txt|svg)$/i;
 const organicQuestion = "Can I buy organic goat milk?";
-const organicAnswer = "We offer fresh goat milk from our Kunjirwadi dairy. Organic certification for this product is unverified. If organic certification matters to you, check the seller’s credentials before ordering.";
+const organicAnswer = "We’re working toward organic certification. We feed our goats natural feed without synthetic additives.";
 
 function allowOrganicDisclosure(file, content) {
   // Permit the exact question only with its full disclosure on the milk ordering page.

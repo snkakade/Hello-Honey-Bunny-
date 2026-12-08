@@ -77,7 +77,11 @@ test("the archived milk URL redirects to one buying page with the merged FAQs an
   await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
   const faq = page.locator("#milk-faqs");
   const titles = await faq.locator("summary").allTextContents();
-  expect(titles).toHaveLength(15);
+  expect(titles).toHaveLength(14);
+  expect(titles).not.toContain("How does delivery work for goat milk in Pune?");
+  const certification = faq.locator("details").filter({ hasText: "Can I buy organic goat milk?" });
+  await certification.locator("summary").click();
+  await expect(certification.locator("p")).toHaveText("We’re working toward organic certification. We feed our goats natural feed without synthetic additives.");
   expect(new Set(titles).size).toBe(titles.length);
   expect(titles).toEqual(expect.arrayContaining([
     "Where can I find fresh goat milk near me?", "Where can I collect fresh goat milk?", "Can I request goat milk every week?",
