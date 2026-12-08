@@ -8,10 +8,22 @@ import { fortisGoatMilkGuide, goatMilkNutritionReview } from "../../data/goatMil
 import { withBase } from "../../config/site";
 
 const article = getArticle("/journal/goat-milk-benefits-nutrition");
-const milkCarbohydrates = {
-  name: "Comparative measurement of milk oligosaccharides",
-  publisher: "Journal of Agricultural and Food Chemistry, 2023",
-  url: "https://pubs.acs.org/doi/10.1021/acs.jafc.3c06317"
+const goatNutrition = {
+  name: "Whole goat milk nutrient profile",
+  publisher: "USDA National Nutrient Database",
+  url: "https://www.ars.usda.gov/ARSUserFiles/80400525/Data/SR/SR28/reports/sr28fg01.pdf#page=576"
+};
+
+const cowNutrition = {
+  name: "Whole cow milk nutrient profile (3.25% fat)",
+  publisher: "USDA National Nutrient Database",
+  url: "https://downloads.regulations.gov/FDA-2018-N-3522-0002/attachment_2.pdf#page=1"
+};
+
+const proteinReview = {
+  name: "Functional properties and health research on goat milk proteins",
+  publisher: "Food Science & Nutrition, 2023",
+  url: "https://onlinelibrary.wiley.com/doi/full/10.1002/fsn3.3531"
 };
 
 const lactoseGuidance = {
@@ -29,72 +41,75 @@ const formulaGuidance = {
 const sources = [
   goatMilkNutritionReview,
   fortisGoatMilkGuide,
-  milkCarbohydrates,
+  goatNutrition,
+  cowNutrition,
+  proteinReview,
   lactoseGuidance,
   formulaGuidance,
   { name: "Cross-reactivity analysis of goat milk proteins with cow milk allergens", publisher: "PubMed", url: "https://pubmed.ncbi.nlm.nih.gov/36696839/" },
   { name: "Food Safety and Standards (Advertising and Claims) Regulations", publisher: "FSSAI", url: "https://www.fssai.gov.in/upload/uploadfiles/files/Compendium_Advertising_Claims_Regulations_04_10_2022.pdf" }
 ];
 ---
-<ArticleLayout article={article} h1="Goat milk benefits and nutrition: what is actually useful to know?">
+<ArticleLayout article={article} h1="Goat milk benefits and nutritional value">
   <ArticleCta slot="hero-actions" placement="hero" label="See fresh goat milk" href="/fresh-goat-milk" />
 
-  <p class="article-opening">Goat milk gives you dairy protein, calcium and phosphorus in a milk with a distinct flavour. If you already tolerate dairy, there’s a practical case for trying it in chai, porridge or paneer.</p>
-
-  <DirectAnswer question="What nutrients are found in goat milk?">
-    <p>Goat milk contains protein, dietary fat and carbohydrate, including lactose. It also contributes minerals such as calcium, phosphorus and potassium, together with vitamins and other micronutrients.</p>
-    <p>Breed, feed, season and processing can change the nutrient amounts. Our <a href={withBase("/journal/goat-milk-vs-cow-milk")}>goat milk vs cow milk comparison</a> shows reference figures for an equal serving. <a href={goatMilkNutritionReview.url}>2025 nutrition review</a></p>
-  </DirectAnswer>
+  <p class="article-opening">Goat milk is worth trying if you already tolerate dairy and want milk with a distinctive flavour and more calcium in the same serving than the whole cow milk used in common reference comparisons.</p>
+  <p>It works in chai, porridge and kheer, and brings dairy protein, fat, phosphorus and potassium to the table. Here’s what those differences mean when you’re deciding whether to buy a pack.</p>
 
   <section>
-    <h2>What are the practical benefits of goat milk as a food?</h2>
-    <h3>It provides dairy protein</h3>
-    <p>Protein is one of the nutrients naturally present in milk. That is a nutritional characteristic, not a claim that drinking goat milk produces a particular medical or fitness outcome.</p>
-    <h3>It contributes calcium and phosphorus</h3>
-    <p>Calcium and phosphorus help build and maintain bones and teeth. Fortis Healthcare highlights both minerals in its nutrition overview. <a href={fortisGoatMilkGuide.url}>Fortis Healthcare’s goat milk guide</a></p>
-    <h3>It contains dietary fat and energy</h3>
-    <p>The amount and character of fat can vary. Whether that is suitable for an individual depends on their overall diet and, where relevant, professional dietary advice.</p>
-    <h3>It contains milk oligosaccharides</h3>
-    <p>Goat milk contains oligosaccharides, a group of complex carbohydrates that differ from lactose. A lab comparison measured more free oligosaccharides in its goat milk samples than in its cow milk samples. The study measured composition and leaves open what difference drinking it makes to gut health. <a href={milkCarbohydrates.url}>Milk carbohydrate study</a></p>
-    <h3>It works in everyday cooking</h3>
-    <p>Goat milk can be used as a drink or in tea, coffee, sauces, desserts and dairy preparations. It can also be made into products such as <a href={withBase("/goat-milk-paneer")}>goat milk paneer</a>.</p>
-    <ArticleCta placement="inline" label="Explore milk pack options" href="/fresh-goat-milk" />
+    <h2>What is the nutritional value of goat milk?</h2>
+    <p>USDA reference values for 100 g of whole goat milk include <strong>69 calories, 3.56 g of protein, 4.14 g of fat and 134 mg of calcium</strong>. The comparable 3.25% whole cow milk entry has <strong>113 mg of calcium</strong>. A separate 2025 review lists <strong>134 mg versus 122 mg</strong> for goat and cow milk. Breed, feed and season can influence composition, so the gap varies with the milk being compared. <a href={goatNutrition.url}>USDA goat milk data</a> · <a href={cowNutrition.url}>USDA cow milk data</a> · <a href={goatMilkNutritionReview.url}>2025 nutrition review</a></p>
+
+    <h2>When is goat milk worth choosing?</h2>
+    <p><strong>When you want more calcium in the same serving.</strong> The reference comparisons give calcium the clearest case. The difference in protein is smaller, so calcium and flavour are stronger reasons to try it if you already drink whole milk. Fortis Healthcare also highlights calcium and phosphorus in its overview. <a href={fortisGoatMilkGuide.url}>Fortis Healthcare’s nutrition guide</a></p>
+    <p><strong>When you want the milk’s flavour to come through.</strong> Goat milk can have a lightly tangy finish and a more pronounced dairy flavour. Whole cow milk typically tastes milder and lightly sweet. Try both at the same temperature, then try goat milk in your usual masala chai or kheer. For a savoury option, try <a href={withBase("/goat-milk-paneer")}>goat milk paneer</a>.</p>
+    <p><a href={withBase("/journal/goat-milk-vs-cow-milk")}>Nutritional value of goat milk vs cow milk</a></p>
   </section>
 
   <DirectAnswer question="Is goat milk easier to digest?">
-    <p><strong>There’s no established digestive advantage for most adults.</strong> Goat milk has a different fat and protein structure. Studies of specific drinks in healthy adults found similar digestive comfort or stomach-emptying times. <a href={withBase("/journal/goat-milk-vs-cow-milk")}>See the head-to-head studies</a></p>
+    <p>Goat milk typically has smaller fat droplets before processing, and its protein composition differs from cow milk. In healthy adults, a trial of goat and cow casein drinks found similar stomach-emptying times. A separate trial of fortified goat and cow dairy drinks found similar digestive comfort. <a href="https://pubmed.ncbi.nlm.nih.gov/40780496/">Casein trial</a> · <a href="https://www.mdpi.com/2072-6643/10/10/1492">Digestive comfort trial</a></p>
   </DirectAnswer>
 
-  <DirectAnswer question="Does goat milk contain lactose?">
-    <p><strong>Yes. Goat milk naturally contains lactose.</strong> It may contain slightly less than cow milk, but switching has no proven benefit for managing lactose intolerance. If lactose causes symptoms, choose milk with the lactose removed or reduced and ask a clinician or dietitian about your tolerance. <a href={lactoseGuidance.url}>NIDDK guidance</a></p>
-  </DirectAnswer>
-
-  <DirectAnswer question="Is goat milk suitable for someone with cow's-milk allergy?">
-    <p><strong>Goat milk should not automatically be considered a safe substitute for someone with cow's-milk allergy.</strong></p>
-    <p>Research has found cross-reactivity between goat milk proteins and recognised cow milk allergens. Anyone with a diagnosed or suspected milk allergy should seek guidance from an appropriately qualified healthcare professional before trying another animal milk.</p>
-  </DirectAnswer>
-
-  <DirectAnswer question="What about babies and infants?">
-    <p><strong>Babies under 12 months need breast milk or age-appropriate commercial infant formula as their main milk drink.</strong> If breastfeeding isn’t possible, ask a paediatrician about formula. Plain goat milk is unsuitable as a substitute, and standard goat milk formula is unsuitable for babies with cow’s milk protein allergy. <a href={formulaGuidance.url}>NHS formula guidance</a></p>
-  </DirectAnswer>
-
-  <DirectAnswer question="Does goat milk increase platelet counts?">
-    <p><strong>Hello Honey Bunny does not claim that goat milk increases platelet counts or treats dengue or any other illness.</strong></p>
-    <p>Someone who is unwell or concerned about a blood test should follow advice from their doctor. A food business should not convert a commonly searched health question into a promise of treatment.</p>
-  </DirectAnswer>
-
-  <DirectAnswer question="Can goat milk boost immunity?">
-    <p><strong>Hello Honey Bunny does not claim that goat milk prevents infection or changes immune function.</strong> It is sold as a dairy food, not as a medicine. General nutrient information does not establish a clinical outcome for an individual.</p>
+  <DirectAnswer question="Is goat milk better for lactose intolerance?">
+    <p><strong>No. Regular goat milk still contains lactose, and switching has no proven advantage for managing lactose intolerance.</strong> One UK retail study measured about 0.8 g less lactose in a 200 g serving of goat milk. In a separate study of goat and cow milk powders, adults who had trouble with cow milk generally reported similar bloating and pain with goat milk. If lactose causes your symptoms, choose milk with lactose removed or reduced. Ask a clinician or dietitian if symptoms persist. <a href={withBase("/journal/goat-milk-vs-cow-milk#lactose")}>Lactose measurements and symptom studies</a> · <a href={lactoseGuidance.url}>NIDDK guidance</a></p>
   </DirectAnswer>
 
   <section>
-    <h2>Where can I buy fresh goat milk near Pune?</h2>
-    <p>Hello Honey Bunny offers <a href={withBase("/fresh-goat-milk")}>fresh goat milk near Pune</a> in limited batches from Kunjirwadi. Current quantity, pricing and the available pickup or <a href={withBase("/delivery-areas")}>delivery arrangement</a> are confirmed before an order is accepted.</p>
-    <a class="text-link" href={withBase("/request-a-batch")} data-analytics-event="article_cta_click" data-analytics-label="Check the current goat milk batch" data-article-slug="goat-milk-benefits-nutrition">Check the current goat milk batch</a>
+    <h2>What are researchers studying about goat milk proteins?</h2>
+    <p>A 2023 review describes how goat milk protein concentrates can help keep oil and water mixed, stabilise foams and form gels. Those properties are useful for food makers developing textures for yoghurt, cheese and desserts. The review also discusses early work on antioxidant and immune effects in specific compounds and experimental models. Whether drinking fresh goat milk produces those effects in people remains an open question. <a href={proteinReview.url}>Goat milk protein review</a></p>
+    <p>Researchers also study milk oligosaccharides, complex carbohydrates that differ from lactose. One laboratory comparison measured more free oligosaccharides in its goat milk samples than in its cow milk samples. <a href="https://pubs.acs.org/doi/10.1021/acs.jafc.3c06317">Milk carbohydrate study</a></p>
   </section>
 
-  <aside class="medical-note"><strong>A note on health questions</strong><p>This page provides general food information. It cannot assess symptoms, diagnose an intolerance or allergy, or recommend a food during illness.</p></aside>
-  <Sources items={sources} collapsible />
+  <DirectAnswer question="Can someone with a cow’s milk allergy drink goat milk?">
+    <p>Goat and cow milk proteins can trigger reactions in the same person. If you have a suspected or diagnosed cow’s milk protein allergy, consult your clinician before trying goat milk or goat milk paneer. <a href="https://doi.org/10.1097/mpg.0000000000003897">Milk allergy guidance</a></p>
+  </DirectAnswer>
 
-  <ArticleCta placement="end" label="Buy Now" />
+  <DirectAnswer question="Can babies have goat milk if breastfeeding isn’t possible?">
+    <p>For babies under 12 months, use breast milk or age-appropriate commercial infant formula as the main milk drink. If you need to supplement or replace breast milk, ask your paediatrician about formula. Plain bottled goat milk is unsuitable as a substitute. Standard goat milk infant formula is unsuitable for infants with cow’s milk protein allergy. <a href={formulaGuidance.url}>NHS infant formula guidance</a></p>
+  </DirectAnswer>
+
+  <section>
+    <h2>Other common questions about goat milk</h2>
+    <h3>Does goat milk contain lactose?</h3>
+    <p>Yes. Goat milk naturally contains lactose, the sugar found in milk.</p>
+    <h3>Does goat milk increase platelet counts?</h3>
+    <p>Hello Honey Bunny does not claim that goat milk increases platelet counts or treats dengue. If you’re concerned about a blood test or possible dengue symptoms, speak with your doctor.</p>
+    <h3>Can goat milk boost immunity?</h3>
+    <p>There is no established evidence that drinking fresh goat milk improves immune function or prevents infections.</p>
+  </section>
+
+  <section>
+    <h2>Where can I get fresh goat milk near me?</h2>
+    <p>To buy goat milk in Pune, choose a 500 ml or 1 litre pack from Hello Honey Bunny’s small dairy in Kunjirwadi. Check delivery options in Pune and PCMC or arrange pickup in Baner. For your first taste, try one pack in something you already make regularly.</p>
+    <p>If you searched for “goat milk suppliers near me”, look for clear batch information, storage guidance and a confirmed collection or delivery window. <a href={withBase("/journal/goat-milk-near-me-pune")}>Where can I get goat milk near me?</a></p>
+    <ArticleCta placement="inline" label="View fresh goat milk packs" href="/fresh-goat-milk" />
+  </section>
+
+  <section>
+    <h2>How long does fresh goat milk last in the fridge?</h2>
+    <p>Follow the use-by and storage instructions for your batch. Refrigerate promptly at 4°C or below. For pickup trips and bottles left on the counter, see <a href={withBase("/journal/how-to-store-fresh-goat-milk#room-temperature")}>How long does goat milk last out of the fridge?</a></p>
+  </section>
+
+  <Sources items={sources} collapsible />
+  <ArticleCta placement="end" label="Order goat milk online" />
 </ArticleLayout>
