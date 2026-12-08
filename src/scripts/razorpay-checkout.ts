@@ -65,6 +65,33 @@ export function trackCheckoutOnce(event: "add_to_cart" | "begin_checkout", key: 
   try { sessionStorage.setItem(storageKey, JSON.stringify([...seen])); } catch {}
 }
 
+const cartReferences = new Map<string, string>();
+const cartReferenceKey = "hhb_funnel_cart_references";
+
+export function trackCartCheckout(key: string, data: object) {
+  if (!analyticsConsent()) return;
+  let reference = cartReferences.get(key);
+  try { reference ??= sessionStorage.getItem(cartReferenceKey + key) ?? undefined; } catch {}
+  if (!reference) {
+    reference = `cart-${crypto.randomUUID()}`;
+    try { sessionStorage.setItem(cartReferenceKey + key, reference); } catch {}
+  }
+  cartReferences.set(key, reference);
+  trackCheckoutOnce("add_to_cart", key, { ...data, checkout_reference: reference });
+  return reference;
+}
+
+export function checkoutReference(key: string) {
+  try { return sessionStorage.getItem(`${key}_reference`) ?? undefined; } catch { return undefined; }
+}
+
+export function saveCheckoutReference(key: string, reference?: string) {
+  try {
+    if (reference) sessionStorage.setItem(`${key}_reference`, reference);
+    else sessionStorage.removeItem(`${key}_reference`);
+  } catch {}
+}
+
 export async function checkoutAnalyticsIdentity() {
   const host = window as Window & { hhbAnalytics?: { measurementId: string }; gtag?: (...args: unknown[]) => void };
   if (!analyticsConsent() || !host.hhbAnalytics || !host.gtag) return;
@@ -96,11 +123,17 @@ export function openCheckoutConfirmation(key: string, access: string, subscripti
   try {
     if (!access || sessionStorage.getItem(key) !== access) return false;
     sessionStorage.setItem(`${key}_confirmed`, access);
+    saveCheckoutReference(`${key}_confirmed`, checkoutReference(key));
+    saveCheckoutReference(key);
+    for (const name of Object.keys(sessionStorage)) {
+      if (name.startsWith(cartReferenceKey)) sessionStorage.removeItem(name);
+    }
     sessionStorage.removeItem(key);
     sessionStorage.removeItem("hhb_funnel_add_to_cart");
     sessionStorage.removeItem("hhb_funnel_begin_checkout");
   } catch { return false; }
   funnelEvents.clear();
+  cartReferences.clear();
   window.location.assign(checkoutConfirmationPath(subscription, method));
   return true;
 }

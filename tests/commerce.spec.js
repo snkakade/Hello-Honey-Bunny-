@@ -324,6 +324,13 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     expect(event.payload.items).toBeUndefined();
     expect(event.payload.ecommerce).not.toHaveProperty("coupon");
   }
+  const cartReference = checkoutLayer.add_to_cart.payload.ecommerce.transaction_id;
+  expect(cartReference).toMatch(/^cart-[a-f0-9-]{36}$/);
+  expect(checkoutLayer.add_to_cart.payload.ecommerce).toEqual({
+    transaction_id: cartReference, value: 265, currency: "INR",
+    items: [{ item_id: "MILK-500", item_name: "Fresh Goat Milk", item_variant: "500 ml", price: 265, quantity: 1 }]
+  });
+  expect(checkoutLayer.begin_checkout.payload.checkout_reference).toBe(cartReference);
   await expect(box.getByRole("button", { name: "Change pack" })).toBeEnabled();
   await box.getByRole("button", { name: "Pay Now" }).click();
   await expect(page).toHaveURL(/checkout-success\/collection$/);
@@ -368,7 +375,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(purchaseLayer.clear).toEqual({ ecommerce: null });
   expect(purchaseLayer.commands).toBe(0);
   expect(purchaseLayer.purchases).toMatchObject([{
-    event: "purchase", ga4_delivery: "site",
+    event: "purchase", ga4_delivery: "site", checkout_reference: cartReference,
     razorpay_order_id: "order_verified", razorpay_payment_id: "pay_verified",
     ad_click_ids: { gclid: "GoogleClick-fixture", gbraid: "IosBraid-fixture", fbclid: "MetaClick_fixture" },
     ecommerce: { transaction_id: "fixture", value: 265, currency: "INR", shipping: 0,

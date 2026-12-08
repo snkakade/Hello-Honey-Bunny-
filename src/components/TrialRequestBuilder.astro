@@ -84,7 +84,7 @@ const fallback = whatsappUrl(whatsAppOnly
 
 <script>
   import { whatsappUrl } from "../config/site";
-  import { trackCheckoutOnce } from "../scripts/razorpay-checkout";
+  import { trackCartCheckout } from "../scripts/razorpay-checkout";
   import { scrollToSection } from "../scripts/page-scroll";
   import {
     formatTrialPrice, subscriptionFrequencies, subscriptionPlanId, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks,
@@ -408,7 +408,7 @@ const fallback = whatsappUrl(whatsAppOnly
       const plan = subscriptionQuote(order.sizeMl, order.frequency);
       const units = plan.deliveries;
       const unitPrice = plan.pricePaise === null ? undefined : plan.pricePaise / (100 * units);
-      trackCheckoutOnce("add_to_cart", JSON.stringify([order, units]), {
+      return trackCartCheckout(JSON.stringify([order, units]), {
         placement,
         currency: "INR", value: plan.pricePaise === null ? undefined : plan.pricePaise / 100,
         checkout_total: plan.totalPaise === null ? undefined : plan.totalPaise / 100,
@@ -453,21 +453,21 @@ const fallback = whatsappUrl(whatsAppOnly
       if (deliveryState === "checking") return;
       if (deliveryState === "eligible" || deliveryState === "review") {
         if (order.kind === "subscription") {
-          trackSubscriptionCart(order);
+          const checkoutReference = trackSubscriptionCart(order);
           document.dispatchEvent(new CustomEvent("hhb-subscription-checkout-open", {
-            detail: { pinCode: pin, planId: planIdFor(order), sizeMl: order.sizeMl, frequency: order.frequency }
+            detail: { pinCode: pin, planId: planIdFor(order), sizeMl: order.sizeMl, frequency: order.frequency, checkoutReference }
           }));
         } else {
           const units = quantity();
           const pack = trialPacks.find(option => option.size === order.size)!;
           const subtotalPaise = guestOptions?.subtotalPaise ?? pack.price * 100 * units;
           const sku = productId(order.size);
-          trackCheckoutOnce("add_to_cart", JSON.stringify([order, units]), {
+          const checkoutReference = trackCartCheckout(JSON.stringify([order, units]), {
             placement, currency: "INR", value: subtotalPaise / 100, form_type: "one_off",
             items: [{ item_id: sku, item_name: "Fresh Goat Milk", item_variant: order.size, quantity: units, price: subtotalPaise / (100 * units) }]
           });
           document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
-            detail: { pinCode: pin, productId: sku, quantity: units, preflight: guestOptions }
+            detail: { pinCode: pin, productId: sku, quantity: units, preflight: guestOptions, checkoutReference }
           }));
         }
         return;

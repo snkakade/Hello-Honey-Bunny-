@@ -1,7 +1,7 @@
 import { enableAddressSearch } from "./address-autocomplete";
 import { scrollToSection } from "./page-scroll";
 import { formatTrialPrice } from "../data/trial";
-import { razorpayBrand, checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type SubscriptionReply } from "./razorpay-checkout";
+import { razorpayBrand, checkoutAnalyticsIdentity, checkoutReference, saveCheckoutReference, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type SubscriptionReply } from "./razorpay-checkout";
 
 import type { SubscriptionFrequency } from "../data/trial";
 
@@ -123,7 +123,10 @@ if (panel && orderForm) {
     if (!panel.hidden) return;
     const started = performance.now();
     const previous = selection;
-    selection = (event as CustomEvent<Selection>).detail;
+    const { checkoutReference: reference, ...next } =
+      (event as CustomEvent<Selection & { checkoutReference?: string }>).detail;
+    selection = next;
+    saveCheckoutReference(storageKey, reference);
     options = null;
     const consent = form.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     consent.checked = false;
@@ -221,7 +224,7 @@ if (panel && orderForm) {
     const pack = selection?.sizeMl === 1000 ? "1 litre" : "500 ml";
     const value = options ? options.subtotalPaise / 100 : undefined;
     trackCheckoutOnce("begin_checkout", mandate.providerSubscriptionId, {
-      currency: "INR", value, checkout_total: options ? options.totalPaise / 100 : undefined,
+      currency: "INR", value, checkout_reference: checkoutReference(storageKey), checkout_total: options ? options.totalPaise / 100 : undefined,
       shipping: options ? options.deliveryFeePaise / 100 : undefined, shipping_tier: "delivery",
       form_type: "subscription", pack_size: pack, subscription_frequency: selection?.frequency,
       items: [{ item_id: pack === "1 litre" ? "MILK-1L" : "MILK-500", item_name: "Fresh Goat Milk", item_variant: pack,

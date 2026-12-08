@@ -2,7 +2,7 @@ import { enableAddressSearch } from "./address-autocomplete";
 import { scrollToSection } from "./page-scroll";
 import { isFulfilmentMethod, type FulfilmentMethod } from "../data/checkout-fulfilment";
 import { formatTrialPrice, trialCollectionEstimate, trialDeliveryEstimate } from "../data/trial";
-import { razorpayBrand, type CheckoutContact, analyticsConsent, checkoutAnalyticsIdentity, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type PaymentReply } from "./razorpay-checkout";
+import { razorpayBrand, type CheckoutContact, analyticsConsent, checkoutAnalyticsIdentity, checkoutReference, saveCheckoutReference, loadCheckout, openCheckoutConfirmation, track, trackCheckoutOnce, type PaymentReply } from "./razorpay-checkout";
 
 type Selection = { pinCode: string; productId: "MILK-500" | "MILK-1L"; quantity: number };
 type Quote = {
@@ -85,6 +85,7 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
   const pricedCart = (approved: Quote) => ({
     ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise, approved.quantity),
     checkout_total: approved.totalPaise / 100,
+    checkout_reference: checkoutReference(storageKey),
     coupon: approved.coupon,
     shipping: approved.deliveryFeePaise / 100,
     shipping_tier: approved.method,
@@ -331,7 +332,9 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
   document.addEventListener("hhb-trial-checkout-open", async event => {
     if (!panel.hidden) return;
     const started = performance.now();
-    const { pinCode, productId, quantity = 1, preflight, collectionOnly } = (event as CustomEvent<Selection & { preflight?: Options; collectionOnly?: boolean }>).detail;
+    const { pinCode, productId, quantity = 1, preflight, collectionOnly, checkoutReference: reference } =
+      (event as CustomEvent<Selection & { preflight?: Options; collectionOnly?: boolean; checkoutReference?: string }>).detail;
+    saveCheckoutReference(storageKey, reference);
     const preserveAddress = selection?.pinCode === pinCode;
     if (!preserveAddress) {
       address.value = "";

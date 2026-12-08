@@ -120,7 +120,7 @@ const { canonicalPath = "/checkout-success" } = Astro.props;
 
 <script>
   import "../scripts/analytics.js";
-  import { analyticsConsent, checkoutConfirmationPath, track } from "../scripts/razorpay-checkout";
+  import { analyticsConsent, checkoutConfirmationPath, checkoutReference, track } from "../scripts/razorpay-checkout";
   import { formatTrialPrice } from "../data/trial";
 
   const subscription = new URLSearchParams(location.search).get("type") === "subscription";
@@ -194,6 +194,7 @@ const { canonicalPath = "/checkout-success" } = Astro.props;
         const analytics = Reflect.get(window, "hhbAnalytics");
         track("purchase", {
           ...order.purchase,
+          checkout_reference: checkoutReference(key),
           send_to: analytics?.measurementId,
           event_callback: () => {
             if (!analyticsConsent()) return;

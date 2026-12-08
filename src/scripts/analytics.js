@@ -121,7 +121,8 @@ if (analytics) {
       const { send_to, event_callback, amount_paid, checkout_total, transaction_id, value, currency, coupon, items,
         shipping, shipping_tier, payment_type, ...details } = event;
       const ecommerce = Object.fromEntries(Object.entries({
-        transaction_id, value: amount_paid ?? checkout_total ?? value, currency,
+        transaction_id: name === "add_to_cart" ? details.checkout_reference : transaction_id,
+        value: amount_paid ?? checkout_total ?? value, currency,
         coupon: name === "add_to_cart" ? undefined : coupon, items, shipping, shipping_tier, payment_type
       }).filter(([, field]) => field !== undefined));
       const clickIds = name === "purchase" ? analytics.checkoutAdClicks() : {};
