@@ -15,7 +15,7 @@ const titleId = `article-milk-title-${placement}`;
   </div>
   <div class="milk-packs-copy">
     <h2 id={titleId}>{placement === "middle" ? "Fresh goat milk" : "Order fresh goat milk"}</h2>
-    <p class="milk-packs-area">Delivery in Pune and nearby PCMC, or ask about pickup.</p>
+    <p class="milk-packs-area">Small-batch goat milk for Pune and nearby PCMC.</p>
     <ul class="milk-packs-options" aria-label="Fresh goat milk pack sizes">
       {trialPacks.map(pack => (
         <li class="milk-pack">
@@ -27,7 +27,6 @@ const titleId = `article-milk-title-${placement}`;
         </li>
       ))}
     </ul>
-    <p class="milk-packs-note">We confirm batch availability, final price and handover before accepting your order.</p>
   </div>
 </section>
 
@@ -60,7 +59,7 @@ const titleId = `article-milk-title-${placement}`;
   .milk-packs-area { margin: 0; font-size: .88rem; line-height: 1.45; }
 
   .milk-packs-options {
-    margin: .85rem 0 .75rem;
+    margin: .85rem 0 0;
     padding: 0;
     border-block: 1px solid rgba(255, 250, 240, .28);
     list-style: none;
@@ -76,7 +75,7 @@ const titleId = `article-milk-title-${placement}`;
 
   .milk-pack + .milk-pack { border-top: 1px solid rgba(255, 250, 240, .28); }
   .milk-pack h3 { margin: 0 0 .2rem; color: var(--milk); font-size: 1.45rem; }
-  .milk-pack p, .milk-packs-note { margin: 0; font-size: .8rem; line-height: 1.4; }
+  .milk-pack p { margin: 0; font-size: .8rem; line-height: 1.4; }
   .milk-pack strong { color: var(--milk); }
   .milk-pack .button {
     flex-shrink: 0;
@@ -87,7 +86,6 @@ const titleId = `article-milk-title-${placement}`;
   }
   .milk-pack .button:hover { transform: none; background: var(--cream); }
   .milk-pack .button:focus-visible { outline-color: var(--milk); }
-  .milk-packs-note { color: var(--cream); }
 
   @media (min-width: 600px) {
     .article-milk-packs { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
