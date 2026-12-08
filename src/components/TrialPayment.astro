@@ -200,7 +200,7 @@ const nameFields = [
   input[type="text"], input[type="tel"], input[type="email"], textarea { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--milk); font: inherit; font-size: 1rem; }
   textarea { resize: vertical; }
   .checkout-breakdown:not([hidden]) { display: grid; gap: .3rem; margin: .8rem 0 .35rem; font-size: var(--checkout-label); }
-  .checkout-breakdown div { display: flex; justify-content: space-between; gap: .6rem; }
+  .checkout-breakdown div:not([hidden]) { display: flex; justify-content: space-between; gap: .6rem; }
   .checkout-breakdown div:last-child { padding-top: .4rem; border-top: 1px solid rgba(255, 250, 240, .3); font-weight: 700; }
   .checkout-totals:not([hidden]) {
     gap: .45rem;

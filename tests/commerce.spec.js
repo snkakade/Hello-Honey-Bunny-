@@ -998,10 +998,13 @@ test("checkout applies the coupon to delivery only while delivery is selected", 
   const checkout = page.locator("#trial-online-payment");
   const total = checkout.locator("[data-active-total]");
   const savings = checkout.locator("#trial-active-totals [data-coupon-saving]");
+  const discountRow = checkout.locator("#trial-active-totals [data-coupon-discount]");
+  await expect(discountRow).toBeHidden();
   await checkout.getByLabel("Coupon code").fill("TESTDISCOUNT");
   await checkout.getByRole("button", { name: "Apply coupon" }).click();
   await expect(total).toHaveText("₹3.73");
   await expect(checkout.locator("[data-active-delivery]")).toHaveText("₹108");
+  await expect(discountRow).toBeVisible();
   await expect(savings).toHaveText("−₹369.27");
   await checkout.getByRole("radio", { name: /pick it up/i }).check();
   await expect(total).toHaveText("₹2.65");
@@ -1010,7 +1013,7 @@ test("checkout applies the coupon to delivery only while delivery is selected", 
   await expect(total).toHaveText("₹3.73");
   await checkout.getByRole("button", { name: "Remove coupon" }).click();
   await expect(total).toHaveText("₹373");
-  await expect(savings).toBeHidden();
+  await expect(discountRow).toBeHidden();
   expect(await readCartEvents()).toMatchObject([addToCart]);
   const expected = {
     value: 3.73, currency: "INR", coupon: "TESTDISCOUNT", shipping: 1.08, shipping_tier: "delivery",
