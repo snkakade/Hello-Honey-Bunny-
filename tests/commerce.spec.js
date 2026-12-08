@@ -304,7 +304,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(builtInClickContext).toEqual({ text: "Pay Now", element: "BUTTON", id: "trial-payment-request" });
   const checkoutLayer = await page.evaluate(() => {
     const layer = window.dataLayer;
-    return Object.fromEntries(["add_to_cart", "begin_checkout", "add_shipping_info"].map(name => {
+    return Object.fromEntries(["add_to_cart", "begin_checkout"].map(name => {
       const index = layer.findIndex(entry => entry.event === name);
       return [name, {
         reset: layer[index - 1], payload: layer[index],
@@ -339,17 +339,8 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(await page.evaluate(() => window.copiedLocation)).toBe("12 Test Road, Pune");
   const successEvents = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(e => e[0] === "event").map(e => Array.from(e)));
   const events = [...checkoutEvents, ...successEvents];
-  expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
-    "checkout_eligibility", "add_to_cart", "begin_checkout", "checkout_form_ready", "checkout_fulfilment_select", "add_shipping_info", "checkout_payment_open", "purchase"
-  ]));
-  for (const name of ["add_to_cart", "begin_checkout", "purchase"]) {
-    expect(events.filter(entry => entry[1] === name)).toHaveLength(1);
-  }
-  expect(events.find(entry => entry[1] === "checkout_outcome" && entry[2].checkout_result === "dismissed")[2]).toMatchObject({
-    checkout_outcome_label: "payment: dismissed", checkout_stage: "payment"
-  });
+  expect(events.map(entry => entry[1])).toEqual(["add_to_cart", "begin_checkout", "purchase"]);
   expect(events.find(entry => entry[1] === "begin_checkout")[2]).toMatchObject({ click_text: "Pay Now" });
-  expect(events.find(entry => entry[1] === "add_shipping_info")[2]).toMatchObject({ shipping_tier: "courier", currency: "INR", value: 265 });
   expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({
     shipping: 0, transaction_id: "fixture", razorpay_order_id: "order_verified", razorpay_payment_id: "pay_verified"
   });
@@ -362,7 +353,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   };
   expect(Object.fromEntries(campaignUrl.searchParams)).toEqual({ ...campaign, gclid: "GoogleClick-fixture", gbraid: "IosBraid-fixture" });
   expect(JSON.stringify(events)).not.toMatch(/MetaClick_fixture|Fixture Customer|buyer@example.com|9990000000/);
-  for (const name of ["page_view", "add_to_cart", "begin_checkout", "purchase"]) {
+  for (const name of ["add_to_cart", "begin_checkout", "purchase"]) {
     expect(events.filter(entry => entry[1] === name).map(entry => entry[2])).toEqual(
       expect.arrayContaining([expect.objectContaining({ ...campaign, ad_placement: campaign.placement })])
     );
@@ -423,9 +414,8 @@ test("purchase click IDs are removed when advertising consent is off", async ({ 
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.goto("/checkout-success");
   expect(await page.evaluate(() => window.hhbAnalytics.checkoutAdClicks())).toEqual({});
-  const location = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).find(entry => entry[0] === "event" && entry[1] === "page_view")?.[2].page_location);
-  expect(location).toContain("utm_source=google");
-  expect(location).not.toMatch(/gclid|fbclid/);
+  const attribution = await page.evaluate(() => window.hhbAnalytics.checkoutOrderAttribution());
+  expect(attribution.campaign).toEqual({ utm_source: "google" });
 });
 
 test("the quantity selector follows live pack stock without making a purchase", async ({ page }) => {

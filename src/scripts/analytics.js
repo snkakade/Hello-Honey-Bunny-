@@ -1,7 +1,7 @@
 import { adClickKeys, analyticsContext, campaignParameters, checkoutCampaignContext } from "./analytics-context";
 
 const analytics = window.hhbAnalytics;
-const checkoutEcommerceEvents = new Set(["add_to_cart", "begin_checkout", "add_shipping_info", "add_payment_info", "purchase"]);
+const checkoutEvents = new Set(["add_to_cart", "begin_checkout", "purchase"]);
 
 if (analytics) {
   const banner = document.querySelector("[data-cookie-banner]");
@@ -31,8 +31,6 @@ if (analytics) {
   const destination = (url) => { try { const parsed = new URL(url, location.origin); return parsed.origin === location.origin ? parsed.pathname : parsed.hostname; } catch { return "unknown"; } };
   const readChoices = () => { try { return JSON.parse(localStorage.getItem(analytics.preferenceKey) || "null"); } catch { return null; } };
   let choices = readChoices();
-  let vitalsRequested = false;
-  let hasEcommerceContext = false;
 
   function loadGoogleScript(url, marker) {
     if (document.querySelector(`script[${marker}]`)) return;
@@ -107,6 +105,7 @@ if (analytics) {
 
   const track = (name, parameters = {}) => {
     if (choices?.analytics !== true || typeof window.gtag !== "function") return false;
+    if (pageGroup === "buying_landing" && !checkoutEvents.has(name)) return false;
     const clean = Object.fromEntries(Object.entries(parameters).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     // In checkout, placement refers to the ad. Keep the position of the site element separately.
     if (pageGroup === "buying_landing" && Object.hasOwn(clean, "placement")) {
@@ -116,24 +115,17 @@ if (analytics) {
     const event = { ...clean, ...context(), page_path: pagePath, content_group: pageGroup };
     if (analytics.separateEcommerce) {
       const { send_to, event_callback, ...tagData } = event;
-      if (checkoutEcommerceEvents.has(name)) {
-        const { value, currency, items, coupon, shipping_tier, payment_type, shipping, transaction_id, ...details } = tagData;
-        const ecommerce = Object.fromEntries(Object.entries({
-          value, currency, items, coupon, shipping_tier, payment_type, shipping, transaction_id
-        }).filter(([, field]) => field !== undefined));
-        const clickIds = name === "purchase" ? analytics.checkoutAdClicks() : {};
-        window.dataLayer.push({ ecommerce: null, ad_click_ids: null });
-        window.dataLayer.push({ ...details, event: name, ga4_delivery: "site", ecommerce,
-          ...(Object.keys(clickIds).length ? { ad_click_ids: clickIds } : {}) });
-        hasEcommerceContext = true;
-      } else {
-        window.dataLayer.push({ ...tagData, event: name, ga4_delivery: "site",
-          ...(hasEcommerceContext ? { ecommerce: null, ad_click_ids: null } : {}) });
-        hasEcommerceContext = false;
-      }
+      const { value, currency, items, coupon, shipping_tier, payment_type, shipping, transaction_id, ...details } = tagData;
+      const ecommerce = Object.fromEntries(Object.entries({
+        value, currency, items, coupon, shipping_tier, payment_type, shipping, transaction_id
+      }).filter(([, field]) => field !== undefined));
+      const clickIds = name === "purchase" ? analytics.checkoutAdClicks() : {};
+      window.dataLayer.push({ ecommerce: null, ad_click_ids: null });
+      window.dataLayer.push({ ...details, event: name, ga4_delivery: "site", ecommerce,
+        ...(Object.keys(clickIds).length ? { ad_click_ids: clickIds } : {}) });
     }
     window.gtag("event", name, { ...event,
-      ...(checkoutEcommerceEvents.has(name) ? { send_to: analytics.measurementId } : {}) });
+      ...(checkoutEvents.has(name) ? { send_to: analytics.measurementId } : {}) });
     return true;
   };
   window.hhbTrack = track;
@@ -321,23 +313,8 @@ if (analytics) {
 
   function syncMeasurement() {
     startGoogleTags();
+    if (pageGroup === "buying_landing") return;
     if (choices?.analytics === true) {
-      if (pagePath.endsWith("/try-fresh-goat-milk-in-pune") && !vitalsRequested) {
-        vitalsRequested = true;
-        const startVitals = () => {
-          if (!choices?.analytics) { vitalsRequested = false; return; }
-          void import("web-vitals").then(({ onLCP, onCLS, onINP }) => {
-            const report = ({ name, value, rating }) => track("web_vital", {
-              metric_name: name, metric_rating: rating, metric_value: name === "CLS" ? value : Math.round(value)
-            });
-            onLCP(report);
-            onCLS(report);
-            onINP(report);
-          }).catch(() => { vitalsRequested = false; });
-        };
-        if ("requestIdleCallback" in window) window.requestIdleCallback(startVitals, { timeout: 2000 });
-        else setTimeout(startVitals, 0);
-      }
       if (!pageRecorded) {
         pageRecorded = track("page_view", { element_type: "page" });
       }

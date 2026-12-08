@@ -448,9 +448,9 @@ test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed 
   await page.getByRole("button", { name: "Save choices" }).click();
   // A new paid landing visit with Advertising consent retains the click ID in the sanitized URL.
   await page.reload();
-  const paidView = await page.evaluate(() => Array.from((window.hhbGoogleLayer ?? window.dataLayer).find(entry => entry[0] === "event" && entry[1] === "page_view") ?? []));
-  expect(paidView[2].page_location).toContain(`gclid=${longClickId}`);
-  expect(paidView[2].page_location).not.toContain("411008");
+  const paidConfig = await page.evaluate(() => Array.from((window.hhbGoogleLayer ?? window.dataLayer).find(entry => entry[0] === "config") ?? []));
+  expect(paidConfig[2].page_location).toContain(`gclid=${longClickId}`);
+  expect(paidConfig[2].page_location).not.toContain("411008");
 
 });
 
@@ -487,12 +487,10 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
   await expect(page.getByRole("radio", { name: "1 litre" })).toBeChecked();
 });
 
-test("landing analytics reports funnel steps without leaking entered PINs or URL fields", async ({ page }) => {
+test("buying landing omits browsing and WhatsApp events while preserving checkout attribution", async ({ page }) => {
   await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: route.request().postDataJSON().pinCode === "411008" ? { enabled: true, deliveryAvailable: true, stockAvailable: true, subtotalPaise: 26500, deliveryFeePaise: 7050 } : { enabled: false, deliveryAvailable: false } }));
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp handoff" }));
-  const handoffs = [];
-  await page.exposeFunction("captureOrderIntent", payload => handoffs.push(payload));
   await page.goto("/try-fresh-goat-milk-in-pune?utm_source=example&utm_campaign=launch&gclid=click_Id-example&email=hidden@example.com&pin=411008");
   await page.getByRole("button", { name: "Customise" }).click();
   await page.getByRole("button", { name: "Reject all" }).click();
@@ -502,35 +500,26 @@ test("landing analytics reports funnel steps without leaking entered PINs or URL
   await page.getByRole("button", { name: "Cookie settings" }).click();
   await page.locator("[data-cookie-manager] input[name=analytics]").check();
   await page.getByRole("button", { name: "Save choices" }).click();
-  await page.evaluate(() => {
-    const push = window.gtag;
-    window.gtag = (op, event, payload) => {
-      if (op === "event" && event === "order_enquiry_handoff") window.captureOrderIntent(payload);
-      push(op, event, payload);
-    };
-  });
   await page.getByRole("radio", { name: "500 ml" }).check();
   await page.locator(".faq-list summary").first().click();
   await page.getByRole("button", { name: "Next product image" }).click();
   await page.getByLabel("Delivery PIN code").fill("411008");
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).some(entry => entry[1] === "gallery_image_view"))).toBe(true);
-  const events = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
-  expect(events.filter(entry => entry[1] === "page_view")).toHaveLength(1);
-  expect(events.map(entry => entry[1])).toEqual(expect.arrayContaining([
-    "pack_selected", "faq_open", "gallery_image_view", "delivery_check_result", "delivery_quote_result", "checkout_eligibility"
-  ]));
-  expect(events.find(entry => entry[1] === "page_view")[2]).toMatchObject({
-    content_group: "buying_landing", page_location: expect.stringContaining("utm_source=example&utm_campaign=launch")
+  const attribution = await page.evaluate(() => window.hhbAnalytics.checkoutOrderAttribution());
+  expect(attribution.campaign).toEqual({ utm_source: "example", utm_campaign: "launch" });
+  const events = [];
+  await page.exposeFunction("captureBuyingEvent", event => events.push(event));
+  await page.evaluate(() => {
+    const send = window.gtag;
+    window.gtag = (...args) => {
+      if (args[0] === "event") window.captureBuyingEvent(args[1]);
+      send(...args);
+    };
   });
-  expect(JSON.stringify(events)).not.toMatch(/411008|hidden@example.com|click_Id-example/);
   await page.getByLabel("Delivery PIN code").fill("411038");
   await page.getByRole("button", { name: "Ask on WhatsApp" }).click();
   await expect(page).toHaveURL(/^https:\/\/wa\.me\//);
-  await expect.poll(() => handoffs).toEqual([expect.objectContaining({
-    content_group: "buying_landing", pack_size: "500 ml", service_area_context: "manual_check", contact_method: "whatsapp"
-  })]);
-  expect(JSON.stringify(handoffs)).not.toMatch(/411008|hidden@example.com/);
+  expect(events).toEqual([]);
 });
 
 test("subscription selection and business enquiries emit distinct events without contact details", async ({ page }) => {
