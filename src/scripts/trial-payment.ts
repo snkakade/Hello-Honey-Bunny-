@@ -446,9 +446,6 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
         orderAttribution: Reflect.get(window, "hhbAnalytics")?.checkoutOrderAttribution?.(),
         analyticsClient: await checkoutAnalyticsIdentity()
       });
-      if (next.state === "approved" || next.state === "pending") {
-        trackCheckoutOnce("add_to_cart", next.requestId, pricedCart(next));
-      }
       renderQuote(next);
       track("add_shipping_info", { ...commerce(selection.productId, next.subtotalPaise), shipping_tier: next.method });
       outcome("order", next.state === "approved" ? "ready" : "pending", next.method);
@@ -481,7 +478,6 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
         loadCheckout()
       ]);
       if (order.amount !== approved.totalPaise || order.currency !== "INR") throw new Error("The payment total changed. Check the order status before paying.");
-      trackCheckoutOnce("add_to_cart", approved.requestId, pricedCart(approved));
       let verifying = false;
       const checkout = new Razorpay({
         ...razorpayBrand, key: order.keyId, order_id: order.providerOrderId, amount: order.amount, currency: order.currency,

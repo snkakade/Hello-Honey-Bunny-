@@ -12,7 +12,7 @@ type CheckoutContact = { name: string; firstName?: string; lastName?: string; em
 
 const paymentTestCouponHash = "c8241cbe13ead9f8f9c495bf67e648b16c6d48e42de6f20a6b7314e8f87436d5";
 
-// Use the reporting label for purchases and older quotes.
+// Preserve coupon attribution for orders created before codes were saved.
 export const guestCouponLabel = "CHECKOUT_TEST_99";
 
 export async function validGuestCoupon(code: unknown, env: PricingEnv) {

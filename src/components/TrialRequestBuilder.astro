@@ -106,7 +106,8 @@ const fallback = whatsappUrl(whatsAppOnly
   const collection = document.querySelector<HTMLButtonElement>("#trial-collection");
   const quantity = () => Number(quantityInput?.value ?? 1);
   const productId = (size: string) => size === "500 ml" ? "MILK-500" : "MILK-1L";
-  type GuestOptions = { enabled: boolean; instant?: boolean; stockAvailable?: boolean; deliveryAvailable?: boolean; subtotalPaise?: number };
+  type GuestOptions = { enabled: boolean; instant?: boolean; stockAvailable?: boolean; deliveryAvailable?: boolean;
+    subtotalPaise?: number; deliveryFeePaise?: number; discountPaise?: number; deliveryDiscountPaise?: number };
   let guestOptions: GuestOptions | undefined;
   const result = document.querySelector<HTMLElement>("#trial-pin-result");
   const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -347,7 +348,14 @@ const fallback = whatsappUrl(whatsAppOnly
     pinInput.addEventListener("hhb-repriced", event => {
       lookupRevision++;
       planLookup?.abort();
-      guestOptions = (event as CustomEvent<GuestOptions>).detail;
+      // A new checkout starts without the previous checkout's coupon.
+      const { discountPaise = 0, deliveryDiscountPaise = 0, subtotalPaise, deliveryFeePaise, ...updated } =
+        (event as CustomEvent<GuestOptions>).detail;
+      guestOptions = {
+        ...updated,
+        subtotalPaise: subtotalPaise === undefined ? undefined : subtotalPaise + discountPaise,
+        deliveryFeePaise: deliveryFeePaise === undefined ? undefined : deliveryFeePaise + deliveryDiscountPaise
+      };
       deliveryState = guestOptions.stockAvailable === false ? "sold_out" : "eligible";
       renderDeliveryCheck();
     });
@@ -450,8 +458,16 @@ const fallback = whatsappUrl(whatsAppOnly
             detail: { pinCode: pin, planId: planIdFor(order), sizeMl: order.sizeMl, frequency: order.frequency }
           }));
         } else {
+          const units = quantity();
+          const pack = trialPacks.find(option => option.size === order.size)!;
+          const subtotalPaise = guestOptions?.subtotalPaise ?? pack.price * 100 * units;
+          const sku = productId(order.size);
+          trackCheckoutOnce("add_to_cart", JSON.stringify([order, units]), {
+            placement, currency: "INR", value: subtotalPaise / 100, form_type: "one_off",
+            items: [{ item_id: sku, item_name: "Fresh Goat Milk", item_variant: order.size, quantity: units, price: subtotalPaise / (100 * units) }]
+          });
           document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
-            detail: { pinCode: pin, productId: productId(order.size), quantity: quantity(), preflight: guestOptions }
+            detail: { pinCode: pin, productId: sku, quantity: units, preflight: guestOptions }
           }));
         }
         return;

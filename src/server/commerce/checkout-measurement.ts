@@ -75,21 +75,21 @@ export async function claimSubscriptionBrowserPurchase(db: CommerceDb, id: strin
 async function orderPurchase(db: CommerceDb, id: string) {
   const data = await statement(db, `SELECT p.amount_paise,COALESCE(c.method,'delivery') AS method,
       o.provider_order_id,p.id AS provider_payment_id,pm.method AS payment_method,
-      json_extract(c.snapshot,'$.discountPaise') AS discount_paise
+      json_extract(c.snapshot,'$.discountPaise') AS discount_paise, json_extract(c.snapshot,'$.couponCode') AS coupon_code
     FROM orders o JOIN payments p ON p.order_id=o.id
     LEFT JOIN checkout_requests c ON c.quote_id=o.quote_id
     LEFT JOIN payment_methods pm ON pm.payment_id=p.id
     WHERE o.id=? AND o.payment_status='CAPTURED' AND o.fulfilment_status!='REQUESTED'
     ORDER BY p.captured_at,p.id LIMIT 1`, id)
     .first<{ amount_paise: number; method: string; provider_order_id: string | null; provider_payment_id: string;
-      payment_method: string | null; discount_paise: number | null }>();
+      payment_method: string | null; discount_paise: number | null; coupon_code: string | null }>();
   if (!data) return;
   const { results } = await statement(db, "SELECT product_id,quantity,unit_paise FROM order_items WHERE order_id=?", id)
     .all<{ product_id: string; quantity: number; unit_paise: number }>();
   if (!results.length) return;
   const subtotalPaise = results.reduce((sum, item) => sum + item.quantity * item.unit_paise, 0);
   return { transaction_id: id, currency: "INR", value: subtotalPaise / 100, amount_paid: data.amount_paise / 100,
-    coupon: (data.discount_paise ?? 0) > 0 ? guestCouponLabel : undefined,
+    coupon: (data.discount_paise ?? 0) > 0 ? data.coupon_code ?? guestCouponLabel : undefined,
     shipping: (data.amount_paise - subtotalPaise) / 100, payment_type: data.payment_method ?? undefined,
     shipping_tier: data.method, form_type: "one_off",
     razorpay_order_id: data.provider_order_id ?? undefined, razorpay_payment_id: data.provider_payment_id,

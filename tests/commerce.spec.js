@@ -317,11 +317,12 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     expect(event.reset).toEqual({ ecommerce: null });
     expect(event.payload).toMatchObject({
       ga4_delivery: "site",
-      ecommerce: { value: 265, currency: "INR", coupon: "", items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
+      ecommerce: { value: 265, currency: "INR", items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
     });
     expect(event.customEventCount).toBe(1);
     expect(event.mirroredCommandCount).toBe(0);
     expect(event.payload.items).toBeUndefined();
+    expect(event.payload.ecommerce).not.toHaveProperty("coupon");
   }
   await expect(box.getByRole("button", { name: "Change pack" })).toBeEnabled();
   await box.getByRole("button", { name: "Pay Now" }).click();
@@ -394,7 +395,7 @@ test("delivery confirmation shows its own next steps and sends one verified purc
     claimed = true;
     return route.fulfill({ json: { paymentStatus: "CAPTURED", method: "delivery", totalPaise: 508, requestId: "delivery-fixture",
       purchase: first ? { transaction_id: "delivery-fixture", value: 4, amount_paid: 5.08, currency: "INR",
-        coupon: "CHECKOUT_TEST_99", shipping: 1.08, shipping_tier: "delivery", payment_type: "upi",
+        coupon: "TESTDISCOUNT", shipping: 1.08, shipping_tier: "delivery", payment_type: "upi",
         items: [{ item_id: "MILK-1L", item_name: "Fresh Goat Milk", quantity: 1, price: 4 }] } : undefined } });
   });
   await page.goto("/checkout-success/delivery");
@@ -409,13 +410,13 @@ test("delivery confirmation shows its own next steps and sends one verified purc
   }));
   expect(measurement.purchases).toHaveLength(1);
   expect(measurement.purchases[0].ecommerce).toEqual({
-    transaction_id: "delivery-fixture", value: 5.08, currency: "INR", coupon: "CHECKOUT_TEST_99",
+    transaction_id: "delivery-fixture", value: 5.08, currency: "INR", coupon: "TESTDISCOUNT",
     items: [{ item_id: "MILK-1L", item_name: "Fresh Goat Milk", quantity: 1, price: 4 }],
     shipping: 1.08, shipping_tier: "delivery", payment_type: "upi"
   });
   expect(measurement.purchases[0]).not.toHaveProperty("amount_paid");
   expect(measurement.ga4).toHaveLength(1);
-  expect(measurement.ga4[0]).toMatchObject({ value: 4, amount_paid: 5.08, shipping: 1.08, coupon: "CHECKOUT_TEST_99" });
+  expect(measurement.ga4[0]).toMatchObject({ value: 4, amount_paid: 5.08, shipping: 1.08, coupon: "TESTDISCOUNT" });
 });
 
 test("purchase click IDs are removed when advertising consent is off", async ({ page }) => {
@@ -827,7 +828,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     });
     expect(await claimOrderBrowserPurchase(binding, paidDelivery.id, true)).toMatchObject({
       transaction_id: paidDelivery.id, value: 4, amount_paid: 5.08, shipping: 1.08,
-      coupon: "CHECKOUT_TEST_99", shipping_tier: "delivery", payment_type: "upi",
+      coupon: "TESTDISCOUNT", shipping_tier: "delivery", payment_type: "upi",
       razorpay_order_id: "order_deliveryCoupon", razorpay_payment_id: "pay_deliveryCoupon",
       items: [{ item_id: "MILK-1L", item_name: "Fresh Goat Milk", price: 4, quantity: 1 }]
     });
@@ -974,7 +975,19 @@ test("checkout applies the coupon to delivery only while delivery is selected", 
   } }));
   await page.goto("/try-fresh-goat-milk-in-pune");
   await page.getByLabel("Delivery PIN code").fill("411008");
+  const readCartEvents = () => page.evaluate(() =>
+    window.dataLayer.flatMap((message, index) => ["add_to_cart", "begin_checkout"].includes(message.event)
+      ? [{ message, reset: window.dataLayer[index - 1] }] : []));
+  await expect.poll(readCartEvents).toEqual([]);
   await page.getByRole("button", { name: "Continue to checkout" }).click();
+  const addToCart = {
+    reset: { ecommerce: null },
+    message: { event: "add_to_cart", ecommerce: { value: 265, currency: "INR",
+      items: [{ item_id: "MILK-500", item_name: "Fresh Goat Milk", item_variant: "500 ml", price: 265, quantity: 1 }]
+    } }
+  };
+  await expect.poll(readCartEvents).toMatchObject([addToCart]);
+  expect((await readCartEvents())[0].message.ecommerce).not.toHaveProperty("coupon");
   const checkout = page.locator("#trial-online-payment");
   const total = checkout.locator("[data-active-total]");
   const savings = checkout.locator("#trial-active-totals [data-coupon-saving]");
@@ -991,7 +1004,7 @@ test("checkout applies the coupon to delivery only while delivery is selected", 
   await checkout.getByRole("button", { name: "Remove coupon" }).click();
   await expect(total).toHaveText("₹373");
   await expect(savings).toBeHidden();
-  expect(await page.evaluate(() => window.dataLayer.filter(entry => entry.event === "add_to_cart"))).toHaveLength(0);
+  expect(await readCartEvents()).toMatchObject([addToCart]);
   const expected = {
     value: 3.73, currency: "INR", coupon: "TESTDISCOUNT", shipping: 1.08, shipping_tier: "delivery",
     items: [{ item_id: "MILK-500", item_name: "Fresh Goat Milk", item_variant: "500 ml", price: 2.65, quantity: 1 }]
@@ -1004,12 +1017,10 @@ test("checkout applies the coupon to delivery only while delivery is selected", 
     "Delivery address": "Fixture Street, Pune", "House name or house/flat number": "Flat 12"
   })) await checkout.getByLabel(field, { exact: true }).fill(value);
   await checkout.getByRole("button", { name: "Pay Now" }).click();
-  const readCartEvents = () => page.evaluate(() =>
-    window.dataLayer.flatMap((message, index) => ["add_to_cart", "begin_checkout"].includes(message.event)
-      ? [{ message, reset: window.dataLayer[index - 1] }] : []));
-  await expect.poll(readCartEvents).toMatchObject(["add_to_cart", "begin_checkout"].map(event => ({
-    reset: { ecommerce: null }, message: { event, ecommerce: expected }
-  })));
+  await expect.poll(readCartEvents).toMatchObject([
+    addToCart,
+    { reset: { ecommerce: null }, message: { event: "begin_checkout", ecommerce: expected } }
+  ]);
   await expect(checkout.getByRole("status").last()).toContainText("Payment window closed");
   await checkout.getByRole("button", { name: "Pay Now" }).click();
   await expect(checkout.getByRole("status").last()).toContainText("Payment window closed");
