@@ -3,52 +3,126 @@ import ArticleCta from "../../components/ArticleCta.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import Sources from "../../components/Sources.astro";
-import { getArticle } from "../../data/articles";
 import { withBase } from "../../config/site";
+import { getArticle } from "../../data/articles";
+
 const article = getArticle("/journal/goat-milk-vs-cow-milk");
-const sources = [
-  { name: "Eating, Diet, and Nutrition for Lactose Intolerance", publisher: "National Institute of Diabetes and Digestive and Kidney Diseases", url: "https://www.niddk.nih.gov/health-information/digestive-diseases/lactose-intolerance/eating-diet-nutrition" },
-  { name: "Goat Milk Allergy and a Potential Role for Goat Milk in Cow's Milk Allergy", publisher: "PubMed Central", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11314217/" },
-  { name: "Types of formula milk", publisher: "NHS", url: "https://www.nhs.uk/baby/breastfeeding-and-bottle-feeding/bottle-feeding/types-of-formula/" }
-];
+const sources = {
+  goatNutrition: { name: "Whole goat milk nutrient profile", publisher: "USDA National Nutrient Database", url: "https://www.ars.usda.gov/ARSUserFiles/80400525/Data/SR/SR28/reports/sr28fg01.pdf#page=576" },
+  cowNutrition: { name: "Whole cow milk nutrient profile (3.25% fat)", publisher: "USDA National Nutrient Database", url: "https://downloads.regulations.gov/FDA-2018-N-3522-0002/attachment_2.pdf#page=1" },
+  digestion: { name: "Gastric digestion of goat and cow milk casein in healthy adults", publisher: "The Journal of Nutrition, 2025", url: "https://pubmed.ncbi.nlm.nih.gov/40780496/" },
+  digestiveComfort: { name: "Digestive responses to fortified cow or goat dairy drinks", publisher: "Nutrients, 2018", url: "https://www.mdpi.com/2072-6643/10/10/1492" },
+  lactose: { name: "Eating, diet and nutrition for lactose intolerance", publisher: "National Institute of Diabetes and Digestive and Kidney Diseases", url: "https://www.niddk.nih.gov/health-information/digestive-diseases/lactose-intolerance/eating-diet-nutrition" },
+  allergy: { name: "Goat milk allergy and cross-reactivity with cow milk proteins", publisher: "Nutrients, 2024", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11314217/" },
+  infantFeeding: { name: "Feeding babies when weaning from breastfeeding", publisher: "Centers for Disease Control and Prevention", url: "https://www.cdc.gov/infant-toddler-nutrition/breastfeeding/weaning.html" },
+  formula: { name: "Types of infant formula", publisher: "NHS", url: "https://www.nhs.uk/baby/breastfeeding-and-bottle-feeding/bottle-feeding/types-of-formula/" },
+  formulaTrial: { name: "Randomised trial of goat milk infant formula in term infants", publisher: "British Journal of Nutrition, 2014", url: "https://www.cambridge.org/core/journals/british-journal-of-nutrition/article/nutritional-adequacy-of-goat-milk-infant-formulas-for-term-infants-a-doubleblind-randomised-controlled-trial/B8D6366DF8F2308D87D65773BFBA8BEF" }
+};
 ---
-<ArticleLayout article={article} h1="Goat milk vs cow milk: what is the difference?">
+<ArticleLayout article={article} h1="Goat milk vs cow milk: when is goat milk the better choice?">
   <ArticleCta slot="hero-actions" placement="hero" label="See fresh goat milk" href="/fresh-goat-milk" />
 
-  <p class="article-opening">Goat milk and cow milk are both dairy foods containing protein, fat, carbohydrate, vitamins and minerals. They differ in composition, flavour and food behaviour, but neither is universally better for every person.</p>
+  <p class="article-opening">If you drink milk for calcium, goat milk has a measurable edge in the USDA comparison. The same serving provides about 19% more calcium than the whole cow milk entry. That’s the clearest nutritional reason to try it.</p>
 
   <section>
-    <h2>Nutritional composition</h2>
-    <p>Both milks contain a mixture of macronutrients and micronutrients. Exact figures vary by animal, breed, feed, season and processing. Generic food-composition tables should not be presented as laboratory results for a particular farm's milk.</p>
+    <h2>Goat milk vs cow milk nutrition</h2>
+    <p>At 200 g per serving, the reference values work out to <strong>268 mg of calcium from goat milk and 226 mg from cow milk</strong>. That’s 42 mg more calcium in the same serving. The protein difference is smaller, at less than a gram per 200 g.</p>
 
-    <h2>Protein</h2>
-    <p>Both contain milk proteins, although the proportions of individual proteins can differ. Those differences do not make goat milk automatically suitable for a person with cow's-milk allergy.</p>
+    <table class="milk-comparison">
+      <caption>USDA reference values per 100 g of whole milk</caption>
+      <thead>
+        <tr>
+          <th scope="col">Nutrient</th>
+          <th scope="col">Goat milk</th>
+          <th scope="col">Cow milk</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Calcium</th><td>134 mg</td><td>113 mg</td></tr>
+        <tr><th scope="row">Protein</th><td>3.56 g</td><td>3.15 g</td></tr>
+        <tr><th scope="row">Energy</th><td>69 kcal</td><td>61 kcal</td></tr>
+        <tr><th scope="row">Total fat</th><td>4.14 g</td><td>3.25 g</td></tr>
+        <tr><th scope="row">Vitamin B12</th><td>0.07 µg</td><td>0.45 µg</td></tr>
+      </tbody>
+    </table>
 
-    <h2>Fat</h2>
-    <p>The fat globule and fatty-acid profiles differ between the milks. These characteristics can affect texture and how the milk behaves during processing, but they do not prove that every person will digest one milk more comfortably.</p>
+    <p class="milk-comparison-note">Values compare two USDA entries, both with added vitamin D. These are population reference values. Individual products and batches vary. <a href={sources.goatNutrition.url}>Goat milk data</a> · <a href={sources.cowNutrition.url}>Cow milk data</a></p>
 
-    <h2>Lactose</h2>
-    <p><strong>Both goat milk and cow milk contain lactose.</strong> Anyone managing lactose intolerance should consider their individual tolerance and professional dietary guidance rather than assuming a change of animal source removes lactose.</p>
-
-    <h2>Taste</h2>
-    <p>Taste depends on freshness, handling, feed, season and personal preference. Some people notice a different flavour in goat milk; others find fresh, well-handled milk mild. Taste preference is not a health claim.</p>
-
-    <h2>Cooking</h2>
-    <p>Both milks can be used in drinks, sauces, desserts and dairy preparations. Goat milk can also be made into products such as <a href={withBase("/goat-milk-paneer")}>goat milk paneer</a>. Recipe results can vary with the milk's composition and the cooking method.</p>
-    <ArticleCta placement="inline" label="View fresh goat milk packs" href="/fresh-goat-milk" />
+    <h3>When goat milk earns its place in your kitchen</h3>
+    <ul>
+      <li><strong>You already tolerate dairy and want more calcium in the same serving.</strong> Goat milk is a practical swap in a glass of milk, porridge or a smoothie.</li>
+      <li><strong>You want a fuller whole-milk option.</strong> The goat milk entry has more fat and energy than the 3.25% cow milk entry. Try it in chai or kheer, where you can judge whether you like its flavour and texture. You can also try <a href={withBase("/goat-milk-paneer")}>goat milk paneer</a> if you prefer cooking with it.</li>
+    </ul>
+    <p>If you rely on milk for vitamin B12, the cow milk entry has the edge. For a prescribed diet, check which nutrients your clinician or dietitian is asking you to prioritise.</p>
+    <ArticleCta placement="inline" label="Compare fresh goat milk packs" href="/fresh-goat-milk" />
   </section>
 
-  <DirectAnswer question="Is milk allergy the same as lactose intolerance?">
-    <p><strong>No. Milk allergy involves an immune reaction to milk proteins. Lactose intolerance involves difficulty digesting lactose, the sugar in milk.</strong></p>
-    <p>Goat milk proteins can cross-react with cow milk allergens. Someone with a diagnosed or suspected milk allergy should not use goat milk as a substitute without appropriate medical advice.</p>
+  <section>
+    <h2>Is goat milk easier to digest than cow milk?</h2>
+    <p>The proteins in goat and cow milk can form different curds in the stomach. A 2025 trial in healthy men found similar stomach-emptying times for drinks made with goat and cow casein. A separate study of fortified goat and cow dairy drinks found similar digestive comfort in healthy adults. These studies tested specific drinks in healthy participants, so they leave open how either milk will feel for someone with recurring symptoms. <a href={sources.digestion.url}>Casein trial</a> · <a href={sources.digestiveComfort.url}>Digestive comfort trial</a></p>
+  </section>
+
+  <DirectAnswer question="Is goat milk better for lactose intolerance?">
+    <p><strong>Goat milk still contains lactose.</strong> If lactose causes your symptoms, milk with the lactose removed or reduced is a more targeted choice. Lactose intolerance affects digestion. A milk allergy is an immune reaction to milk proteins. <a href={sources.lactose.url}>NIDDK guidance</a></p>
+    <p>Goat and cow milk proteins can trigger reactions in the same person. If you have a diagnosed or suspected cow’s milk protein allergy, speak with your clinician before trying goat milk. <a href={sources.allergy.url}>Research on milk allergy and cross-reactivity</a></p>
   </DirectAnswer>
 
-  <DirectAnswer question="Which milk should you choose?">
-    <p>The better choice depends on taste, dietary requirements, availability and professional dietary advice where a medical condition is involved. Goat milk should be chosen as a food preference, not on the basis of an unsupported promise that it treats a health condition.</p>
-  </DirectAnswer>
+  <section>
+    <h2>Can babies have goat milk if breastfeeding isn’t possible?</h2>
+    <p><strong>For babies under 12 months, use breast milk or age-appropriate commercial infant formula as their main milk drink.</strong> If breastfeeding isn’t possible or your baby needs supplementation, ask your paediatrician which formula suits your baby. Plain goat milk, including the fresh milk we sell, and plain cow milk are unsuitable as replacements for breast milk or formula before age one. <a href={sources.infantFeeding.url}>CDC infant feeding guidance</a></p>
+    <p>Commercial goat milk infant formula is specifically formulated for babies. One randomised trial in 200 healthy term infants found similar growth with goat and cow milk formulas. For suspected or confirmed cow’s milk protein allergy, ask your paediatrician about a suitable specialist formula. Standard goat milk infant formula can trigger a reaction too. <a href={sources.formulaTrial.url}>Infant growth trial</a> · <a href={sources.formula.url}>NHS formula guidance</a></p>
+  </section>
 
-  <p>For local product information, see <a href={withBase("/fresh-goat-milk")}>fresh goat milk near Pune</a>, the <a href={withBase("/delivery-areas")}>delivery areas</a> and the current <a href={withBase("/request-a-batch")}>batch request</a>.</p>
-  <Sources items={sources} />
+  <section>
+    <h2>Is fresh goat milk worth trying in Pune?</h2>
+    <p>If you’re curious, start with a 500 ml pack and compare it in the chai, porridge or kheer you already make. You’ll know quickly whether you prefer the taste enough to buy it again. Hello Honey Bunny offers fresh goat milk from its small dairy in Kunjirwadi in 500 ml and 1 litre packs.</p>
+    <p>To <a href={withBase("/fresh-goat-milk")}>buy goat milk in Pune</a>, see current pack prices and ordering options, or check <a href={withBase("/delivery-areas")}>delivery coverage in Pune and PCMC</a>. If you’re looking for fresh goat milk near you, our <a href={withBase("/journal/goat-milk-near-me-pune")}>Pune buying guide</a> covers local delivery and pickup.</p>
+  </section>
 
-  <ArticleCta placement="end" label="Buy Now" />
+  <ArticleCta placement="end" label="Order goat milk online" />
+  <Sources items={Object.values(sources)} />
 </ArticleLayout>
+
+<style>
+  .milk-comparison {
+    width: 100%;
+    margin-top: 1.25rem;
+    border-collapse: collapse;
+    font-size: clamp(.9rem, 2vw, 1.05rem);
+    line-height: 1.4;
+  }
+
+  .milk-comparison caption {
+    padding-bottom: .55rem;
+    text-align: left;
+    font-weight: 700;
+    color: var(--forest);
+  }
+
+  .milk-comparison :is(th, td) {
+    padding: .78rem clamp(.55rem, 2vw, 1rem);
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+  }
+
+  .milk-comparison thead {
+    background: var(--cream);
+    color: var(--forest);
+  }
+
+  .milk-comparison tbody tr:first-child {
+    background: var(--cream);
+    color: var(--forest);
+    font-weight: 700;
+  }
+
+  .milk-comparison td {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .milk-comparison-note {
+    margin-top: .75rem;
+    font-size: .9rem;
+    line-height: 1.55;
+  }
+</style>
