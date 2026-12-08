@@ -80,7 +80,7 @@ export const articles: ArticleSummary[] = [
   {
     path: "/journal/goat-milk-vs-cow-milk",
     title: "Goat Milk vs Cow Milk: When Goat Milk Has the Edge",
-    description: "See where goat milk has the edge, with a side-by-side look at calcium, protein and fat, plus answers on digestion, lactose and infant formula.",
+    description: "Compare the nutritional value and taste of goat milk vs cow milk, how much lactose each contains, and whether switching helps lactose intolerance.",
     topic: "Milk comparison",
     datePublished: "2026-09-27",
     dateModified: "2026-12-08",

@@ -7,15 +7,45 @@ interface Source {
 
 interface Props {
   items: Source[];
+  collapsible?: boolean;
 }
 
-const { items } = Astro.props;
+const { items, collapsible = false } = Astro.props;
+const Wrapper = collapsible ? "details" : "section";
 ---
-<section class="article-sources" aria-labelledby="sources-title">
-  <h2 id="sources-title">Sources and further reading</h2>
+<Wrapper class:list={["article-sources", { "article-sources--collapsible": collapsible }]} aria-labelledby={collapsible ? undefined : "sources-title"}>
+  {collapsible ? (
+    <summary>Sources and further reading</summary>
+  ) : (
+    <h2 id="sources-title">Sources and further reading</h2>
+  )}
   <ol>
     {items.map((item) => (
       <li><a href={item.url} target="_blank" rel="noopener noreferrer">{item.name}</a><span>{item.publisher}</span></li>
     ))}
   </ol>
-</section>
+</Wrapper>
+
+<style>
+  .article-sources--collapsible {
+    margin-top: 1.25rem;
+    padding-top: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .article-sources--collapsible summary {
+    min-height: 44px;
+    padding: .65rem 0;
+    color: var(--forest);
+    font-size: .95rem;
+    font-weight: 750;
+    cursor: pointer;
+  }
+
+  .article-sources--collapsible ol {
+    gap: .6rem;
+    margin: 0 0 1rem;
+    font-size: .92rem;
+    line-height: 1.45;
+  }
+</style>
