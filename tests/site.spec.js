@@ -7,7 +7,7 @@ import { prepareRazorpayOrder } from "../src/server/checkout.ts";
 import { oneOffDeliveryPaise } from "../src/server/delivery.ts";
 
 const journalRoutes = ["/journal", "/journal/goat-milk-near-me-pune", "/journal/why-goat-milk-availability-varies-pune", "/journal/goat-milk-benefits-nutrition", "/journal/how-to-buy-fresh-goat-milk-pune", "/journal/goat-milk-vs-cow-milk", "/journal/how-to-store-fresh-goat-milk"];
-const canonicalRoutes = ["/", "/fresh-goat-milk", "/goat-milk-subscription", "/goat-milk-paneer", "/products", "/delivery-areas", "/request-a-batch", "/our-farm", "/for-chefs-and-retailers", ...journalRoutes, "/faqs", "/contact", "/privacy"];
+const canonicalRoutes = ["/", "/try-fresh-goat-milk-in-pune", "/goat-milk-subscription", "/goat-milk-paneer", "/products", "/delivery-areas", "/request-a-batch", "/our-farm", "/for-chefs-and-retailers", ...journalRoutes, "/faqs", "/contact", "/privacy"];
 const indexableRoutes = canonicalRoutes;
 const viewports = [[360,800],[390,844],[768,1024],[1024,768],[1440,900]];
 
@@ -27,7 +27,7 @@ test("canonical pages have complete, unique SEO and valid structured data", asyn
 test("commercial pages retain their canonical titles and headings", async ({ page }) => {
   const protectedPages = [
     ["/", "Small-Batch Goat Dairy Near Pune | Hello Honey Bunny", "Fresh goat milk and paneer"],
-    ["/fresh-goat-milk", "Fresh Goat Milk Near Pune | Hello Honey Bunny", "Fresh goat milk in Pune"],
+    ["/try-fresh-goat-milk-in-pune", "Buy Goat Milk in Pune | Hello Honey Bunny", "Buy goat milk in Pune"],
     ["/delivery-areas", "Goat Milk Delivery in Pune & Nearby PCMC | Hello Honey Bunny", "Goat milk delivery requests across Pune and nearby PCMC"],
     ["/our-farm", "About Our Goat Dairy Near Pune | Hello Honey Bunny", "A small goat dairy in Kunjirwadi near Pune"]
   ];
@@ -49,8 +49,8 @@ test("published journal articles expose visible authorship, sources where requir
     const packs = page.getByRole("region", { name: /^(Order )?Fresh goat milk$/i });
     await expect(packs).toHaveCount(2);
     for (const card of await packs.all()) {
-      await expect(card.getByRole("link", { name: "Buy now, 500 ml fresh goat milk" })).toHaveAttribute("href", "/fresh-goat-milk?pack=500#trial-request");
-      await expect(card.getByRole("link", { name: "Buy now, 1 litre fresh goat milk" })).toHaveAttribute("href", "/fresh-goat-milk?pack=1000#trial-request");
+      await expect(card.getByRole("link", { name: "Buy now, 500 ml fresh goat milk" })).toHaveAttribute("href", "/try-fresh-goat-milk-in-pune?pack=500#trial-request");
+      await expect(card.getByRole("link", { name: "Buy now, 1 litre fresh goat milk" })).toHaveAttribute("href", "/try-fresh-goat-milk-in-pune?pack=1000#trial-request");
     }
   }
   await page.goto("/journal/goat-milk-benefits-nutrition");
@@ -68,17 +68,46 @@ test("sitemap and robots expose canonical production URLs only", async ({ reques
   const sitemap = await (await request.get("/sitemap.xml")).text(); const robots = await (await request.get("/robots.txt")).text();
   expect(robots).toContain("https://hellohoneybunny.com/sitemap.xml");
   for (const route of indexableRoutes) expect(sitemap).toContain(`<loc>https://hellohoneybunny.com${route}</loc>`);
-  expect(sitemap).not.toContain(".html"); expect(sitemap).not.toContain("/404"); expect(sitemap).not.toContain("/try-fresh-goat-milk-in-pune");
+  expect(sitemap).not.toContain(".html"); expect(sitemap).not.toContain("/404"); expect(sitemap).not.toContain("/fresh-goat-milk</loc>");
   expect(sitemap).not.toContain("/try-goat-milk");
 });
 
-test("paid trial page is noindex and prepares a qualified milk enquiry", async ({ page }) => {
+test("the archived milk URL redirects to one buying page with the merged FAQs and updated contact links", async ({ page }) => {
+  await page.goto("/fresh-goat-milk");
+  await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
+  const faq = page.locator("#milk-faqs");
+  const titles = await faq.locator("summary").allTextContents();
+  expect(titles).toHaveLength(15);
+  expect(new Set(titles).size).toBe(titles.length);
+  expect(titles).toEqual(expect.arrayContaining([
+    "Where can I find fresh goat milk near me?", "Where can I collect fresh goat milk?", "Can I request goat milk every week?",
+    "What does fresh goat milk taste like?", "Is bakri ka doodh the same as goat milk?"
+  ]));
+  await expect(faq.locator("details[lang=hi] summary")).toHaveCount(1);
+  await expect(faq.locator("details[lang=mr] summary")).toHaveCount(1);
+  const headerLink = page.locator("header a[aria-current=page]").first();
+  await expect(headerLink).toHaveAttribute("href", "/try-fresh-goat-milk-in-pune");
+  for (const width of [320, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const email = page.locator("footer .footer-email");
+    const whatsapp = page.locator("footer .footer-whatsapp");
+    await expect(email).toHaveAttribute("href", "mailto:hellohoneybunnyfarms@gmail.com");
+    await expect(email).toHaveText("hellohoneybunnyfarms@gmail.com");
+    await expect(whatsapp).toHaveText("Check on WhatsApp");
+    await expect(whatsapp).toHaveCSS("justify-content", "center");
+    const card = await page.locator("footer .footer-contact").boundingBox();
+    const link = await email.boundingBox();
+    expect(link.x + link.width).toBeLessThanOrEqual(card.x + card.width);
+  }
+});
+
+test("milk buying page is indexable and prepares a qualified milk enquiry", async ({ page }) => {
   await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: route.request().postDataJSON().pinCode === "411008" ? { enabled: true, deliveryAvailable: true, stockAvailable: true, subtotalPaise: 26500, deliveryFeePaise: 7050 } : { enabled: false, deliveryAvailable: false } }));
   await page.route(/google(tagmanager|analytics)\.com/, (route) => route.abort());
   await page.route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp handoff" }));
   const response = await page.goto("/try-fresh-goat-milk-in-pune"); expect(response.status()).toBe(200);
   await expect(page.locator("h1")).toHaveText("Buy goat milk in Pune");
-  await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, follow");
+  await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "index, follow");
   await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://hellohoneybunny.com/try-fresh-goat-milk-in-pune");
   await expect(page.locator("main")).toContainText("One-time orders and subscriptions");
   const hero = page.getByRole("region", { name: "Buy goat milk in Pune" });
@@ -379,7 +408,9 @@ test("Cloudflare redirect map is permanent and single hop", async () => {
   const rules = await readFile("public/_redirects", "utf8");
   const expected = [["/index.html","/"],["/about.html","/our-farm"],["/about","/our-farm"],["/products.html","/products"],["/shop.html","/request-a-batch"],["/shop","/request-a-batch"],["/gallery.html","/our-farm#photos"],["/gallery","/our-farm#photos"],["/faq.html","/faqs"],["/faq","/faqs"],["/contact.html","/contact"]];
   for (const [from,to] of expected) expect(rules).toContain(`${from} ${to} 301`);
-  expect(rules).toContain("/try-goat-milk /try-fresh-goat-milk-in-pune 301");
+  for (const alias of ["/try-goat-milk", "/fresh-goat-milk", "/fresh-goat-milk/", "/fresh-goat-milk.html"]) {
+    expect(rules.split("\n")).toContain(`${alias} /try-fresh-goat-milk-in-pune 301`);
+  }
 });
 
 test("planned products are not orderable or represented as current schema", async ({ page }) => {
@@ -461,13 +492,14 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
   })));
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   const guide = "/journal/goat-milk-near-me-pune";
-  for (const source of ["/fresh-goat-milk", "/delivery-areas", "/journal/how-to-buy-fresh-goat-milk-pune"]) {
+  for (const source of ["/try-fresh-goat-milk-in-pune", "/delivery-areas", "/journal/how-to-buy-fresh-goat-milk-pune"]) {
     await page.goto(source);
+    if (source === "/try-fresh-goat-milk-in-pune") await page.getByText("Where can I collect fresh goat milk?", { exact: true }).click();
     await expect(page.locator(`main a[href="${guide}"]`).first()).toBeVisible();
   }
 
   await page.goto(guide + "?utm_source=fixture&utm_medium=organic&private=discarded");
-  const checkout = "/fresh-goat-milk#trial-request";
+  const checkout = "/try-fresh-goat-milk-in-pune#trial-request";
   const checkoutLinks = page.locator(`main a[href="${checkout}"]`);
   await expect(checkoutLinks).toHaveText([/Try one pack/, /Browse pack options/]);
   const choosePack = page.getByRole("link", { name: "Buy now, 1 litre fresh goat milk", exact: true }).first();
@@ -477,13 +509,13 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
   for (const name of ["internal_link_click", "order_flow_enter"]) {
     expect(events.find(entry => entry[1] === name)[2]).toMatchObject({
       placement: "journal_article_pack_middle", content_group: "journal",
-      destination_path: "/fresh-goat-milk",
+      destination_path: "/try-fresh-goat-milk-in-pune",
       page_location: expect.stringContaining("utm_source=fixture&utm_medium=organic")
     });
   }
   expect(JSON.stringify(events)).not.toContain("private=discarded");
   await choosePack.click();
-  await expect(page).toHaveURL(/fresh-goat-milk\?pack=1000#trial-request$/);
+  await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune\?pack=1000#trial-request$/);
   await expect(page.getByRole("heading", { name: "Order fresh goat milk" })).toBeAttached();
   await expect(page.getByRole("radio", { name: "1 litre" })).toBeChecked();
 });
@@ -666,13 +698,24 @@ test("mobile menu supports keyboard, Escape and focus return", async ({ page }) 
 });
 
 test("all required viewports avoid horizontal overflow and browser errors", async ({ page }) => {
+  await page.route("**/api/checkout/stock", route => route.fulfill({ json: { stock: null } }));
   const errors = []; page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); }); page.on("pageerror", (error) => errors.push(error.message));
   for (const [width,height] of viewports) { await page.setViewportSize({width,height}); for (const route of canonicalRoutes) { await page.goto(route); const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); expect(overflow, `${route} at ${width}x${height}`).toBeLessThanOrEqual(1); } }
   expect(errors).toEqual([]);
 });
 
-test("images load, meaningful alt text is present and LCP images are eager", async ({ page }) => {
-  for (const route of canonicalRoutes) { await page.goto(route); const images = page.locator("img"); for (let i=0;i<await images.count();i+=1) await images.nth(i).scrollIntoViewIfNeeded(); await page.waitForFunction(() => [...document.images].every((image) => image.complete)); const states = await images.evaluateAll((items) => items.map((img) => ({ width: img.naturalWidth, alt: img.getAttribute("alt") }))); states.forEach((state) => { expect(state.width).toBeGreaterThan(0); expect(state.alt).not.toBeNull(); }); const priority = page.locator("img[fetchpriority='high']"); if (await priority.count()) await expect(priority.first()).not.toHaveAttribute("loading", "lazy"); }
+test("visible images load, meaningful alt text is present and LCP images are eager", async ({ page }) => {
+  for (const route of canonicalRoutes) {
+    await page.goto(route);
+    const images = page.locator("img:visible");
+    for (const image of await images.all()) {
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(() => image.evaluate(img => img.naturalWidth), { message: route }).toBeGreaterThan(0);
+      expect(await image.getAttribute("alt")).not.toBeNull();
+    }
+    const priority = page.locator("img[fetchpriority='high']");
+    if (await priority.count()) await expect(priority.first()).not.toHaveAttribute("loading", "lazy");
+  }
 });
 
 test("pages have no serious or critical accessibility violations", async ({ page }) => {

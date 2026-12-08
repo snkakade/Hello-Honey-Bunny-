@@ -1,4 +1,4 @@
-export interface FaqItem { category: string; question: string; answer: string; link?: { href: string; label: string } }
+export interface FaqItem { category: string; question: string; answer: string; lang?: string; link?: { href: string; label: string } }
 
 export const goatMilkLactoseFaq = {
   category: "Dairy allergies and intolerances",

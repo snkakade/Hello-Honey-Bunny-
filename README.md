@@ -23,7 +23,7 @@ The build includes the content-safety check. Run it independently with `npm run 
 Canonical routes use no file extension and no trailing slash:
 
 - `/`
-- `/fresh-goat-milk`
+- `/try-fresh-goat-milk-in-pune`
 - `/goat-milk-paneer`
 - `/products`
 - `/request-a-batch`

@@ -9,15 +9,12 @@ const organicQuestion = "Can I buy organic goat milk?";
 const organicAnswer = "We offer fresh goat milk from our Kunjirwadi dairy. Organic certification for this product is unverified. If organic certification matters to you, check the seller’s credentials before ordering.";
 
 function allowOrganicDisclosure(file, content) {
-  // Permit the exact question only with its full disclosure on the milk ordering pages.
+  // Permit the exact question only with its full disclosure on the milk ordering page.
   if (file.endsWith("/src/pages/try-fresh-goat-milk-in-pune.astro")) {
     return content.replace(`question: "${organicQuestion}",\n    answer: "${organicAnswer}"`, "");
   }
   const disclosure = `<summary>${organicQuestion}</summary><div><p>${organicAnswer}</p>`;
-  if (file.endsWith("/src/pages/fresh-goat-milk.astro")) {
-    return content.replace(/>\s+</g, "><").replace(disclosure, "");
-  }
-  if (file.endsWith("/dist/fresh-goat-milk.html") || file.endsWith("/dist/try-fresh-goat-milk-in-pune.html")) {
+  if (file.endsWith("/dist/try-fresh-goat-milk-in-pune.html")) {
     return content.replace(/ data-astro-cid-[a-z0-9]+/g, "").replace(disclosure, "");
   }
   return content;

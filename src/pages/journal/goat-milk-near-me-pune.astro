@@ -6,7 +6,7 @@ import { getArticle } from "../../data/articles";
 import { withBase } from "../../config/site";
 
 const article = getArticle("/journal/goat-milk-near-me-pune");
-const buyUrl = withBase("/fresh-goat-milk#trial-request");
+const buyUrl = withBase("/try-fresh-goat-milk-in-pune#trial-request");
 ---
 <ArticleLayout article={article} h1="How to plan goat milk pickup or delivery in Pune">
   <a slot="hero-actions" class="button button-primary journal-hero-action" href={buyUrl} data-analytics-location="journal_pickup_delivery_hero" data-analytics-label="Try one pack from the Pune guide">Try one pack <span aria-hidden="true">→</span></a>
@@ -32,6 +32,6 @@ const buyUrl = withBase("/fresh-goat-milk#trial-request");
     <p>Tell us when someone can receive the milk or when you can collect it. We can check which options are practical for your quantity and area before you decide.</p>
   </DirectAnswer>
 
-  <p>For pack sizes and current ordering information, see our <a href={withBase("/fresh-goat-milk")} data-analytics-location="journal_pickup_delivery_related" data-analytics-label="View fresh goat milk availability">fresh goat milk page</a>.</p>
+  <p>For pack sizes and current ordering information, see our <a href={withBase("/try-fresh-goat-milk-in-pune")} data-analytics-location="journal_pickup_delivery_related" data-analytics-label="View fresh goat milk availability">fresh goat milk page</a>.</p>
 
 </ArticleLayout>

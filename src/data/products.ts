@@ -32,7 +32,7 @@ export interface Product {
 export const products: Product[] = [
   {
     id: "fresh-goat-milk",
-    slug: "/fresh-goat-milk",
+    slug: "/try-fresh-goat-milk-in-pune",
     name: "Fresh Goat Milk",
     shortDescription: "Fresh goat milk offered in limited batches and carefully chilled.",
     longDescription: "Fresh goat milk from our small dairy in Kunjirwadi, offered subject to the current farm batch.",

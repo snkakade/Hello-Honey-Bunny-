@@ -23,7 +23,7 @@ const titleId = `article-milk-title-${placement}`;
             <h3>{pack.size}</h3>
             <p><strong>{formatTrialPrice(pack.price * 100)}</strong> before delivery</p>
           </div>
-          <a class="button button-accent" href={withBase(`/fresh-goat-milk?pack=${pack.ml}#trial-request`)} aria-label={`Buy now, ${pack.size} fresh goat milk`} data-analytics-location={`journal_article_pack_${placement}`} data-analytics-label={`Buy now: ${pack.size}`}>Buy now <span aria-hidden="true">→</span></a>
+          <a class="button button-accent" href={withBase(`/try-fresh-goat-milk-in-pune?pack=${pack.ml}#trial-request`)} aria-label={`Buy now, ${pack.size} fresh goat milk`} data-analytics-location={`journal_article_pack_${placement}`} data-analytics-label={`Buy now: ${pack.size}`}>Buy now <span aria-hidden="true">→</span></a>
         </li>
       ))}
     </ul>

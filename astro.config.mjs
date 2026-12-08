@@ -10,6 +10,7 @@ export default defineConfig({
   output: "static",
   trailingSlash: "never",
   redirects: {
+    "/fresh-goat-milk": { destination: "/try-fresh-goat-milk-in-pune", status: 301 },
     "/try-goat-milk": { destination: "/try-fresh-goat-milk-in-pune", status: 301 }
   },
   build: {

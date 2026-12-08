@@ -15,8 +15,8 @@
 .footer-kicker { margin: 0 0 .75rem; color: var(--honey); font-size: .7rem; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
 .footer-contact h2 { max-width: 280px; margin-bottom: .8rem; color: #fff; font-size: clamp(2rem, 2.8vw, 2.8rem); }
 .footer-contact > p:not(.footer-kicker) { margin-bottom: 1.15rem; font-size: .84rem; line-height: 1.6; }
-.footer-whatsapp { position: relative; z-index: 1; width: 100%; min-height: 48px; padding-inline: 1rem; }
-.footer-email { position: relative; z-index: 1; display: block; width: fit-content; margin-top: 1rem; color: rgba(255,255,255,.78); font-size: .8rem; text-decoration-color: rgba(242,169,59,.55); }
+.footer-whatsapp { position: relative; z-index: 1; width: 100%; min-height: 48px; padding-inline: 1rem; text-align: center; }
+.footer-email { position: relative; z-index: 1; display: block; width: fit-content; max-width: 100%; overflow-wrap: anywhere; margin-top: 1rem; color: rgba(255,255,255,.78); font-size: .8rem; text-decoration-color: rgba(242,169,59,.55); }
 .footer-email:hover { color: #fff; }
 
 .cookie-banner {

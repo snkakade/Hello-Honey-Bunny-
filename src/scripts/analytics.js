@@ -89,7 +89,6 @@ if (analytics) {
     "/checkout-success": "buying_landing",
     "/checkout-success/delivery": "buying_landing",
     "/checkout-success/collection": "buying_landing",
-    "/fresh-goat-milk": "product",
     "/goat-milk-paneer": "product",
     "/products": "catalog",
     "/request-a-batch": "batch_checkout",
@@ -245,8 +244,7 @@ if (analytics) {
     } else if (link.origin === location.origin && link.pathname !== location.pathname) {
       const navigation = { ...base, destination_path: link.pathname.replace(/\/$/, "") || "/" };
       track("internal_link_click", navigation);
-      if (/\/(request-a-batch|try-fresh-goat-milk-in-pune|goat-milk-subscription)$/.test(navigation.destination_path) ||
-          (navigation.destination_path === "/fresh-goat-milk" && link.hash === "#trial-request")) {
+      if (/\/(request-a-batch|try-fresh-goat-milk-in-pune|goat-milk-subscription)$/.test(navigation.destination_path)) {
         track("order_flow_enter", navigation);
       }
     } else if (/^(www\.)?(linkedin\.com|instagram\.com|facebook\.com|youtube\.com)$/i.test(link.hostname)) {

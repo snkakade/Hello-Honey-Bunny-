@@ -13,6 +13,7 @@ interface Props {
   activePage?: string;
   batchCtaHref?: string | null;
   compactMobileHeader?: boolean;
+  nativeScroll?: boolean;
   image?: string;
   imageAlt?: string;
   noindex?: boolean;
@@ -21,7 +22,7 @@ interface Props {
   dateModified?: string;
   schema?: Record<string, unknown> | (Record<string, unknown> | undefined)[];
 }
-const { title, description, canonicalPath, activePage = "", batchCtaHref, compactMobileHeader = false, image = "/assets/brand/official-full-logo.png", imageAlt = "Hello Honey Bunny official logo", noindex = false, pageType = "website", datePublished, dateModified, schema } = Astro.props;
+const { title, description, canonicalPath, activePage = "", batchCtaHref, compactMobileHeader = false, nativeScroll = false, image = "/assets/brand/official-full-logo.png", imageAlt = "Hello Honey Bunny official logo", noindex = false, pageType = "website", datePublished, dateModified, schema } = Astro.props;
 const canonical = new URL(canonicalPath, `${site.url}/`).href;
 const socialImage = new URL(image, `${site.url}/`).href;
 const schemas = (Array.isArray(schema) ? schema : [schema]).filter(Boolean);
@@ -47,7 +48,7 @@ const schemas = (Array.isArray(schema) ? schema : [schema]).filter(Boolean);
     <link rel="icon" type="image/png" href={withBase("/assets/brand/official-white-favicon.png")}><link rel="apple-touch-icon" href={withBase("/assets/brand/official-logo-mark.png")}>
     {schemas.map((item) => <script is:inline type="application/ld+json" set:html={JSON.stringify(item)} />)}
   </head>
-  <body data-native-scroll={noindex && compactMobileHeader ? "" : undefined}>
+  <body data-native-scroll={nativeScroll ? "" : undefined}>
     <a class="skip-link" href="#main">Skip to content</a>
     <Header activePage={activePage} batchCtaHref={batchCtaHref} />
     <slot />

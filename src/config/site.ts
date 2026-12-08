@@ -4,7 +4,7 @@ export const site = {
   description: "Small-batch goat dairy in Kunjirwadi, near Pune. Current milk and paneer availability is confirmed personally on WhatsApp.",
   phoneDisplay: "+91 74984 31371",
   whatsappNumber: "917498431371",
-  email: "visit@hellohoneybunny.com",
+  email: "hellohoneybunnyfarms@gmail.com",
   location: "Kunjirwadi, Maharashtra 412201, near Pune",
   collectionArea: "Baner, Pune",
   deliveryAreas: [
@@ -29,7 +29,7 @@ export const site = {
 } as const;
 
 export const navItems = [
-  { href: "/fresh-goat-milk", label: "Fresh Goat Milk", page: "milk" },
+  { href: "/try-fresh-goat-milk-in-pune", label: "Fresh Goat Milk", page: "milk" },
   { href: "/goat-milk-paneer", label: "Goat Milk Paneer", page: "paneer" },
   { href: "/our-farm", label: "Our Farm", page: "farm" },
   { href: "/for-chefs-and-retailers", label: "For Food Businesses", page: "business" },
