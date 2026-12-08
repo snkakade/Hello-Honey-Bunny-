@@ -6,6 +6,7 @@ import "../styles/dairy-product-page.css";
 import TrialRequestBuilder from "../components/TrialRequestBuilder.astro";
 import packPhoto from "../assets/images/trial-milk-packs.webp";
 import { getProduct } from "../data/products";
+import { goatMilkLactoseFaq } from "../data/faqs";
 import { oneOffMilkPrices } from "../data/trial";
 import { breadcrumbSchema } from "../utils/schema";
 import { site, withBase } from "../config/site";
@@ -84,6 +85,14 @@ const description = "Buy fresh goat milk in Pune in 500 ml or 1 litre packs. Che
             <div><p>We offer fresh goat milk from our Kunjirwadi dairy. Organic certification for this product is unverified. If organic certification matters to you, check the seller’s credentials before ordering.</p></div>
           </details>
           <details>
+            <summary>What does fresh goat milk taste like?</summary>
+            <div><p>Goat milk can have a lightly tangy finish and a more noticeable dairy flavour than mild, lightly sweet cow milk. Try it plain or in your usual chai. See our <a href={withBase("/journal/goat-milk-vs-cow-milk")}>taste and nutrition comparison</a>.</p></div>
+          </details>
+          <details>
+            <summary>{goatMilkLactoseFaq.question}</summary>
+            <div><p>{goatMilkLactoseFaq.answer} <a href={withBase(goatMilkLactoseFaq.link.href)}>{goatMilkLactoseFaq.link.label}</a>.</p></div>
+          </details>
+          <details>
             <summary>Is bakri ka doodh the same as goat milk?</summary>
             <div><p>Yes. <em>Bakri ka doodh</em> (<span lang="hi">बकरी का दूध</span>) is the Hindi name for goat milk. In Marathi it’s called <em>sheliche doodh</em> (<span lang="mr">शेळीचे दूध</span>).</p></div>
           </details>
@@ -107,7 +116,7 @@ const description = "Buy fresh goat milk in Pune in 500 ml or 1 litre packs. Che
         </div>
         <div>
           <h2>Dairy safety note</h2>
-          <p>Goat milk contains lactose and milk proteins. Anyone with a diagnosed milk allergy, intolerance or medical dietary concern should seek advice from an appropriately qualified healthcare professional.</p>
+          <p>Goat milk contains milk proteins. If you have a suspected or diagnosed cow’s milk protein allergy, ask your clinician before trying goat milk because the proteins can cross-react. For babies under 12 months, use breast milk or age-appropriate commercial infant formula as the main milk drink.</p>
           <p>Read our <a href={withBase("/journal/goat-milk-benefits-nutrition")}>goat milk benefits and nutrition guide</a> or the <a href={withBase("/faqs")}>ordering and dairy safety FAQs</a>.</p>
         </div>
       </div>

@@ -3,6 +3,7 @@ import ArticleCta from "../../components/ArticleCta.astro";
 import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import { getArticle } from "../../data/articles";
+import { goatMilkNutritionReview } from "../../data/goatMilkSources";
 import { withBase } from "../../config/site";
 const article = getArticle("/journal/how-to-store-fresh-goat-milk");
 ---
@@ -14,7 +15,7 @@ const article = getArticle("/journal/how-to-store-fresh-goat-milk");
 
   <section>
     <h2>Keep the cold chain intact</h2>
-    <p>Plan collection or delivery so the milk is not left waiting in a warm place. If you are collecting it, bring it home promptly and follow the batch-specific guidance you receive.</p>
+    <p>Plan collection or delivery so the milk stays chilled on the way to your fridge. Bring an insulated bag with ice packs if you have a long trip home. A 2025 review identifies clean handling, refrigeration and transport as important steps in keeping goat milk safe. <a href={goatMilkNutritionReview.url}>Goat milk handling review</a></p>
 
     <h2 id="fridge">How long does fresh goat milk last in the fridge?</h2>
     <p>Use the date and storage instructions supplied with your batch. Refrigerate the milk promptly at 4°C or below and avoid repeatedly leaving the bottle out. Follow any shorter after-opening instructions on the pack.</p>

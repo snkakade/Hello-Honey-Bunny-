@@ -4,12 +4,34 @@ import ArticleLayout from "../../layouts/ArticleLayout.astro";
 import DirectAnswer from "../../components/DirectAnswer.astro";
 import Sources from "../../components/Sources.astro";
 import { getArticle } from "../../data/articles";
+import { fortisGoatMilkGuide, goatMilkNutritionReview } from "../../data/goatMilkSources";
 import { withBase } from "../../config/site";
 
 const article = getArticle("/journal/goat-milk-benefits-nutrition");
+const milkCarbohydrates = {
+  name: "Comparative measurement of milk oligosaccharides",
+  publisher: "Journal of Agricultural and Food Chemistry, 2023",
+  url: "https://pubs.acs.org/doi/10.1021/acs.jafc.3c06317"
+};
+
+const lactoseGuidance = {
+  name: "Eating, diet and nutrition for lactose intolerance",
+  publisher: "National Institute of Diabetes and Digestive and Kidney Diseases",
+  url: "https://www.niddk.nih.gov/health-information/digestive-diseases/lactose-intolerance/eating-diet-nutrition"
+};
+
+const formulaGuidance = {
+  name: "Types of formula milk",
+  publisher: "NHS",
+  url: "https://www.nhs.uk/baby/breastfeeding-and-bottle-feeding/bottle-feeding/types-of-formula/"
+};
+
 const sources = [
-  { name: "Eating, Diet, and Nutrition for Lactose Intolerance", publisher: "National Institute of Diabetes and Digestive and Kidney Diseases", url: "https://www.niddk.nih.gov/health-information/digestive-diseases/lactose-intolerance/eating-diet-nutrition" },
-  { name: "Types of formula milk", publisher: "NHS", url: "https://www.nhs.uk/baby/breastfeeding-and-bottle-feeding/bottle-feeding/types-of-formula/" },
+  goatMilkNutritionReview,
+  fortisGoatMilkGuide,
+  milkCarbohydrates,
+  lactoseGuidance,
+  formulaGuidance,
   { name: "Cross-reactivity analysis of goat milk proteins with cow milk allergens", publisher: "PubMed", url: "https://pubmed.ncbi.nlm.nih.gov/36696839/" },
   { name: "Food Safety and Standards (Advertising and Claims) Regulations", publisher: "FSSAI", url: "https://www.fssai.gov.in/upload/uploadfiles/files/Compendium_Advertising_Claims_Regulations_04_10_2022.pdf" }
 ];
@@ -17,12 +39,11 @@ const sources = [
 <ArticleLayout article={article} h1="Goat milk benefits and nutrition: what is actually useful to know?">
   <ArticleCta slot="hero-actions" placement="hero" label="See fresh goat milk" href="/fresh-goat-milk" />
 
-  <p class="article-opening">Goat milk is a dairy food that provides protein, fat, carbohydrate, vitamins and minerals. Its composition differs from cow milk in some respects, but those differences should not be confused with claims that goat milk treats illness or suits every dietary condition.</p>
-  <p>This guide separates practical food information from medical claims. It is not individual dietary advice, and it does not replace guidance from a doctor or qualified dietitian.</p>
+  <p class="article-opening">Goat milk gives you dairy protein, calcium and phosphorus in a milk with a distinct flavour. If you already tolerate dairy, there’s a practical case for trying it in chai, porridge or paneer.</p>
 
   <DirectAnswer question="What nutrients are found in goat milk?">
     <p>Goat milk contains protein, dietary fat and carbohydrate, including lactose. It also contributes minerals such as calcium, phosphorus and potassium, together with vitamins and other micronutrients.</p>
-    <p>The exact composition varies with factors such as breed, feed, season and processing. Hello Honey Bunny has not published nutrition numbers for its own milk because batch-specific laboratory testing would be needed to support those figures.</p>
+    <p>Breed, feed, season and processing can change the nutrient amounts. Our <a href={withBase("/journal/goat-milk-vs-cow-milk")}>goat milk vs cow milk comparison</a> shows reference figures for an equal serving. <a href={goatMilkNutritionReview.url}>2025 nutrition review</a></p>
   </DirectAnswer>
 
   <section>
@@ -30,22 +51,22 @@ const sources = [
     <h3>It provides dairy protein</h3>
     <p>Protein is one of the nutrients naturally present in milk. That is a nutritional characteristic, not a claim that drinking goat milk produces a particular medical or fitness outcome.</p>
     <h3>It contributes calcium and phosphorus</h3>
-    <p>These minerals have normal roles in the body. Their presence should not be turned into claims that goat milk prevents or manages a disease.</p>
+    <p>Calcium and phosphorus help build and maintain bones and teeth. Fortis Healthcare highlights both minerals in its nutrition overview. <a href={fortisGoatMilkGuide.url}>Fortis Healthcare’s goat milk guide</a></p>
     <h3>It contains dietary fat and energy</h3>
     <p>The amount and character of fat can vary. Whether that is suitable for an individual depends on their overall diet and, where relevant, professional dietary advice.</p>
+    <h3>It contains milk oligosaccharides</h3>
+    <p>Goat milk contains oligosaccharides, a group of complex carbohydrates that differ from lactose. A lab comparison measured more free oligosaccharides in its goat milk samples than in its cow milk samples. The study measured composition and leaves open what difference drinking it makes to gut health. <a href={milkCarbohydrates.url}>Milk carbohydrate study</a></p>
     <h3>It works in everyday cooking</h3>
     <p>Goat milk can be used as a drink or in tea, coffee, sauces, desserts and dairy preparations. It can also be made into products such as <a href={withBase("/goat-milk-paneer")}>goat milk paneer</a>.</p>
     <ArticleCta placement="inline" label="Explore milk pack options" href="/fresh-goat-milk" />
   </section>
 
   <DirectAnswer question="Is goat milk easier to digest?">
-    <p>It should not be presented as an unconditional yes. Goat milk differs from cow milk in fat and protein characteristics, which has led to research about digestion. That does not mean everyone will digest it better, and it does not make goat milk a remedy for digestive problems.</p>
-    <p>Digestibility, lactose intolerance and milk-protein allergy are different questions. A person may react to lactose, to milk proteins or to another part of their diet, so the terms should not be used interchangeably.</p>
+    <p><strong>There’s no established digestive advantage for most adults.</strong> Goat milk has a different fat and protein structure. Studies of specific drinks in healthy adults found similar digestive comfort or stomach-emptying times. <a href={withBase("/journal/goat-milk-vs-cow-milk")}>See the head-to-head studies</a></p>
   </DirectAnswer>
 
   <DirectAnswer question="Does goat milk contain lactose?">
-    <p><strong>Yes. Goat milk naturally contains lactose.</strong> It should not be described as free of lactose or automatically suitable for someone with lactose intolerance.</p>
-    <p>People with lactose intolerance vary in how much lactose they can tolerate. The NIDDK advises that individual tolerance differs and that dietary choices may need to be adjusted with professional guidance.</p>
+    <p><strong>Yes. Goat milk naturally contains lactose.</strong> It may contain slightly less than cow milk, but switching has no proven benefit for managing lactose intolerance. If lactose causes symptoms, choose milk with the lactose removed or reduced and ask a clinician or dietitian about your tolerance. <a href={lactoseGuidance.url}>NIDDK guidance</a></p>
   </DirectAnswer>
 
   <DirectAnswer question="Is goat milk suitable for someone with cow's-milk allergy?">
@@ -54,7 +75,7 @@ const sources = [
   </DirectAnswer>
 
   <DirectAnswer question="What about babies and infants?">
-    <p><strong>Ordinary goat milk should not be promoted as a replacement for breast milk or as infant formula.</strong> Regulated goat-milk formula is a separate product made to specific nutritional standards. The NHS also states that goat-milk formula is not suitable for infants with cow's-milk allergy because the proteins are very similar.</p>
+    <p><strong>Babies under 12 months need breast milk or age-appropriate commercial infant formula as their main milk drink.</strong> If breastfeeding isn’t possible, ask a paediatrician about formula. Plain goat milk is unsuitable as a substitute, and standard goat milk formula is unsuitable for babies with cow’s milk protein allergy. <a href={formulaGuidance.url}>NHS formula guidance</a></p>
   </DirectAnswer>
 
   <DirectAnswer question="Does goat milk increase platelet counts?">
@@ -73,7 +94,7 @@ const sources = [
   </section>
 
   <aside class="medical-note"><strong>A note on health questions</strong><p>This page provides general food information. It cannot assess symptoms, diagnose an intolerance or allergy, or recommend a food during illness.</p></aside>
-  <Sources items={sources} />
+  <Sources items={sources} collapsible />
 
   <ArticleCta placement="end" label="Buy Now" />
 </ArticleLayout>

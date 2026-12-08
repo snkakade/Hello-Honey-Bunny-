@@ -8,6 +8,7 @@ import packPhoto from "../assets/images/trial-milk-packs.webp";
 import farmIllustration from "../assets/images/illustrated-landscape-v2.webp";
 import { site, whatsappUrl, withBase } from "../config/site";
 import { getProduct } from "../data/products";
+import { goatMilkLactoseFaq } from "../data/faqs";
 import { trialConfirmations, trialPacks } from "../data/trial";
 
 const milk = getProduct("fresh-goat-milk");
@@ -53,6 +54,7 @@ const faqs = [
     answer: "Choose your quantity in the milk checkout. Use the request form if you’d like to add paneer or combine pack sizes.",
     link: { href: "/request-a-batch?product=fresh-goat-milk", label: "Build a milk or paneer request" }
   },
+  goatMilkLactoseFaq,
   {
     category: "First batch",
     question: "How should I store the milk?",
@@ -128,8 +130,7 @@ const faqs = [
               <details class="trial-disclosure" name="trial-milk-details">
                 <summary><strong>Goat milk vs cow milk</strong></summary>
                 <div class="trial-disclosure-body">
-                  <p>Try goat milk in tea, cooking or desserts if you prefer its flavour. Both goat and cow milk contain protein, calcium and lactose. The types and proportions of fats and proteins can differ.</p>
-                  <p>For a medical diet or diagnosed dairy allergy, ask a clinician or dietitian. Goat milk proteins can trigger reactions in people with a cow’s milk allergy.</p>
+                  <p>Goat milk can have a lightly tangy finish. In USDA reference data it also provides more calcium per 100 g than the 3.25% whole cow milk entry. Both goat and cow milk contain protein, calcium and lactose.</p>
                   <div class="trial-guide-links">
                     <a class="text-link trial-context-link" href={withBase("/journal/goat-milk-vs-cow-milk")}>Compare goat milk and cow milk <span aria-hidden="true">→</span></a>
                     <a class="text-link trial-context-link" href={withBase("/journal/goat-milk-benefits-nutrition")}>Read the nutrition and allergy guide <span aria-hidden="true">→</span></a>

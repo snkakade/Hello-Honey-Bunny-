@@ -1,11 +1,12 @@
 ---
 interface Props {
   question: string;
+  id?: string;
 }
 
-const { question } = Astro.props;
+const { question, id } = Astro.props;
 ---
-<section class="direct-answer">
+<section class="direct-answer" id={id}>
   <h2>{question}</h2>
   <div class="direct-answer-copy"><slot /></div>
 </section>
