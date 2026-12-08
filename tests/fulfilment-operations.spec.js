@@ -75,7 +75,8 @@ test("one paid order creates one task and only its owner can release paid pickup
   expect(publicOrder(await tokenOrder(db,env,token),env).pickupMap).toBe(env.PICKUP_MAP_URL);
   const readyMessage = dispatchMessage(await dispatchOrder(db, "request-fixture"), env).body;
   expect(readyMessage).toContain("Your milk is ready for pickup.");
-  expect(readyMessage).toContain(`Pickup location: ${env.PICKUP_MAP_URL}`);
+  expect(readyMessage).toContain("Pickup location: Kakade’s");
+  expect(readyMessage).toContain(env.PICKUP_MAP_URL);
   expect(readyMessage).not.toMatch(/order-status|order-fixture|request-fixture|verified|₹/);
   insert("UPDATE orders SET payment_status='REFUNDED' WHERE id='order-fixture'");
   const refunded=publicOrder(await tokenOrder(db,env,token),env);
@@ -250,6 +251,11 @@ test("staff dispatch sessions require a valid key, stay scoped to dispatch and b
       orderItems: [{ productId: "MILK-500", packMl: 500, quantity: 1 }],
       payment: { id: "pay_fixture", amount_paise: 26500, captured_at: 1893588000, method: "upi" }
     });
+    const { body: paymentSummary } = await (await request(orderRequest, auth)).json();
+    expect(paymentSummary).toContain("1 × Fresh goat milk (500 ml)");
+    expect(paymentSummary).toMatch(/Total paid: ₹265\.00/);
+    expect(paymentSummary).toContain("Payment reference: pay_fixture");
+    expect(paymentSummary).not.toContain("order-status");
     const action = await request({ reference: "request-fixture", action: "CLAIM", actor: "SK", note: "" }, auth);
     expect(action.status).toBe(200);
     expect((await action.json()).owner).toBe("MW");

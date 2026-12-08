@@ -303,15 +303,22 @@ async function handle(request: Request, env: Env) {
         statement(db, `SELECT kind,actor,created_at FROM dispatch_actions
           WHERE order_id=? AND result='Applied' ORDER BY created_at DESC,rowid DESC LIMIT 12`, order.id).all(),
         statement(db, `SELECT json_extract(snapshot,'$.checkoutContact.name') AS name,
-          json_extract(snapshot,'$.checkoutContact.email') AS email
+          json_extract(snapshot,'$.checkoutContact.email') AS email,
+          json_extract(snapshot,'$.checkoutContact.firstName') AS firstName,
+          json_extract(snapshot,'$.checkoutContact.submittedAt') AS placedAt
           FROM checkout_requests WHERE id=? AND json_valid(snapshot)`, order.request_id)
-          .first<{ name: unknown; email: unknown }>(),
+          .first<{ name: unknown; email: unknown; firstName: unknown; placedAt: unknown }>(),
         statement(db, `SELECT i.product_id AS productId, p.pack_ml AS packMl, i.quantity
           FROM order_items i LEFT JOIN products p ON i.product_id=p.id
-          WHERE i.order_id=? ORDER BY p.pack_ml, i.product_id`, order.id).all(),
+          WHERE i.order_id=? ORDER BY p.pack_ml, i.product_id`, order.id).all<{ productId: string; packMl: number | null; quantity: number }>(),
         dispatchOrderPayment(db, order, env)
       ]);
-      return json({ ...dispatchMessage(order, env),
+      return json({ ...dispatchMessage(order, env, {
+        firstName: typeof contact?.firstName === "string" ? contact.firstName.trim() : undefined,
+        placedAt: typeof contact?.placedAt === "number" && Number.isSafeInteger(contact.placedAt) && contact.placedAt > 0 && contact.placedAt <= nowSeconds()
+          ? contact.placedAt : undefined,
+        items: orderItems, payment
+      }),
         address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at, updates,
         customerName: typeof contact?.name === "string" ? contact.name.trim() || null : null,
         customerEmail: typeof contact?.email === "string" ? contact.email.trim() || null : null, orderItems, payment });

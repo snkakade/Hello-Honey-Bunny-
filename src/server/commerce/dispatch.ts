@@ -147,15 +147,25 @@ export function publicOrder(order: DispatchOrder, env: DispatchEnv) {
   };
 }
 
-export function dispatchMessage(order: DispatchOrder, env: DispatchEnv) {
+export function dispatchMessage(order: DispatchOrder, env: DispatchEnv, invoice?: {
+  firstName?: string; placedAt?: number; items: { productId: string; packMl: number | null; quantity: number }[];
+  payment: { id: string; captured_at: number; amount_paise: number } | null;
+}) {
   const details = publicOrder(order, env);
   const collection = details.method === "pickup" || details.method === "courier";
   const porter = details.method === "courier";
-  const confirmedTime = details.handoverAt && details.handoverAt > nowSeconds() && ["WAITING", "PACKED", "READY"].includes(details.stage ?? "") &&
-    details.payment === "CAPTURED" && details.fulfilment !== "REQUESTED"
-    ? new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })
-      .format(details.handoverAt * 1000)
-    : "";
+  const now = nowSeconds();
+  let confirmedTime = "";
+  if (details.handoverAt && details.handoverAt > now && ["WAITING", "PACKED", "READY"].includes(details.stage ?? "") &&
+      details.payment === "CAPTURED" && details.fulfilment !== "REQUESTED") {
+    const indiaDay = (seconds: number) => Math.floor((seconds + 19800) / 86400);
+    const dayDifference = indiaDay(details.handoverAt) - indiaDay(now);
+    const localTime = { timeZone: "Asia/Kolkata" } as const;
+    const day = dayDifference === 0 ? "today" : dayDifference === 1 ? "tomorrow"
+      : new Intl.DateTimeFormat("en-IN", { ...localTime, weekday: "short", day: "numeric", month: "long" }).format(details.handoverAt * 1000);
+    const time = new Intl.DateTimeFormat("en-IN", { ...localTime, hour: "numeric", minute: "2-digit" }).format(details.handoverAt * 1000);
+    confirmedTime = `${day} at ${time}`;
+  }
   const update = details.payment === "REFUNDED" ? "We’ve issued a full refund for your order."
     : details.payment === "PARTIALLY_REFUNDED" ? "We’ve issued a partial refund for your order."
     : details.fulfilment === "REQUESTED" ? "Thanks for your order! We’re checking availability and will be in touch shortly."
@@ -167,12 +177,29 @@ export function dispatchMessage(order: DispatchOrder, env: DispatchEnv) {
     : details.stage === "FAILED" ? "We couldn’t complete your handover. Please reply so we can arrange the next step."
     : confirmedTime ? `Thanks for your order! Your ${collection ? "pickup" : "delivery"} is scheduled.`
     : `Thanks for your order! We’ll be in touch shortly to confirm your ${collection ? "pickup" : "delivery"} time.`;
+  const orderDate = invoice?.placedAt || invoice?.payment?.captured_at;
+  const formattedDate = orderDate ? new Intl.DateTimeFormat("en-IN", {
+    day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata"
+  }).format(orderDate * 1000) : "";
+  const invoiceLines = invoice?.payment ? [
+    formattedDate ? `Here’s your payment summary for the order you placed on ${formattedDate}.` : "Here’s your payment summary.",
+    ...invoice.items.map(item => `🥛 ${item.quantity} × ${item.packMl === 500 ? "Fresh goat milk (500 ml)"
+      : item.packMl === 1000 ? "Fresh goat milk (1 litre)" : item.productId}`),
+    `💸 Total paid: ${new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(invoice.payment.amount_paise / 100)}`,
+    `Payment reference: ${invoice.payment.id}`
+  ].join("\n") : "";
   const body = [
-    "Hi! It’s the Hello Honey Bunny team.",
+    invoice?.firstName ? `Hi ${invoice.firstName}! Thanks for ordering from Hello Honey Bunny 🐐` : "Hi! Thanks for ordering from Hello Honey Bunny 🐐",
+    invoiceLines,
     update,
-    [confirmedTime ? `${collection ? "Pickup" : "Delivery"} time: ${confirmedTime}` : "",
-      details.pickupMap ? `Pickup location: ${details.pickupMap}` : ""].filter(Boolean).join("\n"),
-    details.stage === "FAILED" && details.payment === "CAPTURED" ? "" : "Need anything? Just reply here."
+    [confirmedTime ? `${collection ? "🛵 Pickup" : "🚛 Delivery"} time: ${confirmedTime}` : "",
+      details.pickupMap ? "📍 Pickup location: Kakade’s" : "",
+      details.pickupMap ? env.PICKUP_ADDRESS?.trim() : "",
+      details.pickupMap].filter(Boolean).join("\n"),
+    invoiceLines ? "Questions about your bill? Just reply here." : "Need anything? Just reply here.",
+    details.payment === "CAPTURED" && details.stage !== "FAILED"
+      ? "When you’re ready for more fresh goat milk, just send us a “Hi” here on WhatsApp. We’ll help you order from the next batch."
+      : ""
   ].filter(Boolean).join("\n\n");
   return { body, recipient: order.phone, details };
 }
