@@ -59,7 +59,9 @@ const sources = [
   <section>
     <h2>What is the nutritional value of goat milk?</h2>
     <p>USDA reference values for 100 g of whole goat milk include <strong>69 calories, 3.56 g of protein, 4.14 g of fat and 134 mg of calcium</strong>. The comparable 3.25% whole cow milk entry has <strong>113 mg of calcium</strong>. A separate 2025 review lists <strong>134 mg versus 122 mg</strong> for goat and cow milk. Breed, feed and season can influence composition, so the gap varies with the milk being compared. <a href={goatNutrition.url}>USDA goat milk data</a> · <a href={cowNutrition.url}>USDA cow milk data</a> · <a href={goatMilkNutritionReview.url}>2025 nutrition review</a></p>
+  </section>
 
+  <section>
     <h2>When is goat milk worth choosing?</h2>
     <p><strong>When you want more calcium in the same serving.</strong> The reference comparisons give calcium the clearest case. The difference in protein is smaller, so calcium and flavour are stronger reasons to try it if you already drink whole milk. Fortis Healthcare also highlights calcium and phosphorus in its overview. <a href={fortisGoatMilkGuide.url}>Fortis Healthcare’s nutrition guide</a></p>
     <p><strong>When you want the milk’s flavour to come through.</strong> Goat milk can have a lightly tangy finish and a more pronounced dairy flavour. Whole cow milk typically tastes milder and lightly sweet. Try both at the same temperature, then try goat milk in your usual masala chai or kheer. For a savoury option, try <a href={withBase("/goat-milk-paneer")}>goat milk paneer</a>.</p>
@@ -110,6 +112,5 @@ const sources = [
     <p>Follow the use-by and storage instructions for your batch. Refrigerate promptly at 4°C or below. For pickup trips and bottles left on the counter, see <a href={withBase("/journal/how-to-store-fresh-goat-milk#room-temperature")}>How long does goat milk last out of the fridge?</a></p>
   </section>
 
-  <Sources items={sources} collapsible />
-  <ArticleCta placement="end" label="Order goat milk online" />
+  <Sources slot="sources" items={sources} collapsible />
 </ArticleLayout>

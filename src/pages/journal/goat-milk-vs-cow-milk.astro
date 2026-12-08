@@ -103,8 +103,7 @@ const sources = {
     <p>To <a href={withBase("/fresh-goat-milk")}>buy goat milk in Pune</a>, see current pack prices and ordering options, or check <a href={withBase("/delivery-areas")}>delivery coverage in Pune and PCMC</a>. Our <a href={withBase("/journal/goat-milk-near-me-pune")}>Pune buying guide</a> covers local delivery and pickup.</p>
   </section>
 
-  <ArticleCta placement="end" label="Order goat milk online" />
-  <Sources items={Object.values(sources)} collapsible />
+  <Sources slot="sources" items={Object.values(sources)} collapsible />
 </ArticleLayout>
 
 <style>

@@ -358,6 +358,7 @@ const fallback = whatsappUrl(whatsAppOnly
         result.textContent = "";
       } else void updateDeliveryEligibility();
     });
+    const packOptions = [...form.querySelectorAll<HTMLInputElement>('input[name="pack"]')];
     const initialPlan = new URLSearchParams(window.location.search);
     if (initialPlan.get("subscription") === "1") {
       form.querySelector<HTMLInputElement>("#trial-subscription")!.checked = true;
@@ -365,11 +366,14 @@ const fallback = whatsappUrl(whatsAppOnly
       const frequency = subscriptionFrequencies.find(value => value.id === initialPlan.get("frequency"));
       if (size) sizeSelect.value = String(size);
       if (frequency) frequencySelect.value = frequency.id;
+    } else {
+      const initialPack = trialPacks.find(pack => String(pack.ml) === initialPlan.get("pack"));
+      const option = packOptions.find(option => option.value === initialPack?.size);
+      if (option) option.checked = true;
     }
     syncPrice();
 
     const orderPanel = form.closest("section");
-    const packOptions = [...form.querySelectorAll<HTMLInputElement>('input[name="pack"]')];
     document.querySelectorAll<HTMLAnchorElement>("[data-trial-pack], [data-trial-pin], [data-trial-focus-pack]").forEach((link) => {
       link.addEventListener("click", (event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

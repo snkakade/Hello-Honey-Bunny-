@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "./BaseLayout.astro";
+import ArticleMilkPacks from "../components/ArticleMilkPacks.astro";
 import Breadcrumbs from "../components/Breadcrumbs.astro";
 import { articleSchema, breadcrumbSchema } from "../utils/schema";
 import type { ArticleSummary } from "../data/articles";
@@ -17,9 +18,10 @@ const crumbs = [{ name: "Home", path: "/" }, { name: "Journal", path: "/journal"
           <p class="eyebrow">{article.topic}</p>
           <h1>{h1}</h1>
           <p class="lede">{article.description}</p>
-          <slot name="hero-actions">
-            <a class="button button-secondary journal-hero-action" href="#article-reading" data-analytics-location="journal_article_intro" data-analytics-label="Read the guide">Read the guide <span aria-hidden="true">↓</span></a>
-          </slot>
+          <div class="journal-hero-actions">
+            <slot name="hero-actions" />
+            <a class="text-link" href="#article-reading">Read the guide <span aria-hidden="true">↓</span></a>
+          </div>
           <div class="article-byline">
             <span>Written by Hello Honey Bunny</span>
             <time datetime={article.datePublished}>Published {article.displayDate}</time>
@@ -28,7 +30,11 @@ const crumbs = [{ name: "Home", path: "/" }, { name: "Journal", path: "/journal"
         </div>
         <img class="journal-hero-art" src={article.image} width={article.imageWidth} height={article.imageHeight} alt={article.imageAlt} fetchpriority="high" decoding="async" />
       </header>
-      <div class="article-body narrow" id="article-reading" tabindex="-1"><slot /></div>
+      <div class="article-body narrow" id="article-reading" tabindex="-1">
+        <slot />
+        <ArticleMilkPacks />
+        <slot name="sources" />
+      </div>
     </article>
   </main>
 </BaseLayout>

@@ -1,0 +1,82 @@
+---
+import { Image } from "astro:assets";
+import milkPacks from "../assets/images/trial-milk-packs.webp";
+import { withBase } from "../config/site";
+import { formatTrialPrice, trialPacks } from "../data/trial";
+---
+
+<section class="article-milk-packs" aria-labelledby="article-milk-title">
+  <div class="milk-packs-intro">
+    <Image src={milkPacks} width={160} alt="" loading="lazy" decoding="async" />
+    <div>
+      <h2 id="article-milk-title">Shop fresh goat milk</h2>
+      <p>Try a single pack in Pune or nearby PCMC. We confirm batch availability, final price and delivery or pickup before accepting your order.</p>
+    </div>
+  </div>
+  <p class="milk-packs-hint" id="article-milk-hint">Swipe or use the arrow keys to see both packs.</p>
+  <ul class="milk-packs-track" tabindex="0" aria-label="Fresh goat milk packs" aria-describedby="article-milk-hint">
+    {trialPacks.map(pack => (
+      <li class="milk-pack">
+        <h3>{pack.size}</h3>
+        <p><strong>{formatTrialPrice(pack.price * 100)}</strong> before delivery</p>
+        <a class="button button-primary" href={withBase(`/fresh-goat-milk?pack=${pack.ml}#trial-request`)} data-analytics-location="journal_article_pack_carousel" data-analytics-label={`Check availability for ${pack.size}`}>Choose {pack.size}</a>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<style>
+  .article-milk-packs {
+    padding: clamp(1rem, 4vw, 2rem);
+    background: var(--cream);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .milk-packs-intro {
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .9rem;
+    margin-bottom: 1rem;
+  }
+
+  .milk-packs-intro img {
+    width: clamp(3rem, 12vw, 6rem);
+    height: auto;
+    border-radius: var(--radius-sm);
+  }
+
+  .milk-packs-intro h2 { margin: 0 0 .35rem; font-size: clamp(1.65rem, 4vw, 2.45rem); }
+  .milk-packs-intro p, .milk-packs-hint, .milk-pack p { margin: 0; font-size: .9rem; line-height: 1.5; }
+  .milk-packs-hint { margin-bottom: .45rem; color: var(--muted); }
+
+  .milk-packs-track {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 85%;
+    gap: .75rem;
+    margin: 0;
+    padding: .25rem .25rem .65rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: .25rem;
+    list-style: none;
+  }
+
+  .milk-pack {
+    padding: .85rem;
+    background: var(--milk);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    scroll-snap-align: start;
+  }
+
+  .milk-pack h3 { margin: 0 0 .2rem; font-size: 1.55rem; }
+  .milk-pack .button { width: 100%; margin-top: .75rem; min-height: 44px; box-shadow: none; }
+
+  @media (min-width: 580px) {
+    .milk-packs-hint { display: none; }
+    .milk-packs-track { grid-auto-columns: minmax(0, 1fr); }
+  }
+</style>

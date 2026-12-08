@@ -46,6 +46,9 @@ test("published journal articles expose visible authorship, sources where requir
     const schemas = (await page.locator("script[type='application/ld+json']").allTextContents()).map((item) => JSON.parse(item));
     expect(schemas.some((item) => item["@type"] === "Article" && item.mainEntityOfPage === `https://hellohoneybunny.com${route}`), route).toBeTruthy();
     await expect(page.locator("main")).not.toContainText("Reviewed by");
+    const packs = page.getByRole("region", { name: "Shop fresh goat milk" });
+    await expect(packs.getByRole("link", { name: "Choose 500 ml" })).toHaveAttribute("href", "/fresh-goat-milk?pack=500#trial-request");
+    await expect(packs.getByRole("link", { name: "Choose 1 litre" })).toHaveAttribute("href", "/fresh-goat-milk?pack=1000#trial-request");
   }
   await page.goto("/journal/goat-milk-benefits-nutrition");
   await expect(page.locator(".article-sources")).toContainText("Sources and further reading");
@@ -462,25 +465,23 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
   await page.goto(guide + "?utm_source=fixture&utm_medium=organic&private=discarded");
   const checkout = "/fresh-goat-milk#trial-request";
   const checkoutLinks = page.locator(`main a[href="${checkout}"]`);
-  await expect(checkoutLinks).toHaveCount(3);
-  await expect(checkoutLinks).toHaveText([/Try one pack/, /Browse pack options/, /Buy Now/]);
-  await expect(page.locator("main")).not.toContainText(/₹265|₹400|Choose a pack and check your delivery PIN code/);
-  const buyNow = page.getByRole("link", { name: "Buy Now", exact: true });
-  await expect(buyNow).toHaveAttribute("href", "/fresh-goat-milk#trial-request");
-  await buyNow.evaluate(el => el.addEventListener("click", event => event.preventDefault(), { once: true }));
-  await buyNow.click();
+  await expect(checkoutLinks).toHaveText([/Try one pack/, /Browse pack options/]);
+  const choosePack = page.getByRole("link", { name: "Choose 1 litre", exact: true });
+  await choosePack.evaluate(el => el.addEventListener("click", event => event.preventDefault(), { once: true }));
+  await choosePack.click();
   const events = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(entry => entry[0] === "event").map(entry => Array.from(entry)));
   for (const name of ["internal_link_click", "order_flow_enter"]) {
     expect(events.find(entry => entry[1] === name)[2]).toMatchObject({
-      placement: "journal_pickup_delivery_buy", content_group: "journal",
+      placement: "journal_article_pack_carousel", content_group: "journal",
       destination_path: "/fresh-goat-milk",
       page_location: expect.stringContaining("utm_source=fixture&utm_medium=organic")
     });
   }
   expect(JSON.stringify(events)).not.toContain("private=discarded");
-  await buyNow.click();
-  await expect(page).toHaveURL(/fresh-goat-milk#trial-request$/);
+  await choosePack.click();
+  await expect(page).toHaveURL(/fresh-goat-milk\?pack=1000#trial-request$/);
   await expect(page.getByRole("heading", { name: "Order fresh goat milk" })).toBeAttached();
+  await expect(page.getByRole("radio", { name: "1 litre" })).toBeChecked();
 });
 
 test("landing analytics reports funnel steps without leaking entered PINs or URL fields", async ({ page }) => {
