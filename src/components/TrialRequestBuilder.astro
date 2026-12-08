@@ -592,6 +592,7 @@ const fallback = whatsappUrl(whatsAppOnly
   .trial-order .button[hidden] { display: none; }
   .trial-order .button:focus-visible { outline-color: var(--milk); }
   .trial-reassurance { margin: .65rem 0 0; font-size: .8rem; line-height: 1.45; }
+  .trial-order:not([data-order-mode="whatsapp"]):not(:has(#trial-subscription:checked)) .trial-reassurance { display: none; }
   .trial-subscription-fallback { display: inline-flex; align-items: center; min-height: 44px; font-size: .8rem; }
 
   .trial-order:has(> :global(.checkout-panel:not([hidden]))) > h2 {
