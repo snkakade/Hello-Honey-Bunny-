@@ -339,7 +339,8 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
   expect(await page.evaluate(() => window.copiedLocation)).toBe("12 Test Road, Pune");
   const successEvents = await page.evaluate(() => (window.hhbGoogleLayer ?? window.dataLayer).filter(e => e[0] === "event").map(e => Array.from(e)));
   const events = [...checkoutEvents, ...successEvents];
-  expect(events.map(entry => entry[1])).toEqual(["add_to_cart", "begin_checkout", "purchase"]);
+  expect(checkoutEvents.map(entry => entry[1])).toEqual(["page_view", "add_to_cart", "begin_checkout"]);
+  expect(successEvents.map(entry => entry[1])).toEqual(["purchase"]);
   expect(events.find(entry => entry[1] === "begin_checkout")[2]).toMatchObject({ click_text: "Pay Now" });
   expect(events.find(entry => entry[1] === "purchase")[2]).toMatchObject({
     shipping: 0, transaction_id: "fixture", razorpay_order_id: "order_verified", razorpay_payment_id: "pay_verified"

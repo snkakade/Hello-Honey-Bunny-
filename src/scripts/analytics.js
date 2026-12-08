@@ -97,7 +97,10 @@ if (analytics) {
     "/delivery-areas": "delivery",
     "/for-chefs-and-retailers": "business"
   };
-  const pageGroup = groups[pagePath.replace(/^\/Hello-Honey-Bunny-/, "") || "/"] || (pagePath.startsWith("/journal") ? "journal" : "information");
+  const routePath = pagePath.replace(/^\/Hello-Honey-Bunny-/, "") || "/";
+  const pageGroup = groups[routePath] || (pagePath.startsWith("/journal") ? "journal" : "information");
+  const isBuyingFlow = pageGroup === "buying_landing";
+  const recordsPageView = !isBuyingFlow || routePath === "/try-fresh-goat-milk-in-pune";
   window.gtag("config", analytics.measurementId, {
     ...context(), send_page_view: false, allow_google_signals: true,
     allow_ad_personalization_signals: choices?.personalization === true
@@ -105,15 +108,16 @@ if (analytics) {
 
   const track = (name, parameters = {}) => {
     if (choices?.analytics !== true || typeof window.gtag !== "function") return false;
-    if (pageGroup === "buying_landing" && !checkoutEvents.has(name)) return false;
+    const ecommerceEvent = checkoutEvents.has(name);
+    if (isBuyingFlow && !ecommerceEvent && !(recordsPageView && name === "page_view")) return false;
     const clean = Object.fromEntries(Object.entries(parameters).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     // In checkout, placement refers to the ad. Keep the position of the site element separately.
-    if (pageGroup === "buying_landing" && Object.hasOwn(clean, "placement")) {
+    if (isBuyingFlow && Object.hasOwn(clean, "placement")) {
       clean.element_placement = clean.placement;
       delete clean.placement;
     }
     const event = { ...clean, ...context(), page_path: pagePath, content_group: pageGroup };
-    if (analytics.separateEcommerce) {
+    if (analytics.separateEcommerce && ecommerceEvent) {
       const { send_to, event_callback, ...tagData } = event;
       const { value, currency, items, coupon, shipping_tier, payment_type, shipping, transaction_id, ...details } = tagData;
       const ecommerce = Object.fromEntries(Object.entries({
@@ -125,7 +129,7 @@ if (analytics) {
         ...(Object.keys(clickIds).length ? { ad_click_ids: clickIds } : {}) });
     }
     window.gtag("event", name, { ...event,
-      ...(checkoutEvents.has(name) ? { send_to: analytics.measurementId } : {}) });
+      ...(ecommerceEvent || isBuyingFlow ? { send_to: analytics.measurementId } : {}) });
     return true;
   };
   window.hhbTrack = track;
@@ -313,11 +317,11 @@ if (analytics) {
 
   function syncMeasurement() {
     startGoogleTags();
-    if (pageGroup === "buying_landing") return;
+    if (choices?.analytics === true && recordsPageView && !pageRecorded) {
+      pageRecorded = track("page_view", { element_type: "page" });
+    }
+    if (isBuyingFlow) return;
     if (choices?.analytics === true) {
-      if (!pageRecorded) {
-        pageRecorded = track("page_view", { element_type: "page" });
-      }
       sections.forEach(section => observer?.observe(section));
     } else {
       observer?.disconnect();

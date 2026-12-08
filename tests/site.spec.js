@@ -448,9 +448,10 @@ test("Google tag uses Consent Mode v2 and never treats a handoff as a confirmed 
   await page.getByRole("button", { name: "Save choices" }).click();
   // A new paid landing visit with Advertising consent retains the click ID in the sanitized URL.
   await page.reload();
-  const paidConfig = await page.evaluate(() => Array.from((window.hhbGoogleLayer ?? window.dataLayer).find(entry => entry[0] === "config") ?? []));
-  expect(paidConfig[2].page_location).toContain(`gclid=${longClickId}`);
-  expect(paidConfig[2].page_location).not.toContain("411008");
+  const paidViews = await page.evaluate(() => window.hhbGoogleLayer.filter(entry => entry[0] === "event" && entry[1] === "page_view").map(entry => entry[2]));
+  expect(paidViews).toHaveLength(1);
+  expect(paidViews[0].page_location).toContain(`gclid=${longClickId}`);
+  expect(paidViews[0].page_location).not.toContain("411008");
 
 });
 
@@ -507,6 +508,12 @@ test("buying landing omits browsing and WhatsApp events while preserving checkou
   await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
   const attribution = await page.evaluate(() => window.hhbAnalytics.checkoutOrderAttribution());
   expect(attribution.campaign).toEqual({ utm_source: "example", utm_campaign: "launch" });
+  const eventsAfterConsent = await page.evaluate(() => window.hhbGoogleLayer.filter(entry => entry[0] === "event").map(entry => [entry[1], entry[2]]));
+  expect(eventsAfterConsent).toEqual([["page_view", expect.objectContaining({
+    content_group: "buying_landing",
+    page_location: expect.stringContaining("utm_source=example&utm_campaign=launch")
+  })]]);
+  expect(JSON.stringify(eventsAfterConsent)).not.toMatch(/411008|hidden@example.com|click_Id-example/);
   const events = [];
   await page.exposeFunction("captureBuyingEvent", event => events.push(event));
   await page.evaluate(() => {
