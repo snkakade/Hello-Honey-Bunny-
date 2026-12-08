@@ -86,13 +86,21 @@ const actions = [
                 <button id="dispatch-copy-ref" class="desk-button desk-plain" type="button">Copy reference</button>
               </div>
             </div>
-            <span id="dispatch-payment" class="desk-badge"></span>
+            <div class="desk-order-indicators">
+              <span id="dispatch-payment" class="desk-badge"></span>
+              <div id="dispatch-timer" class="desk-timer" hidden>
+                <span id="dispatch-timer-label">Time since order</span>
+                <time id="dispatch-elapsed"></time>
+              </div>
+            </div>
           </div>
 
           <div class="desk-overview">
             <section class="desk-packing" aria-labelledby="dispatch-packing-title">
               <h3 id="dispatch-packing-title">What to pack</h3>
               <ul id="dispatch-order-items" role="list"></ul>
+              <p id="dispatch-destination" hidden></p>
+              <details id="dispatch-packed-items" hidden><summary>Packed items</summary></details>
             </section>
             <section class="desk-fulfilment" aria-labelledby="dispatch-fulfilment-title">
               <h3 id="dispatch-fulfilment-title" class="desk-visually-hidden">Fulfilment details</h3>
@@ -107,7 +115,7 @@ const actions = [
 
           <section id="dispatch-next" class="desk-next" aria-labelledby="dispatch-next-title">
             <div>
-              <h3 id="dispatch-next-title">Order actions</h3>
+              <h3 id="dispatch-next-title">Next step</h3>
               <p id="dispatch-action-hint"></p>
             </div>
             <button id="dispatch-claim" class="desk-button desk-primary" type="button" hidden>Take this order</button>
@@ -222,7 +230,10 @@ const actions = [
   .desk-empty { display: grid; gap: .6rem; justify-items: center; text-align: center; padding: clamp(2.1rem, 7vw, 6rem) .5rem; }
   .desk-empty p { color: var(--muted); }
   .desk-order-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .5rem .8rem; }
-  .desk-order-top > .desk-badge { margin-top: .2rem; }
+  .desk-order-indicators { display: grid; justify-items: end; gap: .35rem; margin-inline-start: auto; }
+  .desk-timer { display: grid; padding: .3rem .58rem; text-align: right; color: var(--forest-deep); background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .desk-timer span { font-size: .72rem; }
+  .desk-timer time { font-weight: 750; font-variant-numeric: tabular-nums; }
   .desk-order-heading { flex: 1; min-width: 0; }
   .desk-order-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .6rem; overflow-wrap: anywhere; }
   #dispatch-details { display: grid; gap: 1rem; }
@@ -230,6 +241,7 @@ const actions = [
   .dispatch-page .desk-packing, .dispatch-page .desk-fulfilment { gap: .35rem; padding: .7rem .85rem; }
   .desk-packing { align-content: start; background: var(--cream); }
   .desk-fulfilment { border-top: 1px solid var(--line); }
+  #dispatch-destination { overflow-wrap: anywhere; }
   #dispatch-order-items { display: grid; gap: .3rem; font-weight: 650; }
   .desk-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem .65rem; }
   .desk-facts dd { margin: .03rem 0 0; overflow-wrap: anywhere; }
@@ -348,7 +360,7 @@ const actions = [
     READY:"Ready for pickup", DELIVERED:"Completed handover",
     CUSTOMER_NOTIFIED:"Contacted customer",
     RETURN_BOTTLES:"Recorded returned bottles", REFUND_REVIEW:"Requested refund review",
-    WAITING:"To pack", OUT_FOR_DELIVERY:"Out for delivery", FAILED_DELIVERY:"Needs follow-up", DISPATCHED:"Out for delivery",
+    CANCELLED:"Cancelled", WAITING:"To pack", OUT_FOR_DELIVERY:"Out for delivery", FAILED_DELIVERY:"Needs follow-up", DISPATCHED:"Out for delivery",
     FAILED:"Needs follow-up",
     REQUESTED:"Needs confirmation", CONFIRMED:"Confirmed", CAPTURED:"Paid", PARTIALLY_REFUNDED:"Partly refunded", REFUNDED:"Refunded",
     upi:"UPI", card:"Card", netbanking:"Net banking", wallet:"Wallet", emi:"EMI", paylater:"Pay later", cardless_emi:"Cardless EMI",
@@ -363,6 +375,58 @@ const actions = [
     result.textContent = text;
     result.toggleAttribute("data-error", error);
   };
+
+  type Timing = {
+    startedAt: number | null; startedFrom: "order" | "payment"; endedAt: number | null;
+    endStatus: "delivered" | "cancelled" | null; serverNow: number;
+  };
+  const timer = select("#dispatch-timer");
+  const elapsed = select<HTMLTimeElement>("#dispatch-elapsed");
+  let clock: number | undefined;
+  let timing: Timing | undefined;
+
+  function showTimer(next?: Timing) {
+    window.clearInterval(clock);
+    timing = next;
+    const start = next?.startedAt;
+    timer.hidden = !start;
+    if (!next || !start) return;
+    const startedFrom = next.startedFrom === "order" ? "order" : "payment";
+    select("#dispatch-timer-label").textContent = next.endStatus === "delivered" ? "Time to handover"
+      : next.endStatus === "cancelled" ? "Time to cancellation" : `Time since ${startedFrom}`;
+    if (next.endStatus) timer.title = `Measured from ${startedFrom}`;
+    else timer.removeAttribute("title");
+    const origin = performance.now();
+    let checkedAt = origin;
+    const tick = () => {
+      const now = performance.now();
+      const end = next.endStatus ? next.endedAt : next.serverNow + (now - origin) / 1000;
+      if (end === null) {
+        elapsed.textContent = "Time unavailable";
+        elapsed.removeAttribute("datetime");
+        return;
+      }
+      const seconds = Math.max(0, Math.floor(end - start));
+      const days = Math.floor(seconds / 86400);
+      const hours = Math.floor(seconds / 3600) % 24;
+      const minutes = Math.floor(seconds / 60) % 60;
+      const remainder = seconds % 60;
+      elapsed.dateTime = `P${days}DT${hours}H${minutes}M${remainder}S`;
+      const display = [hours, minutes, remainder].map(value => String(value).padStart(2, "0")).join(":");
+      elapsed.textContent = days ? `${days}d ${display}` : display;
+      if (!next.endStatus && !busy && now - checkedAt >= 30000 && !document.hidden) {
+        checkedAt = now;
+        const requestedOrder = activeReference;
+        void send({ reference: requestedOrder, action: "TIMING" }).then((latest: Timing) => {
+          if (timing !== next || activeReference !== requestedOrder) return;
+          showTimer(latest);
+          if (latest.endStatus) void openOrder(requestedOrder);
+        }).catch(() => {});
+      }
+    };
+    tick();
+    if (!next.endStatus) clock = window.setInterval(tick, 1000);
+  }
 
   function showFields() {
     const action = actionField.value;
@@ -380,12 +444,13 @@ const actions = [
 
   function clearWork() {
     activeReference = "";
+    showTimer();
     details.hidden = true;
     empty.hidden = false;
     form.hidden = true;
     claimButton.hidden = true;
     for (const id of ["order", "payment", "stage", "owner", "name", "email", "address", "phone", "history",
-      "method", "time", "total", "payment-method", "paid-at", "payment-id", "order-items", "action-hint"]) {
+      "destination", "method", "time", "total", "payment-method", "paid-at", "payment-id", "order-items", "action-hint"]) {
       select(`#dispatch-${id}`).textContent = "";
     }
     select("#dispatch-short-ref").textContent = "";
@@ -534,12 +599,14 @@ const actions = [
 
   function renderOrder(data: {
     details: { reference: string; payment: string; stage: string; fulfilment?: string; method?: string; handoverAt?: number }, owner?: string, address?: string, recipient?: string,
-    customerName?: string | null, customerEmail?: string | null,
+    customerName?: string | null, customerEmail?: string | null, pickupAddress?: string; timing?: Timing;
     orderItems?: { productId: string; packMl: number | null; quantity: number }[],
     payment?: { id: string; amount_paise: number; captured_at: number; method: string | null } | null,
     body: string, updates?: { kind: string; actor: string; created_at: number }[]
   }) {
     activeReference = data.details.reference;
+    form.reset();
+    showTimer(data.timing);
     const method = friendly(data.details.method);
     const delivery = data.details.method === "delivery";
     const capture = data.details.payment === "CAPTURED";
@@ -548,7 +615,7 @@ const actions = [
     select("#dispatch-order").textContent = data.customerName || (delivery ? "Delivery order" : method || "Order details");
     select("#dispatch-short-ref").textContent = `Order #${shortReference(activeReference)}`;
     select("#dispatch-payment").textContent = friendly(data.details.payment);
-    select("#dispatch-stage").textContent = friendly(data.details.fulfilment === "REQUESTED" ? "REQUESTED" : stage);
+    select("#dispatch-stage").textContent = friendly(["REQUESTED", "CANCELLED"].includes(data.details.fulfilment ?? "") ? data.details.fulfilment : stage);
     select("#dispatch-owner").textContent = data.owner ? staffName(data.owner) : "Unassigned";
     const isMine = data.owner === signedInActor;
     form.hidden = !isMine;
@@ -565,15 +632,22 @@ const actions = [
     for (const option of actionField.options) {
       if (option.value) option.hidden = option.disabled = !allowed.has(option.value);
     }
-    select("#dispatch-action-hint").textContent = !data.owner ? "Take this order to start making updates."
-      : !isMine ? `This order is assigned to ${staffName(data.owner)}.`
-      : data.details.fulfilment === "REQUESTED" ? "Confirm availability before preparing this order."
-      : allowed.has("SCHEDULE") && !data.details.handoverAt ? "Set the handover time once you’ve confirmed it."
-      : allowed.has("PACKED") ? "Mark the order packed when it is ready."
-      : allowed.has("DISPATCHED") ? "Mark the order out for delivery when it leaves."
-      : allowed.has("READY") ? "Mark the order ready when the customer or driver can collect it."
-      : allowed.has("DELIVERED") ? "Complete the handover once the customer or driver has received it."
-      : "";
+    const next = !data.owner ? { action: "", hint: "Take this order so the team knows who’s handling it." }
+      : !isMine ? { action: "", hint: `This order is assigned to ${staffName(data.owner)}.` }
+      : data.details.fulfilment === "CANCELLED" ? { action: "", hint: "Order cancelled. No handover is needed." }
+      : data.details.fulfilment === "REQUESTED" ? { action: "", hint: "Confirm stock and timing before preparing this order." }
+      : allowed.has("PACKED") ? { action: "PACKED", hint: "Pack the items above, then mark the order packed." }
+      : stage === "PACKED" && allowed.has("SCHEDULE") && !data.details.handoverAt
+        ? { action: "SCHEDULE", hint: `Confirm the ${delivery ? "delivery" : "pickup"} time with the customer, then enter it here.` }
+      : allowed.has("DISPATCHED") ? { action: "DISPATCHED", hint: "Send the order to the address above. Mark it out for delivery when the driver leaves." }
+      : allowed.has("READY") ? { action: "READY", hint: "Mark the order ready when it can be collected, then contact the customer." }
+      : allowed.has("DELIVERED") ? { action: "DELIVERED", hint: "Mark the handover complete once the customer or driver has received the order." }
+      : stage === "DELIVERED" ? { action: "", hint: "Handover complete. Record any returned bottles below if applicable." }
+      : stage === "FAILED" ? { action: "", hint: "Contact the customer to agree on the next step, then record that you contacted them." }
+      : { action: "", hint: "" };
+    actionField.value = next.action;
+    showFields();
+    select("#dispatch-action-hint").textContent = next.hint;
     select("#dispatch-name").textContent = data.customerName ?? "Not provided";
     select("#dispatch-email").textContent = data.customerEmail ?? "Not provided";
     select("#dispatch-phone").textContent = data.recipient ?? "Unavailable";
@@ -585,6 +659,17 @@ const actions = [
     select("#dispatch-paid-at").textContent = data.payment?.captured_at ? timestamp.format(data.payment.captured_at * 1000) : "Not recorded";
     select("#dispatch-payment-id").textContent = data.payment?.id ?? "Not recorded";
     const packing = select("#dispatch-order-items");
+    const destination = select("#dispatch-destination");
+    const packed = ["PACKED", "DISPATCHED", "READY", "DELIVERED", "FAILED"].includes(stage);
+    select("#dispatch-packing-title").textContent = packed ? (delivery ? "Where to deliver" : "Where to collect") : "What to pack";
+    destination.hidden = !packed;
+    destination.textContent = packed ? (delivery ? data.address || "Delivery address unavailable. Contact the customer."
+      : data.pickupAddress || "Confirm the collection location with the order desk.") : "";
+    const packedItems = select<HTMLDetailsElement>("#dispatch-packed-items");
+    packedItems.hidden = !packed;
+    packedItems.open = false;
+    if (packed) packedItems.append(packing);
+    else destination.before(packing);
     packing.replaceChildren();
     for (const item of data.orderItems ?? []) {
       const row = document.createElement("li");
@@ -641,8 +726,6 @@ const actions = [
     }
     await runTask("Opening the order…", async () => {
       renderOrder(await send({ reference: id }));
-      form.reset();
-      showFields();
       setOrderLink(activeReference);
       reference.value = "";
       report("");
@@ -714,8 +797,6 @@ const actions = [
     if (!activeReference) return;
     await runTask(action === "CLAIM" ? "Taking the order…" : "Saving the update…", async () => {
       renderOrder(await send({ reference: activeReference, action, note }));
-      form.reset();
-      showFields();
       await loadQueue().catch(() => {});
       if (workspace.hidden) {
         report("Your session ended. Sign in again to check the order.");

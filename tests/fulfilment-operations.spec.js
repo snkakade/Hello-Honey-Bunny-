@@ -208,6 +208,54 @@ test("mobile staff can filter the queue, claim an order and return to the queue"
   await expect(page.locator("#dispatch-list-items")).toContainText("1 × 1 litre");
 });
 
+test("dispatch guides packing, delivery and handover, then freezes the timer", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-09T06:00:00Z") });
+  const serverNow = Math.floor(Date.now() / 1000);
+  let stage = "WAITING";
+  let handoverAt;
+  let endedAt = null;
+  await page.route("**/api/admin/dispatch", route => {
+    const { action, note } = route.request().postDataJSON();
+    if (action === "SESSION") return route.fulfill({ json: { actor: "SK" } });
+    if (action === "QUEUE") return route.fulfill({ json: { orders: [], exceptions: [] } });
+    if (action === "SCHEDULE") handoverAt = Date.parse(note.replace(" ", "T") + ":00+05:30") / 1000;
+    else if (action) stage = action;
+    if (stage === "DELIVERED") endedAt ??= serverNow;
+    return route.fulfill({ json: {
+      details: { reference: "fixture-delivery", payment: "CAPTURED", stage, method: "delivery", handoverAt,
+        fulfilment: stage === "DISPATCHED" ? "OUT_FOR_DELIVERY" : stage === "DELIVERED" ? "DELIVERED" : "CONFIRMED" },
+      address: "Fixture delivery address", owner: "SK", body: "", orderItems: [{ packMl: 500, quantity: 1 }],
+      timing: { serverNow, startedAt: serverNow - 3600, startedFrom: "order", endedAt,
+        endStatus: endedAt ? "delivered" : null }
+    } });
+  });
+  await page.goto("/staff-dispatch#fixture-delivery");
+  const update = page.getByLabel("Order update");
+  const save = page.getByRole("button", { name: "Save update" });
+  const elapsed = page.locator("#dispatch-elapsed");
+  await expect(page.getByRole("heading", { name: "What to pack" })).toBeVisible();
+  await expect(update).toHaveValue("PACKED");
+  await expect(elapsed).toHaveText("01:00:00");
+  await page.clock.runFor(2000);
+  await expect(elapsed).toHaveText(/01:00:0[2-9]/);
+  await save.click();
+  await expect(page.getByRole("heading", { name: "Where to deliver" })).toBeVisible();
+  await expect(page.locator("#dispatch-destination")).toHaveText("Fixture delivery address");
+  await page.getByText("Packed items", { exact: true }).click();
+  await expect(page.locator("#dispatch-order-items")).toBeVisible();
+  await expect(update).toHaveValue("SCHEDULE");
+  await page.getByLabel("Date", { exact: true }).fill("2030-01-02");
+  await page.getByLabel("Time", { exact: true }).fill("15:30");
+  await save.click();
+  await expect(update).toHaveValue("DISPATCHED");
+  await save.click();
+  await expect(update).toHaveValue("DELIVERED");
+  await save.click();
+  await expect(page.locator("#dispatch-timer-label")).toHaveText("Time to handover");
+  await page.clock.runFor(5000);
+  await expect(elapsed).toHaveText("01:00:00");
+});
+
 test("staff dispatch sessions require a valid key, stay scoped to dispatch and bind the staff name", async () => {
   const fixture = database();
   checkout(fixture);
@@ -251,6 +299,14 @@ test("staff dispatch sessions require a valid key, stay scoped to dispatch and b
       orderItems: [{ productId: "MILK-500", packMl: 500, quantity: 1 }],
       payment: { id: "pay_fixture", amount_paise: 26500, captured_at: 1893588000, method: "upi" }
     });
+    const timingRequest = { ...orderRequest, action: "TIMING" };
+    expect((await request(timingRequest)).status).toBe(401);
+    expect(await (await request(timingRequest, auth)).json()).toMatchObject({
+      startedAt: 1893588000, startedFrom: "payment", endedAt: null, endStatus: null
+    });
+    const placedAt = Math.floor(Date.now() / 1000) - 3600;
+    fixture.insert("UPDATE checkout_requests SET snapshot=json_set(snapshot,'$.checkoutContact.submittedAt',?) WHERE id=?", placedAt, "request-fixture");
+    expect(await (await request(timingRequest, auth)).json()).toMatchObject({ startedAt: placedAt, startedFrom: "order" });
     const { body: paymentSummary } = await (await request(orderRequest, auth)).json();
     expect(paymentSummary).toContain("1 × Fresh goat milk (500 ml)");
     expect(paymentSummary).toMatch(/Total paid: ₹265\.00/);
@@ -259,6 +315,12 @@ test("staff dispatch sessions require a valid key, stay scoped to dispatch and b
     const action = await request({ reference: "request-fixture", action: "CLAIM", actor: "SK", note: "" }, auth);
     expect(action.status).toBe(200);
     expect((await action.json()).owner).toBe("MW");
+    fixture.insert("UPDATE orders SET payment_status='REFUNDED' WHERE id='order-fixture'");
+    const cancelled = await (await request(timingRequest, auth)).json();
+    expect(cancelled).toMatchObject({ endStatus: "cancelled", endedAt: expect.any(Number) });
+    fixture.insert("UPDATE fulfilment_work SET updated_at=? WHERE order_id='order-fixture'", cancelled.endedAt - 10);
+    expect((await request({ ...orderRequest, action: "CUSTOMER_NOTIFIED", note: "" }, auth)).status).toBe(200);
+    expect(await (await request(timingRequest, auth)).json()).toMatchObject({ endedAt: cancelled.endedAt - 10 });
     expect((await request({ action: "LOCK" }, auth)).headers.get("set-cookie")).toContain("Max-Age=0");
     for (let i = 0; i < 5; i++) {
       expect((await request({ action: "UNLOCK", actor: "KS" }, { Authorization: "Bearer 0000000" })).status).toBe(401);

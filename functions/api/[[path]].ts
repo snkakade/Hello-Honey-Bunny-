@@ -1,5 +1,5 @@
 import { workbookBridge, type BridgeEnv } from "../../src/server/commerce/workbook-bridge";
-import { allowDispatchLogin, applyDispatchAction, clearDispatchSession, createDispatchSession, dispatchCredentials, dispatchMessage, dispatchOrder, dispatchOrderPayment, dispatchSessionActor, isDispatchStaff, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
+import { allowDispatchLogin, applyDispatchAction, clearDispatchSession, createDispatchSession, dispatchCredentials, dispatchMessage, dispatchOrder, dispatchOrderPayment, dispatchSessionActor, dispatchTiming, isDispatchStaff, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
 import { deliverDispatchNotifications, scanDispatchExceptions, type NotificationEnv } from "../../src/server/commerce/dispatch-notifications";
 import { acknowledgeBrowserPurchase, claimOrderBrowserPurchase, deliverCheckoutConversions, hasServerMeasurement, storeCheckoutAttribution } from "../../src/server/commerce/checkout-measurement";
 import { deliveryRoutes } from "../../src/data/deliveryRoutes";
@@ -293,6 +293,10 @@ async function handle(request: Request, env: Env) {
         return json({orders:orders.results,exceptions:exceptions.results});
       }
       if (typeof reference !== "string" || !internalId.test(reference)) return bad();
+      if (action === "TIMING") {
+        const order = await dispatchOrder(db, reference);
+        return order?.stage ? json(dispatchTiming(order)) : json({ error: "Paid order unavailable." }, 404);
+      }
       if (action !== undefined) {
         if (typeof action !== "string" || typeof actor !== "string" || typeof note !== "string") return bad();
         const result = await applyDispatchAction(db,reference,action,actor,note);
@@ -305,22 +309,22 @@ async function handle(request: Request, env: Env) {
           WHERE order_id=? AND result='Applied' ORDER BY created_at DESC,rowid DESC LIMIT 12`, order.id).all(),
         statement(db, `SELECT json_extract(snapshot,'$.checkoutContact.name') AS name,
           json_extract(snapshot,'$.checkoutContact.email') AS email,
-          json_extract(snapshot,'$.checkoutContact.firstName') AS firstName,
-          json_extract(snapshot,'$.checkoutContact.submittedAt') AS placedAt
+          json_extract(snapshot,'$.checkoutContact.firstName') AS firstName
           FROM checkout_requests WHERE id=? AND json_valid(snapshot)`, order.request_id)
-          .first<{ name: unknown; email: unknown; firstName: unknown; placedAt: unknown }>(),
+          .first<{ name: unknown; email: unknown; firstName: unknown }>(),
         statement(db, `SELECT i.product_id AS productId, p.pack_ml AS packMl, i.quantity
           FROM order_items i LEFT JOIN products p ON i.product_id=p.id
           WHERE i.order_id=? ORDER BY p.pack_ml, i.product_id`, order.id).all<{ productId: string; packMl: number | null; quantity: number }>(),
         dispatchOrderPayment(db, order, env)
       ]);
+      const timing = dispatchTiming(order);
       return json({ ...dispatchMessage(order, env, {
         firstName: typeof contact?.firstName === "string" ? contact.firstName.trim() : undefined,
-        placedAt: typeof contact?.placedAt === "number" && Number.isSafeInteger(contact.placedAt) && contact.placedAt > 0 && contact.placedAt <= nowSeconds()
-          ? contact.placedAt : undefined,
+        placedAt: timing.startedFrom === "order" ? timing.startedAt ?? undefined : undefined,
         items: orderItems, payment
       }),
-        address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at, updates,
+        address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at, updates, timing,
+        pickupAddress: order.method === "pickup" || order.method === "courier" ? env.PICKUP_ADDRESS?.trim() : undefined,
         customerName: typeof contact?.name === "string" ? contact.name.trim() || null : null,
         customerEmail: typeof contact?.email === "string" ? contact.email.trim() || null : null, orderItems, payment });
     }

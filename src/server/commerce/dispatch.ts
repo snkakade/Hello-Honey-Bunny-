@@ -10,7 +10,10 @@ export type DispatchEnv = {
 
 export const dispatchOrderQuery = `SELECT o.id, o.total_paise, o.provider_order_id, o.payment_status, o.fulfilment_status,
   q.id AS request_id, q.phone, q.address, q.method, q.service_date, q.handover_at, q.product_id,
-  w.owner, w.stage, w.customer_notified_at,
+  w.owner, w.stage, w.customer_notified_at, w.updated_at,
+  CASE WHEN json_valid(q.snapshot) THEN json_extract(q.snapshot,'$.checkoutContact.submittedAt') END AS placed_at,
+  (SELECT MIN(a.created_at) FROM dispatch_actions a
+    WHERE a.order_id=o.id AND a.kind='DELIVERED' AND a.result='Applied') AS delivered_at,
   (SELECT MIN(p.captured_at) FROM payments p WHERE p.order_id=o.id) AS paid_at
   FROM orders o JOIN quotes quote ON quote.id=o.quote_id
   LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id
@@ -22,6 +25,7 @@ type DispatchOrder = {
   method: string | null; service_date: string | null; handover_at: number | null;
   product_id: string | null; owner: string | null; stage: string | null;
   customer_notified_at: number | null; paid_at: number | null;
+  placed_at: number | null; delivered_at: number | null; updated_at: number | null;
 };
 
 const stages: Record<string, { from: string[]; stage: string; status: string }> = {
@@ -35,6 +39,21 @@ const orderKey = /^[a-zA-Z0-9_-]{8,80}$/;
 
 export function dispatchOrder(db: CommerceDb, reference: string) {
   return statement(db, dispatchOrderQuery + " WHERE o.id=? OR q.id=?", reference, reference).first<DispatchOrder>();
+}
+
+export function dispatchTiming(order: DispatchOrder) {
+  const serverNow = nowSeconds();
+  const placedAt = order.placed_at;
+  const fromPlacement = typeof placedAt === "number" && Number.isSafeInteger(placedAt) && placedAt > 0 && placedAt <= serverNow;
+  const endStatus = order.fulfilment_status === "DELIVERED" ? "delivered"
+    : order.fulfilment_status === "CANCELLED" ? "cancelled" : null;
+  return {
+    startedAt: fromPlacement ? placedAt : order.paid_at,
+    startedFrom: fromPlacement ? "order" : "payment",
+    endedAt: endStatus === "delivered" ? order.delivered_at ?? order.updated_at : endStatus ? order.updated_at : null,
+    endStatus,
+    serverNow
+  };
 }
 
 export async function dispatchOrderPayment(db: CommerceDb, order: DispatchOrder, env: Parameters<typeof razorpayConfig>[0]) {
@@ -220,7 +239,9 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
   } else {
     if (order.owner !== actor) return "Choose Take this order before making updates.";
     if (action === "CUSTOMER_NOTIFIED") {
-      change = statement(db, "UPDATE fulfilment_work SET customer_notified_at=?,updated_at=? WHERE order_id=?", now, now, order.id);
+      change = statement(db, `UPDATE fulfilment_work SET customer_notified_at=?,updated_at=CASE
+        WHEN EXISTS(SELECT 1 FROM orders WHERE id=fulfilment_work.order_id AND fulfilment_status IN ('DELIVERED','CANCELLED'))
+        THEN updated_at ELSE ? END WHERE order_id=?`, now, now, order.id);
     } else if (action === "SCHEDULE") {
       const [day,time] = note.trim().split(" ");
       const timestamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(note.trim()) ? Date.parse(`${day}T${time}:00+05:30`) / 1000 : NaN;
