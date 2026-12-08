@@ -12,6 +12,9 @@ type CheckoutContact = { name: string; firstName?: string; lastName?: string; em
 
 const paymentTestCouponHash = "c8241cbe13ead9f8f9c495bf67e648b16c6d48e42de6f20a6b7314e8f87436d5";
 
+// Use a reporting label so analytics never publishes the redeemable test code.
+export const guestCouponLabel = "CHECKOUT_TEST_99";
+
 export async function validGuestCoupon(code: unknown, env: PricingEnv) {
   const hash = env.RAZORPAY_MODE === "test" && env.COMMERCE_ENVIRONMENT !== "production"
     ? env.CHECKOUT_TEST_COUPON_HASH ?? paymentTestCouponHash : paymentTestCouponHash;
@@ -86,6 +89,8 @@ export async function guestStatus(db: CommerceDb, request: GuestRequest) {
   return {
     requestId: request.id, pinCode: request.pin, productId: request.product_id, method: request.method,
     ...guestTotals(price.subtotalPaise, price.deliveryFeePaise, request.method),
+    quantity: price.items[0]?.quantity,
+    coupon: (price.discountPaise ?? 0) > 0 ? guestCouponLabel : undefined,
     discountPaise: price.discountPaise ?? 0,
     deliveryDiscountPaise: request.method === "delivery" ? price.deliveryDiscountPaise ?? 0 : 0,
     expiresAt: quote?.expires_at ?? request.expires_at, state, paymentStatus: status,

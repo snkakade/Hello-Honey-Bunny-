@@ -118,14 +118,15 @@ if (analytics) {
     }
     const event = { ...clean, ...context(), page_path: pagePath, content_group: pageGroup };
     if (analytics.separateEcommerce && ecommerceEvent) {
-      const { send_to, event_callback, ...tagData } = event;
-      const { value, currency, items, coupon, shipping_tier, payment_type, shipping, transaction_id, ...details } = tagData;
+      const { send_to, event_callback, amount_paid, transaction_id, value, currency, coupon, items,
+        shipping, shipping_tier, payment_type, ...details } = event;
       const ecommerce = Object.fromEntries(Object.entries({
-        value, currency, items, coupon, shipping_tier, payment_type, shipping, transaction_id
+        transaction_id, value: amount_paid ?? value, currency, coupon, items, shipping, shipping_tier, payment_type
       }).filter(([, field]) => field !== undefined));
       const clickIds = name === "purchase" ? analytics.checkoutAdClicks() : {};
-      window.dataLayer.push({ ecommerce: null, ad_click_ids: null });
-      window.dataLayer.push({ ...details, event: name, ga4_delivery: "site", ecommerce,
+      window.dataLayer.push({ ad_click_ids: null });
+      window.dataLayer.push({ ecommerce: null });
+      window.dataLayer.push({ event: name, ecommerce, ...details, ga4_delivery: "site",
         ...(Object.keys(clickIds).length ? { ad_click_ids: clickIds } : {}) });
     }
     window.gtag("event", name, { ...event,

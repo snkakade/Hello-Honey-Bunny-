@@ -314,7 +314,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     }));
   });
   for (const event of Object.values(checkoutLayer)) {
-    expect(event.reset).toEqual({ ecommerce: null, ad_click_ids: null });
+    expect(event.reset).toEqual({ ecommerce: null });
     expect(event.payload).toMatchObject({
       ga4_delivery: "site",
       ecommerce: { value: 265, currency: "INR", items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
@@ -364,7 +364,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     const index = window.dataLayer.findIndex(entry => entry.event === "purchase");
     return { clear: window.dataLayer[index - 1], purchases: window.dataLayer.filter(entry => entry.event === "purchase"), commands: window.dataLayer.filter(entry => entry[0] === "event" && entry[1] === "purchase").length };
   });
-  expect(purchaseLayer.clear).toEqual({ ecommerce: null, ad_click_ids: null });
+  expect(purchaseLayer.clear).toEqual({ ecommerce: null });
   expect(purchaseLayer.commands).toBe(0);
   expect(purchaseLayer.purchases).toMatchObject([{
     event: "purchase", ga4_delivery: "site",
@@ -392,17 +392,30 @@ test("delivery confirmation shows its own next steps and sends one verified purc
   await page.route("**/api/checkout/guest-status", route => {
     const first = !claimed;
     claimed = true;
-    return route.fulfill({ json: { paymentStatus: "CAPTURED", method: "delivery", totalPaise: 30100, requestId: "delivery-fixture",
-      purchase: first ? { transaction_id: "delivery-fixture", value: 301, currency: "INR",
-        items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] } : undefined } });
+    return route.fulfill({ json: { paymentStatus: "CAPTURED", method: "delivery", totalPaise: 508, requestId: "delivery-fixture",
+      purchase: first ? { transaction_id: "delivery-fixture", value: 4, amount_paid: 5.08, currency: "INR",
+        coupon: "CHECKOUT_TEST_99", shipping: 1.08, shipping_tier: "delivery", payment_type: "upi",
+        items: [{ item_id: "MILK-1L", item_name: "Fresh Goat Milk", quantity: 1, price: 4 }] } : undefined } });
   });
   await page.goto("/checkout-success/delivery");
   await expect(page.getByText(/We’ll call or WhatsApp you shortly/)).toBeVisible();
-  await expect(page.getByText("₹301", { exact: true })).toBeVisible();
+  await expect(page.getByText("₹5.08", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy address" })).toBeHidden();
   await page.getByRole("button", { name: "Check order details" }).click();
   await expect(page.getByRole("button", { name: "Check order details" })).toBeEnabled();
-  expect(await page.evaluate(() => window.dataLayer.filter(entry => entry.event === "purchase"))).toHaveLength(1);
+  const measurement = await page.evaluate(() => ({
+    purchases: window.dataLayer.filter(entry => entry.event === "purchase"),
+    ga4: [...window.hhbGoogleLayer].filter(entry => entry[0] === "event" && entry[1] === "purchase").map(entry => entry[2])
+  }));
+  expect(measurement.purchases).toHaveLength(1);
+  expect(measurement.purchases[0].ecommerce).toEqual({
+    transaction_id: "delivery-fixture", value: 5.08, currency: "INR", coupon: "CHECKOUT_TEST_99",
+    items: [{ item_id: "MILK-1L", item_name: "Fresh Goat Milk", quantity: 1, price: 4 }],
+    shipping: 1.08, shipping_tier: "delivery", payment_type: "upi"
+  });
+  expect(measurement.purchases[0]).not.toHaveProperty("amount_paid");
+  expect(measurement.ga4).toHaveLength(1);
+  expect(measurement.ga4[0]).toMatchObject({ value: 4, amount_paid: 5.08, shipping: 1.08, coupon: "CHECKOUT_TEST_99" });
 });
 
 test("purchase click IDs are removed when advertising consent is off", async ({ page }) => {
@@ -545,7 +558,7 @@ test("quote status is restricted to its owner and reports expiry", async () => {
 test("guest checkout reserves inventory and sends only the server-approved amount to Razorpay", async () => {
   const { createHash, generateKeyPairSync } = await import("node:crypto");
   const db = new DatabaseSync(":memory:");
-  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock", "0004_subscription_checkout", "0005_subscription_delivery_details", "0006_checkout_recovery", "0007_subscription_delivery_measurement", "0009_checkout_hold_quantities"]) {
+  for (const migration of ["0001_commerce", "0002_guest_checkout", "0003_instant_checkout_stock", "0004_subscription_checkout", "0005_subscription_delivery_details", "0006_checkout_recovery", "0007_subscription_delivery_measurement", "0009_checkout_hold_quantities", "0010_dispatch_payment_methods"]) {
     db.exec(readFileSync(new URL(`../migrations/${migration}.sql`, import.meta.url), "utf8"));
   }
   const now = Math.floor(Date.now() / 1000);
@@ -807,6 +820,17 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(deliveryPayment.status).toBe(201);
     expect(await deliveryPayment.json()).toMatchObject({ providerOrderId: "order_deliveryCoupon", amount: 508 });
     expect(providerCalls[3]).toMatchObject({ amount: 508, currency: "INR" });
+    const paidDelivery = db.prepare("SELECT * FROM orders WHERE provider_order_id='order_deliveryCoupon'").get();
+    await reconcileOrder(binding, paidDelivery, {
+      id: "pay_deliveryCoupon", order_id: "order_deliveryCoupon", amount: 508, currency: "INR",
+      status: "captured", captured: true, created_at: now, method: "upi"
+    });
+    expect(await claimOrderBrowserPurchase(binding, paidDelivery.id, true)).toMatchObject({
+      transaction_id: paidDelivery.id, value: 4, amount_paid: 5.08, shipping: 1.08,
+      coupon: "CHECKOUT_TEST_99", shipping_tier: "delivery", payment_type: "upi",
+      razorpay_order_id: "order_deliveryCoupon", razorpay_payment_id: "pay_deliveryCoupon",
+      items: [{ item_id: "MILK-1L", item_name: "Fresh Goat Milk", price: 4, quantity: 1 }]
+    });
 
   } finally {
     globalThis.fetch = nativeFetch;

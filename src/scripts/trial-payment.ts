@@ -9,6 +9,8 @@ type Quote = {
   requestId: string;
   productId?: Selection["productId"];
   totalPaise: number;
+  quantity?: number;
+  coupon?: string;
   discountPaise?: number;
   deliveryDiscountPaise?: number;
   deliveryFeePaise: number;
@@ -76,9 +78,9 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
   const couponPayload = () => appliedCoupon ? { couponCode: appliedCoupon } : {};
 
   const packLabel = (id: Selection["productId"] | undefined) => id === "MILK-1L" ? "1 litre" : "500 ml";
-  const commerce = (productId: Selection["productId"] | undefined, subtotal: number) => ({
+  const commerce = (productId: Selection["productId"] | undefined, subtotal: number, quantity = selection?.quantity ?? 1) => ({
     currency: "INR", value: subtotal / 100,
-    items: productId ? [{ item_id: productId, item_name: "Fresh Goat Milk", item_variant: productId === "MILK-500" ? "500 ml" : "1 litre", quantity: selection?.quantity ?? 1, price: subtotal / (100 * (selection?.quantity ?? 1)) }] : undefined
+    items: productId ? [{ item_id: productId, item_name: "Fresh Goat Milk", item_variant: productId === "MILK-500" ? "500 ml" : "1 litre", quantity, price: subtotal / (100 * quantity) }] : undefined
   });
   const outcome = (stage: string, result: string, method?: FulfilmentMethod) =>
     track("checkout_outcome", { checkout_stage: stage, checkout_result: result, checkout_outcome_label: `${stage}: ${result.replaceAll("_", " ")}`, form_type: "one_off", shipping_tier: method });
@@ -520,8 +522,8 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
           "gtm.elementText": "Pay Now"
         });
       }
-      const details = { ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise),
-        shipping_tier: approved.method, form_type: "one_off", payment_gateway: "razorpay",
+      const details = { ...commerce(approved.productId ?? selection?.productId, approved.subtotalPaise, approved.quantity),
+        coupon: approved.coupon, shipping: approved.deliveryFeePaise / 100, shipping_tier: approved.method, form_type: "one_off", payment_gateway: "razorpay",
         click_text: "Pay Now", link_text: "Pay Now", cta_name: "Pay Now" };
       trackCheckoutOnce("begin_checkout", order.providerOrderId, details);
       track("checkout_payment_open", details);
