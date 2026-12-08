@@ -19,15 +19,22 @@ export async function validGuestCoupon(code: unknown, env: PricingEnv) {
     await accessHash(code.trim().toUpperCase()) === hash;
 }
 
-export function applyGuestCoupon(quote: Price, applied: boolean) {
-  if (!applied) return { ...quote, discountPaise: 0 };
+export function applyGuestCoupon(quote: Price, applied: boolean, includeDelivery = true) {
+  if (!applied) return { ...quote, discountPaise: 0, deliveryDiscountPaise: 0 };
   const items = quote.items.map(item => {
     const unitPricePaise = Math.round(item.unitPricePaise / 100);
     return { ...item, unitPricePaise, lineTotalPaise: unitPricePaise * item.quantity };
   });
   const subtotalPaise = items.reduce((sum, item) => sum + item.lineTotalPaise, 0);
-  return { ...quote, items, subtotalPaise, totalPaise: subtotalPaise + quote.deliveryFeePaise,
-    discountPaise: quote.subtotalPaise - subtotalPaise };
+  // Quote storage requires a positive delivery charge for delivery orders.
+  const deliveryFeePaise = includeDelivery && quote.deliveryFeePaise > 0
+    ? Math.max(1, Math.round(quote.deliveryFeePaise / 100))
+    : quote.deliveryFeePaise;
+  return {
+    ...quote, items, subtotalPaise, deliveryFeePaise, totalPaise: subtotalPaise + deliveryFeePaise,
+    discountPaise: quote.subtotalPaise - subtotalPaise,
+    deliveryDiscountPaise: quote.deliveryFeePaise - deliveryFeePaise
+  };
 }
 
 type Health = "pending" | "approved" | "expired" | "declined" | "recorded";
@@ -60,7 +67,7 @@ export function guestByHash(db: CommerceDb, hash: string) {
 }
 
 export function guestPrice(request: GuestRequest) {
-  return JSON.parse(request.snapshot) as Price & { pricingVersion: string; catalogSnapshot: string; discountPaise?: number; checkoutContact?: CheckoutContact };
+  return JSON.parse(request.snapshot) as Price & { pricingVersion: string; catalogSnapshot: string; discountPaise?: number; deliveryDiscountPaise?: number; checkoutContact?: CheckoutContact };
 }
 
 export async function guestStatus(db: CommerceDb, request: GuestRequest) {
@@ -79,6 +86,8 @@ export async function guestStatus(db: CommerceDb, request: GuestRequest) {
   return {
     requestId: request.id, pinCode: request.pin, productId: request.product_id, method: request.method,
     ...guestTotals(price.subtotalPaise, price.deliveryFeePaise, request.method),
+    discountPaise: price.discountPaise ?? 0,
+    deliveryDiscountPaise: request.method === "delivery" ? price.deliveryDiscountPaise ?? 0 : 0,
     expiresAt: quote?.expires_at ?? request.expires_at, state, paymentStatus: status,
     fulfilmentReview: status === "CAPTURED" && order?.fulfilment_status === "REQUESTED",
     serviceDate: request.service_date, handoverAt: request.handover_at

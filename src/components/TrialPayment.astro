@@ -46,8 +46,8 @@ const nameFields = [
     </div>
     <dl class="checkout-breakdown checkout-totals" id="trial-active-totals" hidden>
       <div><dt>Milk · <span data-active-pack></span></dt><dd data-active-subtotal></dd></div>
-      <div data-coupon-discount hidden><dt>Coupon discount</dt><dd data-coupon-saving></dd></div>
       <div><dt>Delivery fee</dt><dd data-active-delivery></dd></div>
+      <div data-coupon-discount hidden><dt>Coupon discount</dt><dd data-coupon-saving></dd></div>
       <div><dt><strong>Total</strong></dt><dd><strong data-active-total></strong></dd></div>
     </dl>
     <p class="checkout-status" id="trial-collection-note" hidden>We’ll send the handover details on WhatsApp once your order is confirmed.</p>
@@ -83,6 +83,7 @@ const nameFields = [
   <dl class="checkout-breakdown" id="trial-payment-quote" hidden>
     <div><dt>Milk</dt><dd data-payment-subtotal></dd></div>
     <div><dt>Delivery fee</dt><dd data-payment-delivery></dd></div>
+    <div data-coupon-discount hidden><dt>Coupon discount</dt><dd data-coupon-saving></dd></div>
     <div><dt>Total</dt><dd data-payment-total></dd></div>
   </dl>
   <button class="button button-accent" id="trial-payment-request" type="submit" form="trial-payment-form" hidden>Check availability</button>

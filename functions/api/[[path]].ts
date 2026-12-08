@@ -103,7 +103,8 @@ async function approveQuote(db: CommerceDb, data: Record<string, unknown>) {
     const expiresAt = Math.min(now + 900, handoverAt);
     prepareGuestQuote.push(
       statement(db, "INSERT OR IGNORE INTO pricing_versions VALUES (?,?,?)", price.pricingVersion, price.catalogSnapshot, now),
-      statement(db, "INSERT OR IGNORE INTO delivery_rates VALUES (?,?,?)", price.pricingVersion, guest.pin, price.deliveryFeePaise),
+      statement(db, "INSERT OR IGNORE INTO delivery_rates VALUES (?,?,?)", price.pricingVersion, guest.pin,
+        price.deliveryFeePaise + (price.deliveryDiscountPaise ?? 0)),
       statement(db, `INSERT INTO quotes (id,customer_id,pin,pricing_version,items,subtotal_paise,delivery_paise,total_paise,expires_at)
         SELECT q.id,c.id,q.pin,?,?,?,?,?,? FROM checkout_requests q JOIN customers c ON c.id=? AND c.verified_contact=q.phone
         WHERE q.id=? AND q.expires_at>? AND q.quote_id IS NULL AND q.declined_at IS NULL`,
@@ -169,7 +170,7 @@ async function handle(request: Request, env: Env) {
     if (couponCode !== undefined && couponCode !== "" && !applied) return json({ error: "That coupon code is invalid." }, 400);
     const quote = applyGuestCoupon(calculateQuote(catalog, pinCode, [{ productId, quantity }], !deliveryAvailable)!, applied);
     const pricing = { subtotalPaise: quote.subtotalPaise, deliveryFeePaise: quote.deliveryFeePaise,
-      ...(applied ? { discountPaise: quote.discountPaise } : {}) };
+      ...(applied ? { discountPaise: quote.discountPaise, deliveryDiscountPaise: quote.deliveryDiscountPaise } : {}) };
     if (env.CHECKOUT_ENABLED === "true" && env.COMMERCE_DB && env.COMMERCE_ADMIN_TOKEN_HASH) {
       try {
         const mode = paymentConfig(env).mode;
@@ -536,12 +537,15 @@ async function handle(request: Request, env: Env) {
     const amount = guestTotals(quote.subtotal_paise, quote.delivery_paise, method).totalPaise;
     if (!Number.isSafeInteger(amount) || amount < 100) return bad();
     const currentQuote = calculateQuote(await readPricing(env), quote.pin, items, Boolean(guest && instant && method !== "delivery"));
-    const current = currentQuote && applyGuestCoupon(currentQuote, !!guest && (guestPrice(guest).discountPaise ?? 0) > 0);
+    const savedPrice = guest ? guestPrice(guest) : undefined;
+    // Existing checkout requests were quoted with a milk-only coupon.
+    const current = currentQuote && applyGuestCoupon(currentQuote, (savedPrice?.discountPaise ?? 0) > 0,
+      savedPrice?.deliveryDiscountPaise !== undefined);
     if (!current || guestTotals(current.subtotalPaise, current.deliveryFeePaise, method).totalPaise !== amount ||
         current.items.some((item,index) => item.unitPricePaise !== items[index].unitPricePaise)) {
       return json({ error: "Pricing changed. Please request and approve a new quote." }, 409);
     }
-    const contact = guest ? guestPrice(guest).checkoutContact : undefined;
+    const contact = savedPrice?.checkoutContact;
     const checkoutContact = guest && contact?.email ? { name: contact.name, email: contact.email, contact: guest.phone } : undefined;
     const order = await statement(db, "SELECT * FROM orders WHERE quote_id=?", quote.id).first<Order>();
     if (["CAPTURED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(order?.payment_status ?? "")) return conflict();

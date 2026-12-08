@@ -594,7 +594,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     if (url === "https://api.razorpay.com/v1/orders") {
       const body = JSON.parse(init.body);
       providerCalls.push(body);
-      return Response.json({ id: ["order_abc", "order_def", "order_coupon"][providerCalls.length - 1], amount: body.amount, currency: body.currency });
+      return Response.json({ id: ["order_abc", "order_def", "order_coupon", "order_deliveryCoupon"][providerCalls.length - 1], amount: body.amount, currency: body.currency });
     }
     if (url === "https://api.razorpay.com/v1/payments/pay_abc") {
       return Response.json({ id: "pay_abc", order_id: "order_abc", amount: 26500, currency: "INR", status: "captured", captured: true, created_at: now });
@@ -794,6 +794,20 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
     expect(await discountedPayment.json()).toMatchObject({ providerOrderId: "order_coupon", amount: 400 });
     expect(providerCalls[2]).toMatchObject({ amount: 400, currency: "INR" });
 
+    db.exec("DELETE FROM commerce_rate_limits; UPDATE checkout_stock SET available=1 WHERE product_id='MILK-1L'");
+    const deliveryCouponAccess = "fixture_delivery_coupon_checkout_access";
+    const deliveryCouponOrder = { ...couponOrder, pinCode: "411021", method: "delivery", house: "Flat 12", address: "Fixture Road, Pune" };
+    const discountedDelivery = { subtotalPaise: 400, deliveryFeePaise: 108, discountPaise: 39600, deliveryDiscountPaise: 10692 };
+    expect(await (await send("checkout/guest-options", deliveryCouponAccess, deliveryCouponOrder)).json())
+      .toMatchObject(discountedDelivery);
+    expect((await send("checkout/guest-request", deliveryCouponAccess, { ...deliveryCouponOrder, expectedTotalPaise: 11200 })).status).toBe(409);
+    const deliveryRequest = await (await send("checkout/guest-request", deliveryCouponAccess, { ...deliveryCouponOrder, expectedTotalPaise: 508 })).json();
+    expect(deliveryRequest).toMatchObject({ ...discountedDelivery, state: "approved", totalPaise: 508 });
+    const deliveryPayment = await send("checkout/create-order", deliveryCouponAccess, { quoteId: deliveryRequest.requestId });
+    expect(deliveryPayment.status).toBe(201);
+    expect(await deliveryPayment.json()).toMatchObject({ providerOrderId: "order_deliveryCoupon", amount: 508 });
+    expect(providerCalls[3]).toMatchObject({ amount: 508, currency: "INR" });
+
   } finally {
     globalThis.fetch = nativeFetch;
     db.close();
@@ -907,6 +921,36 @@ test("delivery repricing failure keeps pickup and Porter usable and allows retry
   await expect(box.locator("[data-active-total]")).toHaveText("₹385");
   await expect(box.getByRole("button", { name: "Pay Now" })).toBeVisible();
   expect(await box.locator("#trial-active-totals").evaluate(el => el.compareDocumentPosition(document.querySelector("#trial-checkout-phone")) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+});
+
+test("checkout applies the coupon to delivery only while delivery is selected", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("hhb_consent_v2", '{"analytics":false,"advertising":false,"personalization":false}'); });
+  await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 10800 } }));
+  await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: {
+    enabled: true, instant: true, deliveryAvailable: true,
+    ...(route.request().postDataJSON().couponCode
+      ? { subtotalPaise: 265, deliveryFeePaise: 108, discountPaise: 26235, deliveryDiscountPaise: 10692 }
+      : { subtotalPaise: 26500, deliveryFeePaise: 10800 })
+  } }));
+  await page.goto("/try-fresh-goat-milk-in-pune");
+  await page.getByLabel("Delivery PIN code").fill("411008");
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
+  const checkout = page.locator("#trial-online-payment");
+  const total = checkout.locator("[data-active-total]");
+  const savings = checkout.locator("#trial-active-totals [data-coupon-saving]");
+  await checkout.getByLabel("Coupon code").fill("TESTDISCOUNT");
+  await checkout.getByRole("button", { name: "Apply coupon" }).click();
+  await expect(total).toHaveText("₹3.73");
+  await expect(checkout.locator("[data-active-delivery]")).toHaveText("₹108");
+  await expect(savings).toHaveText("−₹369.27");
+  await checkout.getByRole("radio", { name: /pick it up/i }).check();
+  await expect(total).toHaveText("₹2.65");
+  await expect(savings).toHaveText("−₹262.35");
+  await checkout.getByRole("radio", { name: /deliver to me/i }).check();
+  await expect(total).toHaveText("₹3.73");
+  await checkout.getByRole("button", { name: "Remove coupon" }).click();
+  await expect(total).toHaveText("₹373");
+  await expect(savings).toBeHidden();
 });
 
 test("public milk checkout quotes delivery on the second step and hands off only to WhatsApp", async ({ page }) => {

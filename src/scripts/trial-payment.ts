@@ -9,6 +9,8 @@ type Quote = {
   requestId: string;
   productId?: Selection["productId"];
   totalPaise: number;
+  discountPaise?: number;
+  deliveryDiscountPaise?: number;
   deliveryFeePaise: number;
   subtotalPaise: number;
   method: FulfilmentMethod;
@@ -21,7 +23,7 @@ type Quote = {
   mode?: "test" | "live";
   instant?: boolean;
 };
-type Options = { enabled: boolean; discountPaise?: number; deliveryAvailable?: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean; stockAvailable?: boolean; whatsappUpdatesAvailable?: boolean };
+type Options = { enabled: boolean; discountPaise?: number; deliveryDiscountPaise?: number; deliveryAvailable?: boolean; subtotalPaise: number; deliveryFeePaise: number; mode?: "test" | "live"; instant?: boolean; stockAvailable?: boolean; whatsappUpdatesAvailable?: boolean };
 
 const panel = document.querySelector<HTMLElement>("#trial-online-payment");
 const orderForm = document.querySelector<HTMLFormElement>("#trial-form");
@@ -112,11 +114,16 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
     const value = new FormData(form).get("fulfilment");
     return isFulfilmentMethod(value) ? value : "delivery";
   };
-  const showTotals = (subtotalPaise: number, feePaise: number) => {
+  const showTotals = (next: Quote) => {
+    const milkDiscount = next.discountPaise ?? 0;
+    const deliveryDiscount = next.deliveryDiscountPaise ?? 0;
+    const discount = milkDiscount + deliveryDiscount;
     breakdown.hidden = false;
-    breakdown.querySelector("[data-payment-subtotal]")!.textContent = formatTrialPrice(subtotalPaise);
-    breakdown.querySelector("[data-payment-delivery]")!.textContent = formatTrialPrice(feePaise);
-    breakdown.querySelector("[data-payment-total]")!.textContent = formatTrialPrice(subtotalPaise + feePaise);
+    breakdown.querySelector("[data-payment-subtotal]")!.textContent = formatTrialPrice(next.subtotalPaise + milkDiscount);
+    breakdown.querySelector("[data-payment-delivery]")!.textContent = formatTrialPrice(next.deliveryFeePaise + deliveryDiscount);
+    breakdown.querySelector<HTMLElement>("[data-coupon-discount]")!.hidden = !discount;
+    breakdown.querySelector("[data-coupon-saving]")!.textContent = discount ? `−${formatTrialPrice(discount)}` : "";
+    breakdown.querySelector("[data-payment-total]")!.textContent = formatTrialPrice(next.totalPaise);
   };
   const updateOptions = () => {
     const delivery = method() === "delivery";
@@ -132,7 +139,7 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
       void enableAddressSearch(form, () => pendingDeliveryPin ? undefined : selection?.pinCode, updateDeliveryPin, () => !paymentInProgress && !repricingDelivery && !applyingCoupon);
     }
     const awaitingDelivery = delivery && !!pendingDeliveryPin;
-    deliveryFee.textContent = pendingDeliveryPin ? "" : formatTrialPrice(options.deliveryFeePaise);
+    deliveryFee.textContent = pendingDeliveryPin ? "" : formatTrialPrice(options.deliveryFeePaise + (options.deliveryDiscountPaise ?? 0));
     deliveryQuoteStatus.hidden = !awaitingDelivery || !deliveryMessage;
     deliveryQuoteStatus.textContent = deliveryMessage;
     retryDelivery.hidden = !awaitingDelivery || repricingDelivery;
@@ -145,13 +152,15 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
     const fee = delivery ? options.deliveryFeePaise : 0;
     activeTotals.hidden = awaitingDelivery;
     activeTotals.querySelector("[data-active-pack]")!.textContent = `${selection?.quantity ?? 1} × ${packLabel(selection?.productId)}`;
-    const discount = options.discountPaise ?? 0;
-    activeTotals.querySelector("[data-active-subtotal]")!.textContent = formatTrialPrice(options.subtotalPaise + discount);
+    const milkDiscount = options.discountPaise ?? 0;
+    const deliveryDiscount = delivery ? options.deliveryDiscountPaise ?? 0 : 0;
+    const discount = milkDiscount + deliveryDiscount;
+    activeTotals.querySelector("[data-active-subtotal]")!.textContent = formatTrialPrice(options.subtotalPaise + milkDiscount);
     activeTotals.querySelector<HTMLElement>("[data-coupon-discount]")!.hidden = !discount;
     activeTotals.querySelector("[data-coupon-saving]")!.textContent = discount ? `−${formatTrialPrice(discount)}` : "";
     couponRemove.hidden = !appliedCoupon;
     couponApply.disabled = couponRemove.disabled = applyingCoupon || repricingDelivery || submit.disabled;
-    activeTotals.querySelector("[data-active-delivery]")!.textContent = formatTrialPrice(fee);
+    activeTotals.querySelector("[data-active-delivery]")!.textContent = formatTrialPrice(fee + deliveryDiscount);
     activeTotals.querySelector("[data-active-total]")!.textContent = formatTrialPrice(options.subtotalPaise + fee);
     contactFields.hidden = !options.enabled || soldOut;
     retryDelivery.disabled = submit.disabled;
@@ -202,7 +211,7 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
     back.textContent = "Change pack";
     back.hidden = !canChangePack(next);
     back.disabled = paymentInProgress;
-    showTotals(next.subtotalPaise, next.deliveryFeePaise);
+    showTotals(next);
     if (!active) window.clearInterval(poll);
     else if (!poll) poll = window.setInterval(() => { if (!document.hidden) void checkStatus(true); }, 10000);
     if (!latest) return;
@@ -348,7 +357,6 @@ if (panel && orderForm && form && firstName && lastName && email && privacy && p
         return;
       }
       if (testMode) testMode.hidden = options.mode !== "test";
-      panel.querySelector("[data-option-delivery-fee]")!.textContent = formatTrialPrice(options.deliveryFeePaise);
       form.hidden = false;
       const messageSlot = form.querySelector("[data-whatsapp-update-slot]")!;
       const messageOption = form.querySelector<HTMLTemplateElement>("#checkout-whatsapp-template")!;
