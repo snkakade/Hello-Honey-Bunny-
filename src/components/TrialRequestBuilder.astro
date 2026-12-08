@@ -395,26 +395,23 @@ const fallback = whatsappUrl(whatsAppOnly
       });
     });
 
-    function trackCart(order: TrialSelection) {
-      const isPlan = order.kind === "subscription";
-      const size = isPlan ? (order.sizeMl === 1000 ? "1 litre" : "500 ml") : order.size;
-      const pack = trialPacks.find(option => option.size === size);
-      const plan = isPlan ? subscriptionQuote(order.sizeMl, order.frequency) : null;
-      const units = plan?.deliveries ?? quantity();
-      const unitPrice = plan ? (plan.pricePaise === null ? null : plan.pricePaise / (100 * units)) : pack?.price;
+    function trackSubscriptionCart(order: Extract<TrialSelection, { kind: "subscription" }>) {
+      const size = order.sizeMl === 1000 ? "1 litre" : "500 ml";
+      const plan = subscriptionQuote(order.sizeMl, order.frequency);
+      const units = plan.deliveries;
+      const unitPrice = plan.pricePaise === null ? undefined : plan.pricePaise / (100 * units);
       trackCheckoutOnce("add_to_cart", JSON.stringify([order, units]), {
         placement,
-        currency: "INR", value: unitPrice == null ? undefined : unitPrice * units,
-        form_type: isPlan ? "subscription" : "one_off",
-        subscription_frequency: isPlan ? order.frequency : undefined,
-        items: [{ item_id: productId(size), item_name: "Fresh Goat Milk", item_variant: size, quantity: units, price: unitPrice ?? undefined }]
+        currency: "INR", value: plan.pricePaise === null ? undefined : plan.pricePaise / 100,
+        checkout_total: plan.totalPaise === null ? undefined : plan.totalPaise / 100,
+        form_type: "subscription", subscription_frequency: order.frequency,
+        items: [{ item_id: productId(size), item_name: "Fresh Goat Milk", item_variant: size, quantity: units, price: unitPrice }]
       });
     }
 
     collection?.addEventListener("click", () => {
       const order = selection();
       if (order?.kind !== "one_off" || quantity() < 1) return;
-      trackCart(order);
       document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
         detail: { pinCode: "", productId: productId(order.size), quantity: quantity(), collectionOnly: true }
       }));
@@ -447,8 +444,8 @@ const fallback = whatsappUrl(whatsAppOnly
       }
       if (deliveryState === "checking") return;
       if (deliveryState === "eligible" || deliveryState === "review") {
-        trackCart(order);
         if (order.kind === "subscription") {
+          trackSubscriptionCart(order);
           document.dispatchEvent(new CustomEvent("hhb-subscription-checkout-open", {
             detail: { pinCode: pin, planId: planIdFor(order), sizeMl: order.sizeMl, frequency: order.frequency }
           }));

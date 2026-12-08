@@ -317,7 +317,7 @@ test("listed PIN opens Razorpay directly after choosing fulfilment", async ({ pa
     expect(event.reset).toEqual({ ecommerce: null });
     expect(event.payload).toMatchObject({
       ga4_delivery: "site",
-      ecommerce: { value: 265, currency: "INR", items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
+      ecommerce: { value: 265, currency: "INR", coupon: "", items: [{ item_id: "MILK-500", quantity: 1, price: 265 }] }
     });
     expect(event.customEventCount).toBe(1);
     expect(event.mirroredCommandCount).toBe(0);
@@ -815,7 +815,7 @@ test("guest checkout reserves inventory and sends only the server-approved amoun
       .toMatchObject(discountedDelivery);
     expect((await send("checkout/guest-request", deliveryCouponAccess, { ...deliveryCouponOrder, expectedTotalPaise: 11200 })).status).toBe(409);
     const deliveryRequest = await (await send("checkout/guest-request", deliveryCouponAccess, { ...deliveryCouponOrder, expectedTotalPaise: 508 })).json();
-    expect(deliveryRequest).toMatchObject({ ...discountedDelivery, state: "approved", totalPaise: 508 });
+    expect(deliveryRequest).toMatchObject({ ...discountedDelivery, state: "approved", totalPaise: 508, coupon: "TESTDISCOUNT" });
     const deliveryPayment = await send("checkout/create-order", deliveryCouponAccess, { quoteId: deliveryRequest.requestId });
     expect(deliveryPayment.status).toBe(201);
     expect(await deliveryPayment.json()).toMatchObject({ providerOrderId: "order_deliveryCoupon", amount: 508 });
@@ -948,7 +948,23 @@ test("delivery repricing failure keeps pickup and Porter usable and allows retry
 });
 
 test("checkout applies the coupon to delivery only while delivery is selected", async ({ page }) => {
-  await page.addInitScript(() => { localStorage.setItem("hhb_consent_v2", '{"analytics":false,"advertising":false,"personalization":false}'); });
+  await page.addInitScript(() => { localStorage.setItem("hhb_consent_v2", '{"analytics":true,"advertising":false,"personalization":false}'); });
+  await page.addInitScript(() => {
+    window.Razorpay = class {
+      constructor(options) { this.options = options; }
+      on() {}
+      open() { this.options.modal.ondismiss(); }
+    };
+  });
+  await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
+  await page.route("**/api/checkout/guest-request", route => {
+    expect(route.request().postDataJSON()).toMatchObject({ couponCode: "TESTDISCOUNT", expectedTotalPaise: 373, method: "delivery" });
+    return route.fulfill({ json: { requestId: "coupon-fixture", state: "approved", paymentStatus: "UNPAID", method: "delivery",
+      totalPaise: 373, subtotalPaise: 265, deliveryFeePaise: 108, coupon: "TESTDISCOUNT", productId: "MILK-500", quantity: 1 } });
+  });
+  await page.route("**/api/checkout/create-order", route => route.fulfill({ json: {
+    orderId: "coupon-fixture", providerOrderId: "order_couponfixture", keyId: "rzp_test_fixture", amount: 373, currency: "INR"
+  } }));
   await page.route("**/api/delivery-estimate?pin=411008", route => route.fulfill({ json: { feePaise: 10800 } }));
   await page.route("**/api/checkout/guest-options", route => route.fulfill({ json: {
     enabled: true, instant: true, deliveryAvailable: true,
@@ -975,6 +991,34 @@ test("checkout applies the coupon to delivery only while delivery is selected", 
   await checkout.getByRole("button", { name: "Remove coupon" }).click();
   await expect(total).toHaveText("₹373");
   await expect(savings).toBeHidden();
+  expect(await page.evaluate(() => window.dataLayer.filter(entry => entry.event === "add_to_cart"))).toHaveLength(0);
+  const expected = {
+    value: 3.73, currency: "INR", coupon: "TESTDISCOUNT", shipping: 1.08, shipping_tier: "delivery",
+    items: [{ item_id: "MILK-500", item_name: "Fresh Goat Milk", item_variant: "500 ml", price: 2.65, quantity: 1 }]
+  };
+  await checkout.getByLabel("Coupon code").fill("TESTDISCOUNT");
+  await checkout.getByRole("button", { name: "Apply coupon" }).click();
+  await expect(total).toHaveText("₹3.73");
+  for (const [field, value] of Object.entries({
+    "First name": "Test", "Last name": "Buyer", "Email address": "buyer@example.com", "Mobile number": "9990000000",
+    "Delivery address": "Fixture Street, Pune", "House name or house/flat number": "Flat 12"
+  })) await checkout.getByLabel(field, { exact: true }).fill(value);
+  await checkout.getByRole("button", { name: "Pay Now" }).click();
+  const readCartEvents = () => page.evaluate(() =>
+    window.dataLayer.flatMap((message, index) => ["add_to_cart", "begin_checkout"].includes(message.event)
+      ? [{ message, reset: window.dataLayer[index - 1] }] : []));
+  await expect.poll(readCartEvents).toMatchObject(["add_to_cart", "begin_checkout"].map(event => ({
+    reset: { ecommerce: null }, message: { event, ecommerce: expected }
+  })));
+  await expect(checkout.getByRole("status").last()).toContainText("Payment window closed");
+  await checkout.getByRole("button", { name: "Pay Now" }).click();
+  await expect(checkout.getByRole("status").last()).toContainText("Payment window closed");
+  const cartEvents = await readCartEvents();
+  expect(cartEvents).toHaveLength(2);
+  for (const { message } of cartEvents) {
+    expect(message).not.toHaveProperty("value");
+    expect(message).not.toHaveProperty("coupon");
+  }
 });
 
 test("public milk checkout quotes delivery on the second step and hands off only to WhatsApp", async ({ page }) => {

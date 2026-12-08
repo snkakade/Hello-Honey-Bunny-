@@ -12,7 +12,7 @@ type CheckoutContact = { name: string; firstName?: string; lastName?: string; em
 
 const paymentTestCouponHash = "c8241cbe13ead9f8f9c495bf67e648b16c6d48e42de6f20a6b7314e8f87436d5";
 
-// Use a reporting label so analytics never publishes the redeemable test code.
+// Use the reporting label for purchases and older quotes.
 export const guestCouponLabel = "CHECKOUT_TEST_99";
 
 export async function validGuestCoupon(code: unknown, env: PricingEnv) {
@@ -70,7 +70,7 @@ export function guestByHash(db: CommerceDb, hash: string) {
 }
 
 export function guestPrice(request: GuestRequest) {
-  return JSON.parse(request.snapshot) as Price & { pricingVersion: string; catalogSnapshot: string; discountPaise?: number; deliveryDiscountPaise?: number; checkoutContact?: CheckoutContact };
+  return JSON.parse(request.snapshot) as Price & { pricingVersion: string; catalogSnapshot: string; discountPaise?: number; deliveryDiscountPaise?: number; couponCode?: string; checkoutContact?: CheckoutContact };
 }
 
 export async function guestStatus(db: CommerceDb, request: GuestRequest) {
@@ -90,7 +90,7 @@ export async function guestStatus(db: CommerceDb, request: GuestRequest) {
     requestId: request.id, pinCode: request.pin, productId: request.product_id, method: request.method,
     ...guestTotals(price.subtotalPaise, price.deliveryFeePaise, request.method),
     quantity: price.items[0]?.quantity,
-    coupon: (price.discountPaise ?? 0) > 0 ? guestCouponLabel : undefined,
+    coupon: (price.discountPaise ?? 0) > 0 ? price.couponCode ?? guestCouponLabel : undefined,
     discountPaise: price.discountPaise ?? 0,
     deliveryDiscountPaise: request.method === "delivery" ? price.deliveryDiscountPaise ?? 0 : 0,
     expiresAt: quote?.expires_at ?? request.expires_at, state, paymentStatus: status,
@@ -131,11 +131,13 @@ export async function submitGuest(db: CommerceDb, env: PricingEnv, body: Record<
   const pricing = await readPricing(env);
   const baseQuote = calculateQuote(pricing, pinCode, [{ productId, quantity }], allowUnlistedCollection && method !== "delivery");
   if (!baseQuote) return { status: 409, data: { error: "Online checkout is unavailable for this PIN." } };
-  const applied = await validGuestCoupon(body.couponCode, env);
-  if (body.couponCode !== undefined && body.couponCode !== "" && !applied) {
+  const { couponCode } = body;
+  const applied = typeof couponCode === "string" && await validGuestCoupon(couponCode, env);
+  if (couponCode !== undefined && couponCode !== "" && !applied) {
     return { status: 400, data: { error: "That coupon code is invalid." } };
   }
   const quote = applyGuestCoupon(baseQuote, applied);
+  const confirmedCoupon = applied ? couponCode.trim().toUpperCase() : undefined;
   const total = guestTotals(quote.subtotalPaise, quote.deliveryFeePaise, method).totalPaise;
   if (body.expectedTotalPaise !== total) {
     return { status: 409, data: { error: "The price has changed. Check the total and try again." } };
@@ -146,7 +148,7 @@ export async function submitGuest(db: CommerceDb, env: PricingEnv, body: Record<
   const catalogSnapshot = JSON.stringify([pricing.products, pricing.plans]);
   await statement(db, `INSERT OR IGNORE INTO checkout_requests (id,access_hash,pin,product_id,method,phone,address,snapshot,expires_at)
     VALUES (?,?,?,?,?,?,?,?,?)`, crypto.randomUUID(), hash, pinCode, String(productId), method, "+91" + phone, savedAddress,
-    JSON.stringify({ ...quote, pricingVersion, catalogSnapshot, checkoutContact: { ...customerName, email, submittedAt: nowSeconds() }, campaign }),
+    JSON.stringify({ ...quote, couponCode: confirmedCoupon, pricingVersion, catalogSnapshot, checkoutContact: { ...customerName, email, submittedAt: nowSeconds() }, campaign }),
     nowSeconds() + 7200).run();
   const saved = await guestByHash(db, hash);
   const savedPrice = saved && guestPrice(saved);

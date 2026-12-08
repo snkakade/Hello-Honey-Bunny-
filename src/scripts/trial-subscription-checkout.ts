@@ -221,7 +221,9 @@ if (panel && orderForm) {
     const pack = selection?.sizeMl === 1000 ? "1 litre" : "500 ml";
     const value = options ? options.subtotalPaise / 100 : undefined;
     trackCheckoutOnce("begin_checkout", mandate.providerSubscriptionId, {
-      currency: "INR", value, form_type: "subscription", pack_size: pack, subscription_frequency: selection?.frequency,
+      currency: "INR", value, checkout_total: options ? options.totalPaise / 100 : undefined,
+      shipping: options ? options.deliveryFeePaise / 100 : undefined, shipping_tier: "delivery",
+      form_type: "subscription", pack_size: pack, subscription_frequency: selection?.frequency,
       items: [{ item_id: pack === "1 litre" ? "MILK-1L" : "MILK-500", item_name: "Fresh Goat Milk", item_variant: pack,
         quantity: options?.drops, price: value !== undefined && options ? value / options.drops : undefined }]
     });

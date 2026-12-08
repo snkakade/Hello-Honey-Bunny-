@@ -118,10 +118,11 @@ if (analytics) {
     }
     const event = { ...clean, ...context(), page_path: pagePath, content_group: pageGroup };
     if (analytics.separateEcommerce && ecommerceEvent) {
-      const { send_to, event_callback, amount_paid, transaction_id, value, currency, coupon, items,
+      const { send_to, event_callback, amount_paid, checkout_total, transaction_id, value, currency, coupon, items,
         shipping, shipping_tier, payment_type, ...details } = event;
       const ecommerce = Object.fromEntries(Object.entries({
-        transaction_id, value: amount_paid ?? value, currency, coupon, items, shipping, shipping_tier, payment_type
+        transaction_id, value: amount_paid ?? checkout_total ?? value, currency,
+        coupon: coupon ?? (name === "purchase" ? undefined : ""), items, shipping, shipping_tier, payment_type
       }).filter(([, field]) => field !== undefined));
       const clickIds = name === "purchase" ? analytics.checkoutAdClicks() : {};
       window.dataLayer.push({ ad_click_ids: null });
