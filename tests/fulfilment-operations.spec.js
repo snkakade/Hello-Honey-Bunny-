@@ -152,7 +152,7 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
   await expect(page.locator("#dispatch-email")).toHaveText("long-checkout-email-address@delivery.example");
   await expect(page.locator("#dispatch-address")).toHaveText("Fixture pickup address");
   await page.getByText("Customer message", { exact: true }).click();
-  await expect(page.getByRole("link", { name: "Open WhatsApp Business" })).toHaveAttribute("href", "https://web.whatsapp.com/send?phone=919876543210");
+  await expect(page.getByRole("link", { name: "Open customer chat on WhatsApp" })).toHaveAttribute("href", "https://wa.me/919876543210");
   await page.getByText("Customer message", { exact: true }).click();
   for (const width of [320,768,1024,1440]) {
     await page.setViewportSize({width,height:900});
