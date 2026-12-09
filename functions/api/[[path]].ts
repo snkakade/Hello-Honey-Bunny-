@@ -1,3 +1,4 @@
+import { recordOfflineOrder } from "../../src/server/commerce/offline-order";
 import { workbookBridge, type BridgeEnv } from "../../src/server/commerce/workbook-bridge";
 import { allowDispatchLogin, applyDispatchAction, clearDispatchSession, createDispatchSession, dispatchCredentials, dispatchMessage, dispatchOrder, dispatchOrderPayment, dispatchSessionActor, dispatchTiming, isDispatchStaff, publicOrder, tokenOrder } from "../../src/server/commerce/dispatch";
 import { deliverDispatchNotifications, scanDispatchExceptions, type NotificationEnv } from "../../src/server/commerce/dispatch-notifications";
@@ -279,6 +280,10 @@ async function handle(request: Request, env: Env) {
       const actor = await dispatchSessionActor(request, credentials?.sessionSecret);
       if (!actor) return unauthorized();
       if (action === "SESSION") return json({ actor });
+      if (action === "NEW_ORDER") {
+        const result = await recordOfflineOrder(db, body, actor);
+        return "error" in result ? json({ error: result.error }, result.status) : json(result, 201);
+      }
       if (action === "QUEUE") {
         const [orders, exceptions] = await Promise.all([
           statement(db,`SELECT o.id,COALESCE(q.id,o.id) AS reference,q.method,q.service_date,w.owner,w.stage,o.fulfilment_status AS status,
@@ -309,24 +314,32 @@ async function handle(request: Request, env: Env) {
           WHERE order_id=? AND result='Applied' ORDER BY created_at DESC,rowid DESC LIMIT 12`, order.id).all(),
         statement(db, `SELECT json_extract(snapshot,'$.checkoutContact.name') AS name,
           json_extract(snapshot,'$.checkoutContact.email') AS email,
-          json_extract(snapshot,'$.checkoutContact.firstName') AS firstName
+          json_extract(snapshot,'$.checkoutContact.firstName') AS firstName,
+          json_extract(snapshot,'$.offline.paymentMode') AS offlineMode,
+          json_extract(snapshot,'$.offline.paymentReference') AS offlineReference,
+          json_extract(snapshot,'$.offline.receivedBy') AS receivedBy,
+          json_extract(snapshot,'$.offline.discountPaise') AS discountPaise
           FROM checkout_requests WHERE id=? AND json_valid(snapshot)`, order.request_id)
-          .first<{ name: unknown; email: unknown; firstName: unknown }>(),
+          .first<{ name: unknown; email: unknown; firstName: unknown; offlineMode: string | null; offlineReference: string | null; receivedBy: string | null; discountPaise: number | null }>(),
         statement(db, `SELECT i.product_id AS productId, p.pack_ml AS packMl, i.quantity
           FROM order_items i LEFT JOIN products p ON i.product_id=p.id
           WHERE i.order_id=? ORDER BY p.pack_ml, i.product_id`, order.id).all<{ productId: string; packMl: number | null; quantity: number }>(),
         dispatchOrderPayment(db, order, env)
       ]);
       const timing = dispatchTiming(order);
+      const offlinePayment = contact?.offlineMode && payment
+        ? { ...payment, method: contact.offlineMode, id: contact.offlineReference || null }
+        : payment;
       return json({ ...dispatchMessage(order, env, {
         firstName: typeof contact?.firstName === "string" ? contact.firstName.trim() : undefined,
         placedAt: timing.startedFrom === "order" ? timing.startedAt ?? undefined : undefined,
-        items: orderItems, payment
+        items: orderItems, payment: offlinePayment
       }),
         address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at, updates, timing,
         pickupAddress: order.method === "pickup" || order.method === "courier" ? env.PICKUP_ADDRESS?.trim() : undefined,
         customerName: typeof contact?.name === "string" ? contact.name.trim() || null : null,
-        customerEmail: typeof contact?.email === "string" ? contact.email.trim() || null : null, orderItems, payment });
+        customerEmail: typeof contact?.email === "string" ? contact.email.trim() || null : null, orderItems, payment: offlinePayment,
+        ...(contact?.offlineMode ? { receivedBy: contact.receivedBy, discountPaise: contact.discountPaise } : {}) });
     }
     if (!await requireAdmin(env, request)) return unauthorized();
     if (post && route === "admin/sync-operations") return json(await syncOperations(db, env));

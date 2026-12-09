@@ -1,8 +1,9 @@
 ---
 import OrderUtility from "../layouts/OrderUtility.astro";
 import { dispatchStaff } from "../server/commerce/dispatch";
+import { offlinePaymentModes } from "../server/commerce/offline-order";
 const actions = [
-  ["CLAIM", "Take this order"], ["SCHEDULE", "Set pickup or delivery time"], ["PACKED", "Order packed"],
+  ["CLAIM", "Take this order"], ["CONFIRM_STOCK", "Confirm stock"], ["SCHEDULE", "Set pickup or delivery time"], ["PACKED", "Order packed"],
   ["READY", "Ready for pickup"], ["DISPATCHED", "Sent out for delivery"], ["DELIVERED", "Handed to customer or driver"],
   ["FAILED", "Pickup or delivery didn’t happen"], ["CUSTOMER_NOTIFIED", "Customer was contacted"],
   ["RETURN_BOTTLES", "Customer returned bottles"], ["REFUND_REVIEW", "Ask the team to review a refund"]
@@ -50,7 +51,10 @@ const actions = [
       <section class="desk-queue" aria-labelledby="dispatch-queue-title">
         <div class="desk-queue-head">
           <h2 id="dispatch-queue-title" tabindex="-1">Paid orders</h2>
-          <button class="desk-button desk-quiet" id="dispatch-list" type="button">Refresh</button>
+          <div class="desk-queue-actions">
+            <button class="desk-button desk-primary" id="dispatch-new-order" type="button">New order</button>
+            <button class="desk-button desk-quiet" id="dispatch-list" type="button">Refresh</button>
+          </div>
         </div>
         <form id="dispatch-find" method="post">
           <label for="dispatch-reference">Order reference</label>
@@ -161,6 +165,8 @@ const actions = [
                 <div><dt>Payment method</dt><dd id="dispatch-payment-method"></dd></div>
                 <div><dt>Paid on</dt><dd id="dispatch-paid-at"></dd></div>
                 <div><dt>Payment reference</dt><dd id="dispatch-payment-id"></dd></div>
+                <div id="dispatch-received-row" hidden><dt>Payment received by</dt><dd id="dispatch-received-by"></dd></div>
+                <div id="dispatch-discount-row" hidden><dt>Discount</dt><dd id="dispatch-discount"></dd></div>
               </dl>
             </section>
           </div>
@@ -171,7 +177,7 @@ const actions = [
               <label>Suggested WhatsApp reply<textarea id="dispatch-message" rows="7" readonly></textarea></label>
               <div class="desk-tools">
                 <button class="desk-button desk-quiet" id="dispatch-copy" type="button">Copy message</button>
-                <a href="https://web.whatsapp.com/" rel="noreferrer" target="_blank">Open WhatsApp Business</a>
+                <a id="dispatch-whatsapp" rel="noreferrer" target="_blank" hidden>Open WhatsApp Business</a>
               </div>
             </details>
             <section class="desk-history" aria-labelledby="dispatch-history-title">
@@ -183,6 +189,41 @@ const actions = [
       </div>
     </div>
   </div>
+
+  <dialog class="desk-intake" id="dispatch-intake" aria-labelledby="dispatch-intake-title">
+    <form id="dispatch-intake-form" method="post">
+      <div class="desk-queue-head">
+        <h2 id="dispatch-intake-title">New offline order</h2>
+        <button class="desk-button desk-quiet" id="dispatch-intake-close" type="button">Close</button>
+      </div>
+      <p>Log a payment you’ve already received. The order will be added to the unassigned queue.</p>
+      <fieldset class="desk-intake-grid">
+        <legend>Customer</legend>
+        <label>Customer name<input name="name" autocomplete="off" required minlength="2" maxlength="120" /></label>
+        <label>Mobile number<input name="phone" type="tel" autocomplete="off" required maxlength="22" /></label>
+        <label class="desk-intake-wide">Email address (optional)<input name="email" type="email" autocomplete="off" maxlength="254" /></label>
+      </fieldset>
+      <fieldset class="desk-intake-grid">
+        <legend>Order</legend>
+        <label>Item<select name="productId" required><option value="">Choose a pack</option><option value="MILK-500">Fresh goat milk · 500 ml</option><option value="MILK-1L">Fresh goat milk · 1 litre</option></select></label>
+        <label>Quantity<input name="quantity" type="number" min="1" max="24" step="1" value="1" required /></label>
+        <label class="desk-intake-wide">Fulfilment<select name="method" required><option value="">Choose an option</option><option value="delivery">Deliver to the customer</option><option value="courier">Customer’s Porter</option><option value="pickup">Customer pickup</option></select></label>
+        <label id="dispatch-intake-address" class="desk-intake-wide" hidden>Delivery address<textarea name="address" rows="2" minlength="8" maxlength="280"></textarea></label>
+        <label id="dispatch-intake-pin" hidden>Delivery PIN<input name="pin" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" /></label>
+        <label id="dispatch-intake-fee" hidden>Delivery fee included (₹)<input name="deliveryFee" type="number" min="0" max="999999.99" step=".01" /></label>
+      </fieldset>
+      <fieldset class="desk-intake-grid">
+        <legend>Payment received</legend>
+        <label>Payment mode<select name="paymentMode" required><option value="">Choose a method</option>{Object.entries(offlinePaymentModes).map(([value, label]) => <option value={value}>{label}</option>)}</select></label>
+        <label>Received by<select name="receivedBy" required>{Object.entries(dispatchStaff).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+        <label>Amount received (₹)<input name="paid" type="number" min=".01" max="999999.99" step=".01" required /></label>
+        <label>Discount given (₹)<input name="discount" type="number" min="0" max="999999.99" step=".01" placeholder="0" /></label>
+        <label class="desk-intake-wide"><span id="dispatch-intake-ref-label">Payment reference</span><input name="paymentReference" autocomplete="off" maxlength="120" /></label>
+      </fieldset>
+      <p id="dispatch-intake-error" role="alert"></p>
+      <button class="desk-button desk-primary" type="submit">Save offline order</button>
+    </form>
+  </dialog>
 </OrderUtility>
 
 <style is:global>
@@ -209,6 +250,19 @@ const actions = [
   .dispatch-page .desk-queue, .desk-order, .dispatch-page .desk-sign-in { background: var(--milk); border: 1px solid var(--line); border-radius: var(--radius-md); min-width: 0; }
   .dispatch-page .desk-queue, .desk-order { padding: clamp(.95rem, 2vw, 1.4rem); }
   .dispatch-page .desk-queue { gap: .7rem; }
+  .desk-queue-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .desk-intake { width: min(38rem, calc(100% - 1rem)); max-height: calc(100dvh - 1rem); margin: auto; padding: clamp(.85rem, 3vw, 1.4rem); color: var(--ink); background: var(--milk); border: 1px solid var(--line); border-radius: var(--radius-md); }
+  .desk-intake::backdrop { background: rgb(16 38 28 / .58); }
+  .dispatch-page .desk-intake fieldset { min-width: 0; margin: 0; padding: .6rem .7rem .75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .dispatch-page .desk-intake textarea { min-height: 4.4rem; }
+  .desk-intake legend { padding-inline: .25rem; font-weight: 700; color: var(--forest); }
+  .desk-intake-grid { display: grid; gap: .55rem .65rem; }
+  .desk-intake-wide { grid-column: 1 / -1; }
+  #dispatch-intake-error { color: #842e1e; }
+  #dispatch-intake-error:empty { display: none; }
+  @media (min-width: 35rem) {
+    .desk-intake-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   .desk-queue-head, .desk-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem .7rem; }
   .dispatch-page #dispatch-find { grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: .3rem .4rem; }
   #dispatch-find label { grid-column: 1 / -1; }
@@ -317,6 +371,7 @@ const actions = [
 
 <script>
   import { formatTrialPrice } from "../data/trial";
+  import { indianMobile } from "../data/indian-mobile";
   const select = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   const lock = select("#dispatch-lock");
   const workspace = select("#dispatch-workspace");
@@ -351,23 +406,34 @@ const actions = [
   const handoverTime = form.elements.namedItem("handoverTime") as HTMLInputElement;
   const other = form.elements.namedItem("other") as HTMLInputElement;
   const bottles = form.elements.namedItem("bottles") as HTMLSelectElement;
+  const newOrder = select<HTMLButtonElement>("#dispatch-new-order");
+  const intake = select<HTMLDialogElement>("#dispatch-intake");
+  const intakeForm = select<HTMLFormElement>("#dispatch-intake-form");
+  const intakeError = select("#dispatch-intake-error");
+  const intakeClose = select<HTMLButtonElement>("#dispatch-intake-close");
+  const intakeSave = intakeForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const intakeField = (key: string) => intakeForm.elements.namedItem(key) as HTMLInputElement;
+  let intakeId = "";
   let activeReference = "";
   let busy = false;
   const staffName = (id: string) => Array.from((signIn.elements.namedItem("actor") as HTMLSelectElement).options)
     .find(option => option.value === id)?.textContent?.trim() || id;
   const labels: Record<string, string> = {
-    CLAIM:"Took this order", SCHEDULE:"Set pickup or delivery time", PACKED:"Packed order",
+    CLAIM:"Took this order", CONFIRM_STOCK:"Confirmed stock", SCHEDULE:"Set pickup or delivery time", PACKED:"Packed order",
     READY:"Ready for pickup", DELIVERED:"Completed handover",
     CUSTOMER_NOTIFIED:"Contacted customer",
     RETURN_BOTTLES:"Recorded returned bottles", REFUND_REVIEW:"Requested refund review",
     CANCELLED:"Cancelled", WAITING:"To pack", OUT_FOR_DELIVERY:"Out for delivery", FAILED_DELIVERY:"Needs follow-up", DISPATCHED:"Out for delivery",
     FAILED:"Needs follow-up",
     REQUESTED:"Needs confirmation", CONFIRMED:"Confirmed", CAPTURED:"Paid", PARTIALLY_REFUNDED:"Partly refunded", REFUNDED:"Refunded",
-    upi:"UPI", card:"Card", netbanking:"Net banking", wallet:"Wallet", emi:"EMI", paylater:"Pay later", cardless_emi:"Cardless EMI",
+    cash:"Cash", bank_transfer:"Bank transfer", other:"Other", upi:"UPI", card:"Card", netbanking:"Net banking", wallet:"Wallet", emi:"EMI", paylater:"Pay later", cardless_emi:"Cardless EMI",
     pickup:"Customer pickup", courier:"Porter pickup", delivery:"Delivery"
   };
   const friendly = (value?: string) => value ? labels[value] ?? value : "";
-  const shortReference = (value: string) => value.length > 12 ? value.slice(0, 8).toUpperCase() : value;
+  const shortReference = (value: string) => {
+    const display = value.replace(/^offline-/, "");
+    return display.length > 12 ? display.slice(0, 8).toUpperCase() : display;
+  };
   const packName = (productId: string) => productId === "MILK-1L" ? "1 litre" : productId === "MILK-500" ? "500 ml" : "";
   const dateLabel = new Intl.DateTimeFormat("en-IN", { day:"numeric", month:"short", timeZone:"Asia/Kolkata" });
   const timestamp = new Intl.DateTimeFormat("en-IN", {dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kolkata"});
@@ -456,11 +522,17 @@ const actions = [
     select("#dispatch-short-ref").textContent = "";
     select<HTMLDetailsElement>("#dispatch-message-panel").open = false;
     message.value = "";
+    const whatsapp = select("#dispatch-whatsapp");
+    whatsapp.removeAttribute("href");
+    whatsapp.hidden = true;
     form.reset();
     showFields();
   }
 
   function showLocked() {
+    intake.close();
+    intakeForm.reset();
+    intakeId = "";
     workspace.hidden = true;
     workspace.dataset.view = "queue";
     sessionBar.hidden = true;
@@ -499,7 +571,7 @@ const actions = [
 
   function setBusy(value: boolean) {
     busy = value;
-    for (const button of [openButton, listButton, submit, lockButton, claimButton]) button.disabled = value;
+    for (const button of [openButton, listButton, submit, lockButton, claimButton, newOrder, intakeClose, intakeSave]) button.disabled = value;
   }
   async function runTask(pending: string, task: () => Promise<void>) {
     if (busy) return;
@@ -519,6 +591,7 @@ const actions = [
     };
     for (const button of filters) {
       const group = button.dataset.filter as keyof typeof groups;
+      button.setAttribute("aria-pressed", String(filter === group));
       button.querySelector(".desk-filter-count")!.textContent = `(${groups[group].length})`;
     }
     const visible = groups[filter as keyof typeof groups];
@@ -558,7 +631,6 @@ const actions = [
   for (const button of filters) button.addEventListener("click", () => {
     if (!queueLoaded) return;
     filter = button.dataset.filter ?? "all";
-    for (const control of filters) control.setAttribute("aria-pressed", String(control === button));
     renderQueue();
   });
 
@@ -599,9 +671,9 @@ const actions = [
 
   function renderOrder(data: {
     details: { reference: string; payment: string; stage: string; fulfilment?: string; method?: string; handoverAt?: number }, owner?: string, address?: string, recipient?: string,
-    customerName?: string | null, customerEmail?: string | null, pickupAddress?: string; timing?: Timing;
+    customerName?: string | null, customerEmail?: string | null, pickupAddress?: string; timing?: Timing; receivedBy?: string; discountPaise?: number;
     orderItems?: { productId: string; packMl: number | null; quantity: number }[],
-    payment?: { id: string; amount_paise: number; captured_at: number; method: string | null } | null,
+    payment?: { id: string | null; amount_paise: number; captured_at: number; method: string | null } | null,
     body: string, updates?: { kind: string; actor: string; created_at: number }[]
   }) {
     activeReference = data.details.reference;
@@ -621,6 +693,7 @@ const actions = [
     form.hidden = !isMine;
     claimButton.hidden = Boolean(data.owner);
     const allowed = new Set(["CUSTOMER_NOTIFIED", "REFUND_REVIEW"]);
+    if (capture && data.receivedBy && data.details.fulfilment === "REQUESTED") allowed.add("CONFIRM_STOCK");
     if (capture && confirmed && ["WAITING", "PACKED"].includes(stage)) allowed.add("SCHEDULE");
     if (capture && confirmed && stage === "WAITING") allowed.add("PACKED");
     if (capture && confirmed && stage === "PACKED" && data.details.handoverAt) allowed.add(delivery ? "DISPATCHED" : "READY");
@@ -635,6 +708,7 @@ const actions = [
     const next = !data.owner ? { action: "", hint: "Take this order so the team knows who’s handling it." }
       : !isMine ? { action: "", hint: `This order is assigned to ${staffName(data.owner)}.` }
       : data.details.fulfilment === "CANCELLED" ? { action: "", hint: "Order cancelled. No handover is needed." }
+      : allowed.has("CONFIRM_STOCK") ? { action: "CONFIRM_STOCK", hint: "This payment is recorded. Confirm stock before packing the order." }
       : data.details.fulfilment === "REQUESTED" ? { action: "", hint: "Confirm stock and timing before preparing this order." }
       : allowed.has("PACKED") ? { action: "PACKED", hint: "Pack the items above, then mark the order packed." }
       : stage === "PACKED" && allowed.has("SCHEDULE") && !data.details.handoverAt
@@ -658,6 +732,16 @@ const actions = [
     select("#dispatch-payment-method").textContent = data.payment?.method ? friendly(data.payment.method) : "Not recorded";
     select("#dispatch-paid-at").textContent = data.payment?.captured_at ? timestamp.format(data.payment.captured_at * 1000) : "Not recorded";
     select("#dispatch-payment-id").textContent = data.payment?.id ?? "Not recorded";
+    select("#dispatch-received-row").hidden = !data.receivedBy;
+    select("#dispatch-received-by").textContent = data.receivedBy ? staffName(data.receivedBy) : "";
+    select("#dispatch-discount-row").hidden = typeof data.discountPaise !== "number";
+    select("#dispatch-discount").textContent = typeof data.discountPaise === "number" ? formatTrialPrice(data.discountPaise) : "";
+    const whatsapp = select<HTMLAnchorElement>("#dispatch-whatsapp");
+    const phone = indianMobile(data.recipient ?? "");
+    if (phone) whatsapp.href = /Android|iPhone|iPad/i.test(navigator.userAgent)
+      ? `https://wa.me/91${phone}` : `https://web.whatsapp.com/send?phone=91${phone}`;
+    else whatsapp.removeAttribute("href");
+    whatsapp.hidden = !phone;
     const packing = select("#dispatch-order-items");
     const destination = select("#dispatch-destination");
     const packed = ["PACKED", "DISPATCHED", "READY", "DELIVERED", "FAILED"].includes(stage);
@@ -757,6 +841,62 @@ const actions = [
     if (queueLoaded) renderQueue();
     const row = Array.from(items.querySelectorAll("button")).find(button => button.dataset.reference === previous);
     (row ?? select("#dispatch-queue-title")).focus();
+  });
+
+  function showIntakeFields() {
+    const delivery = intakeField("method").value === "delivery";
+    for (const [name, container] of [["address", "address"], ["pin", "pin"], ["deliveryFee", "fee"]]) {
+      select(`#dispatch-intake-${container}`).hidden = !delivery;
+      intakeField(name).disabled = !delivery;
+      intakeField(name).required = delivery && name !== "deliveryFee";
+    }
+    const cash = intakeField("paymentMode").value === "cash";
+    intakeField("paymentReference").required = !cash;
+    select("#dispatch-intake-ref-label").textContent = cash ? "Payment reference (optional)" : "Payment reference";
+  }
+
+  intakeField("method").addEventListener("change", showIntakeFields);
+  intakeField("paymentMode").addEventListener("change", showIntakeFields);
+  newOrder.addEventListener("click", () => {
+    intakeForm.reset();
+    intakeError.textContent = "";
+    intakeId = crypto.randomUUID();
+    intakeField("receivedBy").value = signedInActor;
+    showIntakeFields();
+    intake.showModal();
+    intakeField("name").focus();
+  });
+  intakeClose.addEventListener("click", () => intake.close());
+  intake.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+  intake.addEventListener("close", () => { intakeForm.reset(); if (!workspace.hidden) newOrder.focus(); });
+  intakeForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    intakeError.textContent = "";
+    try {
+      const fields = Object.fromEntries(new FormData(intakeForm));
+      const order: { reference: string; needsStockReview?: boolean } = await send({ ...fields, requestId: intakeId, action: "NEW_ORDER" });
+      intake.close();
+      clearWork();
+      filter = "unassigned";
+      workspace.dataset.view = "queue";
+      setOrderLink("");
+      try {
+        await loadQueue();
+        report(order.needsStockReview ? `Order #${shortReference(order.reference)} saved. Confirm stock before packing.`
+          : `Order #${shortReference(order.reference)} added to Unassigned. Google Sheets sync is queued.`);
+      } catch {
+        report(`Order #${shortReference(order.reference)} was saved. Refresh to see it in the queue.`);
+      }
+    } catch (error) {
+      const notice = error instanceof Error ? error.message : "Try again in a moment.";
+      if (intake.open) intakeError.textContent = notice;
+      else report(notice, true);
+    } finally {
+      setBusy(false);
+      if (!intake.open && !workspace.hidden) newOrder.focus();
+    }
   });
 
   signIn.addEventListener("submit", async event => {

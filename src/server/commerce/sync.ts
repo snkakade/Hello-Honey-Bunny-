@@ -46,7 +46,7 @@ export const dispatchProjection = `SELECT o.id, COALESCE(q.id,o.id) AS reference
   json_extract(q.snapshot,'$.checkoutContact.email') AS customer_email,
   CASE WHEN json_extract(q.snapshot,'$.checkoutContact.name') IS NOT NULL THEN q.phone END AS customer_phone,
   strftime('%Y-%m-%d %H:%M',json_extract(q.snapshot,'$.checkoutContact.submittedAt'),'unixepoch','+330 minutes') AS order_placed_local,
-  (SELECT p.id FROM payments p WHERE p.order_id=o.id ORDER BY p.captured_at,p.id LIMIT 1) AS provider_payment_id,
+  CASE WHEN o.provider_order_id IS NOT NULL THEN (SELECT p.id FROM payments p WHERE p.order_id=o.id ORDER BY p.captured_at,p.id LIMIT 1) END AS provider_payment_id,
   (SELECT SUM(i.quantity) FROM order_items i WHERE i.order_id=o.id) AS quantity,
   json_extract(q.snapshot,'$.campaign.utm_source') AS utm_source,
   json_extract(q.snapshot,'$.campaign.utm_medium') AS utm_medium,
@@ -60,7 +60,12 @@ export const dispatchProjection = `SELECT o.id, COALESCE(q.id,o.id) AS reference
   json_extract(q.snapshot,'$.campaign.wbraid') AS wbraid,
   json_extract(q.snapshot,'$.campaign.fbclid') AS fbclid,
   json_extract(q.snapshot,'$.checkoutContact.firstName') AS customer_first_name,
-  json_extract(q.snapshot,'$.checkoutContact.lastName') AS customer_last_name
+  json_extract(q.snapshot,'$.checkoutContact.lastName') AS customer_last_name,
+  CASE WHEN json_extract(q.snapshot,'$.offline.paymentMode') IS NOT NULL THEN 'Offline' ELSE 'Website' END AS order_source,
+  json_extract(q.snapshot,'$.offline.paymentMode') AS offline_payment_mode,
+  NULLIF(json_extract(q.snapshot,'$.offline.paymentReference'),'') AS offline_payment_reference,
+  json_extract(q.snapshot,'$.offline.discountPaise') AS offline_discount_paise,
+  json_extract(q.snapshot,'$.offline.receivedBy') AS offline_received_by
   FROM orders o LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id
   LEFT JOIN fulfilment_work w ON w.order_id=o.id WHERE o.id=?`;
 

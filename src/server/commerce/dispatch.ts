@@ -10,7 +10,7 @@ export type DispatchEnv = {
 
 export const dispatchOrderQuery = `SELECT o.id, o.total_paise, o.provider_order_id, o.payment_status, o.fulfilment_status,
   q.id AS request_id, q.phone, q.address, q.method, q.service_date, q.handover_at, q.product_id,
-  w.owner, w.stage, w.customer_notified_at, w.updated_at,
+  w.owner, w.stage, w.customer_notified_at, w.updated_at, quote.pricing_version,
   CASE WHEN json_valid(q.snapshot) THEN json_extract(q.snapshot,'$.checkoutContact.submittedAt') END AS placed_at,
   (SELECT MIN(a.created_at) FROM dispatch_actions a
     WHERE a.order_id=o.id AND a.kind='DELIVERED' AND a.result='Applied') AS delivered_at,
@@ -25,7 +25,7 @@ type DispatchOrder = {
   method: string | null; service_date: string | null; handover_at: number | null;
   product_id: string | null; owner: string | null; stage: string | null;
   customer_notified_at: number | null; paid_at: number | null;
-  placed_at: number | null; delivered_at: number | null; updated_at: number | null;
+  pricing_version: string; placed_at: number | null; delivered_at: number | null; updated_at: number | null;
 };
 
 const stages: Record<string, { from: string[]; stage: string; status: string }> = {
@@ -168,7 +168,7 @@ export function publicOrder(order: DispatchOrder, env: DispatchEnv) {
 
 export function dispatchMessage(order: DispatchOrder, env: DispatchEnv, invoice?: {
   firstName?: string; placedAt?: number; items: { productId: string; packMl: number | null; quantity: number }[];
-  payment: { id: string; captured_at: number; amount_paise: number } | null;
+  payment: { id: string | null; captured_at: number; amount_paise: number } | null;
 }) {
   const details = publicOrder(order, env);
   const collection = details.method === "pickup" || details.method === "courier";
@@ -205,7 +205,7 @@ export function dispatchMessage(order: DispatchOrder, env: DispatchEnv, invoice?
     ...invoice.items.map(item => `🥛 ${item.quantity} × ${item.packMl === 500 ? "Fresh goat milk (500 ml)"
       : item.packMl === 1000 ? "Fresh goat milk (1 litre)" : item.productId}`),
     `💸 Total paid: ${new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(invoice.payment.amount_paise / 100)}`,
-    `Payment reference: ${invoice.payment.id}`
+    ...(invoice.payment.id ? [`Payment reference: ${invoice.payment.id}`] : [])
   ].join("\n") : "";
   const body = [
     invoice?.firstName ? `Hi ${invoice.firstName}! Thanks for ordering from Hello Honey Bunny 🐐` : "Hi! Thanks for ordering from Hello Honey Bunny 🐐",
@@ -232,6 +232,7 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
   if (previous) return previous.result;
   const now = nowSeconds();
   let change;
+  const beforeChange = [];
   if (action === "CLAIM") {
     if (order.owner) return order.owner === actor ? "Applied" : "Assigned to another staff member.";
     change = statement(db, "UPDATE fulfilment_work SET owner=?,claimed_at=?,updated_at=? WHERE order_id=? AND owner IS NULL",
@@ -242,6 +243,18 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
       change = statement(db, `UPDATE fulfilment_work SET customer_notified_at=?,updated_at=CASE
         WHEN EXISTS(SELECT 1 FROM orders WHERE id=fulfilment_work.order_id AND fulfilment_status IN ('DELIVERED','CANCELLED'))
         THEN updated_at ELSE ? END WHERE order_id=?`, now, now, order.id);
+    } else if (action === "CONFIRM_STOCK") {
+      if (order.pricing_version !== "offline-staff" || order.fulfilment_status !== "REQUESTED" || order.payment_status !== "CAPTURED") {
+        return "This order does not need an offline stock check.";
+      }
+      beforeChange.push(statement(db, `INSERT OR IGNORE INTO checkout_stock_holds (quote_id,product_id)
+        SELECT o.quote_id,i.product_id FROM orders o JOIN fulfilment_work w ON w.order_id=o.id
+        JOIN order_items i ON i.order_id=o.id JOIN checkout_stock s ON s.product_id=i.product_id
+        WHERE o.id=? AND w.owner=? AND o.fulfilment_status='REQUESTED' AND o.payment_status='CAPTURED'
+        AND s.available>=i.quantity AND NOT EXISTS (SELECT 1 FROM checkout_stock_holds h WHERE h.quote_id=o.quote_id)`, order.id, actor));
+      change = statement(db, `UPDATE orders SET fulfilment_status='CONFIRMED' WHERE id=? AND fulfilment_status='REQUESTED'
+        AND payment_status='CAPTURED' AND EXISTS (SELECT 1 FROM fulfilment_work WHERE order_id=? AND owner=?)
+        AND EXISTS (SELECT 1 FROM checkout_stock_holds WHERE quote_id=orders.quote_id)`, order.id, order.id, actor);
     } else if (action === "SCHEDULE") {
       const [day,time] = note.trim().split(" ");
       const timestamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(note.trim()) ? Date.parse(`${day}T${time}:00+05:30`) / 1000 : NaN;
@@ -259,7 +272,8 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
       change = statement(db, `INSERT OR IGNORE INTO bottle_credits(order_id,bottles,amount_paise)
         SELECT o.id,?,q.delivery_paise FROM orders o JOIN quotes q ON q.id=o.quote_id
         WHERE o.id=? AND o.payment_status='CAPTURED' AND ?=(SELECT SUM(quantity) FROM order_items WHERE order_id=o.id)
-        AND q.delivery_paise>0 AND EXISTS(SELECT 1 FROM checkout_requests WHERE quote_id=q.id AND method='delivery')`,
+        AND q.delivery_paise>0 AND EXISTS(SELECT 1 FROM checkout_requests WHERE quote_id=q.id AND method='delivery'
+          AND COALESCE(json_extract(snapshot,'$.offline.deliveryFeePaise'),q.delivery_paise)>0)`,
         bottles, order.id, bottles);
     } else {
       const transition = stages[action];
@@ -276,11 +290,16 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
   }
   const transition = stages[action];
   await db.batch([
+    ...beforeChange,
     change,
     statement(db, "INSERT OR IGNORE INTO dispatch_actions(action_id,order_id,kind,actor,result) SELECT ?,?,?,?,'Applied' WHERE changes()>0",
       actionId, order.id, action, actor),
     ...(transition ? [statement(db, `UPDATE orders SET fulfilment_status=? WHERE id=?
       AND payment_status='CAPTURED' AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, transition.status, order.id, actionId)] : []),
+    ...(action === "CONFIRM_STOCK" ? [statement(db, `UPDATE fulfilment_work SET updated_at=?
+      WHERE order_id=? AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, now, order.id, actionId),
+      statement(db, `UPDATE fulfilment_exceptions SET state='RESOLVED'
+      WHERE reference=? AND kind='Paid order needs stock review' AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)] : []),
     ...(action === "FAILED" ? [statement(db, `INSERT OR IGNORE INTO fulfilment_exceptions(reference,kind)
       SELECT ?,'Failed handover' WHERE EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)] : []),
     syncJob(db, "order", order.id),
@@ -288,7 +307,8 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
       SELECT 'bottle_credit:'||order_id,'bottle_credit',order_id,? FROM bottle_credits WHERE order_id=?`, now, order.id)] : [])
   ]);
   const recorded = await statement(db, "SELECT result FROM dispatch_actions WHERE action_id=?", actionId).first<{ result: string }>();
-  return recorded?.result ?? "No change applied. Check the current order state or existing credit.";
+  return recorded?.result ?? (action === "CONFIRM_STOCK" ? "Stock isn’t available yet, or the order changed. Refresh and check again."
+    : "No change applied. Check the current order state or existing credit.");
 }
 
 export async function dispatchActionKey(row: number, cells: string[]) {

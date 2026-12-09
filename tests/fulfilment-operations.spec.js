@@ -135,7 +135,7 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
     return route.fulfill({ json: { details: { reference: "request-fixture", payment: "CAPTURED", stage: "WAITING", method: "pickup" }, owner: "MW",
       payment: { id: "pay_fixture", amount_paise: 26500, captured_at: 1893588000, method: "upi" },
       orderItems: [{ productId: "MILK-500", packMl: 500, quantity: 1 }],
-      customerName: "Fixture Buyer", customerEmail: "long-checkout-email-address@delivery.example", address: "Fixture pickup address",
+      customerName: "Fixture Buyer", customerEmail: "long-checkout-email-address@delivery.example", address: "Fixture pickup address", recipient: "+91 98765 43210",
       updates: payload.action ? [{ kind: "SCHEDULE", actor: "MW", created_at: 1893588000 }] : [], body: "Order update" } });
   });
   await page.goto("/staff-dispatch#request-fixture");
@@ -151,6 +151,9 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
   await expect(page.locator("#dispatch-list-items")).toContainText("Customer pickup");
   await expect(page.locator("#dispatch-email")).toHaveText("long-checkout-email-address@delivery.example");
   await expect(page.locator("#dispatch-address")).toHaveText("Fixture pickup address");
+  await page.getByText("Customer message", { exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open WhatsApp Business" })).toHaveAttribute("href", "https://web.whatsapp.com/send?phone=919876543210");
+  await page.getByText("Customer message", { exact: true }).click();
   for (const width of [320,768,1024,1440]) {
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -256,6 +259,43 @@ test("dispatch guides packing, delivery and handover, then freezes the timer", a
   await expect(elapsed).toHaveText("01:00:00");
 });
 
+test("staff can log a cash pickup as a new unassigned order on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  let reference;
+  await page.route("**/api/admin/dispatch", route => {
+    const data = route.request().postDataJSON();
+    if (data.action === "SESSION") return route.fulfill({ json: { actor: "MW" } });
+    if (data.action === "QUEUE") return route.fulfill({ json: {
+      orders: reference ? [{ reference, method: "pickup", stage: "WAITING", productId: "MILK-500", quantity: 1 }] : [], exceptions: []
+    } });
+    expect(data).toMatchObject({ action: "NEW_ORDER", name: "Fixture Customer", phone: "9876543210", paymentMode: "cash",
+      productId: "MILK-500", method: "pickup", paid: "240", discount: "25", receivedBy: "MW" });
+    expect(data).not.toHaveProperty("address");
+    reference = `offline-${data.requestId}`;
+    return route.fulfill({ status: 201, json: { reference } });
+  });
+  await page.goto("/staff-dispatch");
+  await page.getByRole("button", { name: "New order" }).click();
+  const intake = page.getByRole("dialog");
+  await intake.getByLabel("Customer name").fill("Fixture Customer");
+  await intake.getByLabel("Mobile number").fill("9876543210");
+  await intake.getByLabel("Item").selectOption("MILK-500");
+  await intake.getByLabel("Fulfilment").selectOption("delivery");
+  await expect(intake.getByLabel("Delivery address")).toBeVisible();
+  await expect(intake.getByLabel("Delivery PIN")).toHaveAttribute("required", "");
+  await intake.getByLabel("Fulfilment").selectOption("pickup");
+  await expect(intake.getByLabel("Delivery address")).toBeHidden();
+  await intake.getByLabel("Payment mode").selectOption("cash");
+  await intake.getByLabel("Amount received").fill("240");
+  await intake.getByLabel("Discount given").fill("25");
+  await expect(intake.getByLabel("Received by")).toHaveValue("MW");
+  expect(await intake.evaluate(dialog => dialog.scrollWidth)).toBeLessThanOrEqual(320);
+  await intake.getByRole("button", { name: "Save offline order" }).click();
+  await expect(intake).toBeHidden();
+  await expect(page.getByRole("button", { name: "Unassigned (1)" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#dispatch-list-items")).toContainText("1 × 500 ml");
+});
+
 test("staff dispatch sessions require a valid key, stay scoped to dispatch and bind the staff name", async () => {
   const fixture = database();
   checkout(fixture);
@@ -330,6 +370,61 @@ test("staff dispatch sessions require a valid key, stay scoped to dispatch and b
     fixture.sqlite.close();
   }
 });
+test("offline paid orders are retry-safe, reserve stock, enter dispatch and project to Web Orders", async () => {
+  const { sqlite, db, insert } = database();
+  insert("INSERT INTO checkout_stock(product_id,available) VALUES ('MILK-500',3)");
+  const secret = "d".repeat(64);
+  const digest = createHmac("sha256", secret).update("dispatch-pin:SK:0123456").digest("hex");
+  const env = { COMMERCE_DB: db, FULFILMENT_OPERATIONS_ENABLED: "true",
+    DISPATCH_STAFF_CREDENTIALS: JSON.stringify({ secret, SK: digest, MW: "a".repeat(64), KS: "b".repeat(64) }) };
+  const origin = "https://hellohoneybunny.com";
+  const send = (body, auth = {}) => onRequest({ env, request: new Request(origin + "/api/admin/dispatch", {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: origin, ...auth }, body: JSON.stringify(body)
+  }) });
+  try {
+    const record = { action: "NEW_ORDER", requestId: "f0000000-0000-4000-8000-000000000001",
+      name: "Offline Customer", phone: "+91 98765 43210", email: "fixture@example.com", paymentMode: "upi",
+      paymentReference: "TX-FIXTURE-01", receivedBy: "MW", method: "delivery", address: "Fixture destination",
+      pin: "411008", productId: "MILK-500", quantity: "2", paid: "495", discount: "35", deliveryFee: "36" };
+    expect((await send(record)).status).toBe(401);
+    const session = await send({ action: "UNLOCK", actor: "SK" }, { Authorization: "Bearer 0123456" });
+    const auth = { Cookie: session.headers.get("set-cookie").split(";")[0] };
+    const first = await send(record, auth);
+    expect(first.status).toBe(201);
+    const { reference } = await first.json();
+    expect(await (await send(record, auth)).json()).toEqual({ reference, needsStockReview: false });
+    const other = { ...record, requestId: "f0000000-0000-4000-8000-000000000002" };
+    expect((await send({ ...other, quantity: "1" }, auth)).status).toBe(409);
+    expect(sqlite.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-500'").get().available).toBe(1);
+    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM orders").get().n).toBe(1);
+    expect(await (await send({ action: "QUEUE" }, auth)).json()).toMatchObject({
+      orders: [{ reference, owner: null, stage: "WAITING", quantity: 2 }]
+    });
+    expect(await (await send({ reference }, auth)).json()).toMatchObject({
+      customerName: "Offline Customer", recipient: "+919876543210", receivedBy: "MW", discountPaise: 3500,
+      payment: { id: "TX-FIXTURE-01", amount_paise: 49500, method: "upi" }
+    });
+    const { rows } = await workbookBridge(db, {}, { action: "poll" });
+    const sheetRow = rows.find(row => row.tab === "Web Orders");
+    expect(sheetRow.values.slice(33)).toEqual(["Offline", "upi", "TX-FIXTURE-01", 35, "MW"]);
+    expect(sheetRow.values.slice(14, 17)).toEqual(["Offline Customer", "fixture@example.com", "+919876543210"]);
+    expect(await (await send({ reference, action: "CLAIM", note: "" }, auth)).json()).toMatchObject({ owner: "SK", receivedBy: "MW" });
+    const reviewOrder = await send({ ...other, paymentReference: "TX-FIXTURE-02" }, auth);
+    expect(reviewOrder.status).toBe(201);
+    const review = await reviewOrder.json();
+    expect(review.needsStockReview).toBe(true);
+    expect(sqlite.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-500'").get().available).toBe(1);
+    await send({ reference: review.reference, action: "CLAIM", note: "" }, auth);
+    const confirm = { reference: review.reference, action: "CONFIRM_STOCK", note: "" };
+    expect((await send(confirm, auth)).status).toBe(409);
+    insert("UPDATE checkout_stock SET available=2 WHERE product_id='MILK-500'");
+    expect(await (await send(confirm, auth)).json()).toMatchObject({ details: { fulfilment: "CONFIRMED" } });
+    expect(sqlite.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-500'").get().available).toBe(0);
+  } finally {
+    sqlite.close();
+  }
+});
+
 test("the workbook receives only operational fields, then acknowledges sync and mail",async()=>{
   const fixture=database();
   const { sqlite,db,insert }=fixture;
@@ -359,7 +454,8 @@ test("the private workbook updates one checkout row when payment is captured", a
     await syncJob(db, "order", "order-fixture").run();
     const pending = (await workbookBridge(db, {}, { action: "poll" })).rows[0];
     expect(pending).toMatchObject({ tab: "Web Orders", row: 2 });
-    expect(pending.values).toHaveLength(33);
+    expect(pending.values).toHaveLength(38);
+    expect(pending.values.slice(33)).toEqual(["Website", "", "", "", ""]);
     expect(pending.values[12]).toBe("Awaiting payment");
     expect(pending.values.slice(14, 23)).toEqual([
       "Fixture Customer", "buyer@example.com", "+910000000000", "2026-12-07 05:30", "", 1, "google", "cpc", ""
