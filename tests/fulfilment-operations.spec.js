@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHmac } from "node:crypto";
 import { onRequest } from "../functions/api/[[path]].ts";
 import { syncJob } from "../src/server/commerce/store.ts";
+import { reconcileOrder } from "../src/server/commerce/reconcile.ts";
 import { workbookBridge } from "../src/server/commerce/workbook-bridge.ts";
 import { applyDispatchAction, dispatchMessage, dispatchOrder, orderStatusToken, publicOrder, tokenOrder } from "../src/server/commerce/dispatch.ts";
 
@@ -98,6 +99,35 @@ test("a delivery credit and manual stock allocation both survive repeated operat
   for (let i=0;i<2;i++) insert(`INSERT OR IGNORE INTO manual_milk_allocations(reference,channel,product_id,quantity,owner)
     VALUES ('HHB-FIXTURE','WhatsApp','MILK-500',1,'SK')`);
   expect(sqlite.prepare("SELECT available FROM checkout_stock").get().available).toBe(1);
+  sqlite.close();
+});
+
+test("a contacted failed order can enter refund review and stop fulfilment", async () => {
+  const fixture = database();
+  const { sqlite, db, insert } = fixture;
+  checkout(fixture, "delivery");
+  insert("UPDATE orders SET provider_order_id='order_fixture' WHERE id='order-fixture'");
+  const apply = (action, note = "", actor = "SK") => applyDispatchAction(db, "request-fixture", action, actor, note);
+  for (const action of ["CLAIM", "PACKED", "DISPATCHED", "FAILED"]) {
+    expect(await apply(action, action === "FAILED" ? "Customer unavailable" : "")).toBe("Applied");
+  }
+  const exception = sqlite.prepare("SELECT kind,state FROM fulfilment_exceptions");
+  expect(exception.get()).toEqual({ kind: "Failed handover", state: "OPEN" });
+  expect(await apply("CANCEL_FULFILMENT")).not.toBe("Applied");
+  expect(await apply("CUSTOMER_NOTIFIED")).toBe("Applied");
+  expect(await apply("REFUND_REVIEW", "", "MW")).not.toBe("Applied");
+  expect(await apply("REFUND_REVIEW")).toBe("Applied");
+  expect(await apply("REFUND_REVIEW")).toBe("Applied");
+  expect(exception.get()).toEqual({ kind: "Refund review", state: "OPEN" });
+  expect(sqlite.prepare("SELECT kind FROM dispatch_actions WHERE kind='REFUND_REVIEW'").all()).toHaveLength(1);
+  expect(await apply("CANCEL_FULFILMENT")).toBe("Applied");
+  const order = await dispatchOrder(db, "request-fixture");
+  expect(order).toMatchObject({ fulfilment_status: "CANCELLED", stage: "STOPPED", payment_status: "CAPTURED", refund_review_open: 1 });
+  expect(await reconcileOrder(db, order, {
+    id: "pay_fixture", order_id: "order_fixture", currency: "INR", amount: 31300, amount_refunded: 31300,
+    status: "refunded", captured: true, created_at: 1796460000
+  })).toBe("REFUNDED");
+  expect(exception.get()).toEqual({ kind: "Refund review", state: "RESOLVED" });
   sqlite.close();
 });
 

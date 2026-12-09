@@ -1,5 +1,5 @@
 import { accessHash, capturedPayment, providerPaymentMethod, razorpay, razorpayConfig, verifySignature, type ProviderPayment } from "./razorpay";
-import { nowSeconds, statement, syncJob, type CommerceDb } from "./store";
+import { nowSeconds, statement, syncDispatchException, syncJob, type CommerceDb } from "./store";
 
 export type DispatchEnv = {
   ORDER_STATUS_SECRET?: string;
@@ -11,6 +11,7 @@ export type DispatchEnv = {
 export const dispatchOrderQuery = `SELECT o.id, o.total_paise, o.provider_order_id, o.payment_status, o.fulfilment_status,
   q.id AS request_id, q.phone, q.address, q.method, q.service_date, q.handover_at, q.product_id,
   w.owner, w.stage, w.customer_notified_at, w.updated_at, quote.pricing_version,
+  EXISTS(SELECT 1 FROM fulfilment_exceptions e WHERE e.reference=o.id AND e.kind='Refund review' AND e.state='OPEN') AS refund_review_open,
   CASE WHEN json_valid(q.snapshot) THEN json_extract(q.snapshot,'$.checkoutContact.submittedAt') END AS placed_at,
   (SELECT MIN(a.created_at) FROM dispatch_actions a
     WHERE a.order_id=o.id AND a.kind='DELIVERED' AND a.result='Applied') AS delivered_at,
@@ -24,7 +25,7 @@ type DispatchOrder = {
   request_id: string | null; phone: string | null; address: string | null;
   method: string | null; service_date: string | null; handover_at: number | null;
   product_id: string | null; owner: string | null; stage: string | null;
-  customer_notified_at: number | null; paid_at: number | null;
+  customer_notified_at: number | null; refund_review_open: number; paid_at: number | null;
   pricing_version: string; placed_at: number | null; delivered_at: number | null; updated_at: number | null;
 };
 
@@ -187,6 +188,7 @@ export function dispatchMessage(order: DispatchOrder, env: DispatchEnv, invoice?
   }
   const update = details.payment === "REFUNDED" ? "We’ve issued a full refund for your order."
     : details.payment === "PARTIALLY_REFUNDED" ? "We’ve issued a partial refund for your order."
+    : details.fulfilment === "CANCELLED" ? "Your order has been cancelled."
     : details.fulfilment === "REQUESTED" ? "Thanks for your order! We’re checking availability and will be in touch shortly."
     : details.stage === "READY" ? porter
       ? "Your milk is ready for your Porter to collect. Please share the pickup location with your driver."
@@ -216,7 +218,7 @@ export function dispatchMessage(order: DispatchOrder, env: DispatchEnv, invoice?
       details.pickupMap ? env.PICKUP_ADDRESS?.trim() : "",
       details.pickupMap].filter(Boolean).join("\n"),
     invoiceLines ? "Questions about your bill? Just reply here." : "Need anything? Just reply here.",
-    details.payment === "CAPTURED" && details.stage !== "FAILED"
+    details.payment === "CAPTURED" && details.stage !== "FAILED" && details.fulfilment !== "CANCELLED"
       ? "Ready to order more fresh goat milk? Visit our online store.\nhttps://hellohoneybunny.com/try-fresh-goat-milk-in-pune\n\nNeed help ordering? Just send us a “Hi” here on WhatsApp."
       : ""
   ].filter(Boolean).join("\n\n");
@@ -265,7 +267,19 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
         WHERE o.id=? AND o.payment_status='CAPTURED' AND o.fulfilment_status='CONFIRMED' AND w.owner=?
         AND w.stage IN ('WAITING','PACKED'))`,day,timestamp,order.id,actor);
     } else if (action === "REFUND_REVIEW") {
-      change = statement(db, "INSERT OR IGNORE INTO fulfilment_exceptions(reference,kind) VALUES (?,'Refund review')", order.id);
+      if (order.refund_review_open) return "Applied";
+      if (!["CAPTURED", "PARTIALLY_REFUNDED"].includes(order.payment_status)) return "There is no payment left to review.";
+      change = statement(db, `INSERT INTO fulfilment_exceptions(reference,kind,state,created_at)
+        SELECT o.id,'Refund review','OPEN',? FROM orders o JOIN fulfilment_work w ON w.order_id=o.id
+        WHERE o.id=? AND w.owner=? AND o.payment_status IN ('CAPTURED','PARTIALLY_REFUNDED')
+        ON CONFLICT(reference) DO UPDATE SET kind=excluded.kind,state=excluded.state,created_at=excluded.created_at
+        WHERE fulfilment_exceptions.kind!='Refund review' OR fulfilment_exceptions.state!='OPEN'`, now, order.id, actor);
+    } else if (action === "CANCEL_FULFILMENT") {
+      if (order.fulfilment_status === "CANCELLED") return "Applied";
+      change = statement(db, `UPDATE orders SET fulfilment_status='CANCELLED'
+        WHERE id=? AND fulfilment_status='FAILED_DELIVERY' AND EXISTS(
+          SELECT 1 FROM fulfilment_work WHERE order_id=orders.id AND owner=? AND stage='FAILED' AND customer_notified_at IS NOT NULL
+        )`, order.id, actor);
     } else if (action === "RETURN_BOTTLES") {
       const bottles = Number(note);
       if (order.stage !== "DELIVERED" || !Number.isSafeInteger(bottles) || bottles < 1) return "Enter the number of returned bottles after handover.";
@@ -302,11 +316,19 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
       WHERE reference=? AND kind='Paid order needs stock review' AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)] : []),
     ...(action === "FAILED" ? [statement(db, `INSERT OR IGNORE INTO fulfilment_exceptions(reference,kind)
       SELECT ?,'Failed handover' WHERE EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)] : []),
+    ...(action === "CANCEL_FULFILMENT" ? [
+      statement(db, `UPDATE fulfilment_work SET stage='STOPPED',updated_at=? WHERE order_id=?
+        AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, now, order.id, actionId),
+      statement(db, `UPDATE fulfilment_exceptions SET state='RESOLVED' WHERE reference=? AND kind='Failed handover'
+        AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)
+    ] : []),
     syncJob(db, "order", order.id),
+    ...(["REFUND_REVIEW", "CANCEL_FULFILMENT"].includes(action) ? [syncDispatchException(db, order.id)] : []),
     ...(action === "RETURN_BOTTLES" ? [statement(db, `INSERT OR IGNORE INTO sync_jobs(id,entity_type,entity_id,next_attempt_at)
       SELECT 'bottle_credit:'||order_id,'bottle_credit',order_id,? FROM bottle_credits WHERE order_id=?`, now, order.id)] : [])
   ]);
   const recorded = await statement(db, "SELECT result FROM dispatch_actions WHERE action_id=?", actionId).first<{ result: string }>();
+  if (!recorded && action === "REFUND_REVIEW" && (await dispatchOrder(db, reference))?.refund_review_open) return "Applied";
   return recorded?.result ?? (action === "CONFIRM_STOCK" ? "Stock isn’t available yet, or the order changed. Refresh and check again."
     : "No change applied. Check the current order state or existing credit.");
 }

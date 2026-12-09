@@ -24,3 +24,10 @@ export function syncJob(db: CommerceDb, entity: string, id: string) {
   return statement(db, `INSERT INTO sync_jobs (id,entity_type,entity_id,next_attempt_at) VALUES (?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET status='PENDING',next_attempt_at=excluded.next_attempt_at`, `${entity}:${id}`, entity, id, nowSeconds());
 }
+
+
+export function syncDispatchException(db: CommerceDb, reference: string) {
+  return statement(db, `INSERT INTO sync_jobs (id,entity_type,entity_id,next_attempt_at)
+    SELECT 'exception:'||reference,'exception',reference,? FROM fulfilment_exceptions WHERE reference=?
+    ON CONFLICT(id) DO UPDATE SET status='PENDING',next_attempt_at=excluded.next_attempt_at`, nowSeconds(), reference);
+}

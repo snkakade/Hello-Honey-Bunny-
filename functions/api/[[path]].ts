@@ -299,6 +299,7 @@ async function handle(request: Request, env: Env) {
               WHERE a.order_id=o.id AND a.kind='DELIVERED' AND a.result='Applied'), w.updated_at
             ) AS completedAt
             ${queueSource} WHERE o.fulfilment_status='DELIVERED'
+              OR (o.fulfilment_status='CANCELLED' AND o.payment_status IN ('CAPTURED','PARTIALLY_REFUNDED','REFUNDED'))
             ORDER BY completedAt DESC, o.id DESC LIMIT 100`).all(),
           statement(db,"SELECT reference,kind FROM fulfilment_exceptions WHERE state='OPEN' ORDER BY created_at LIMIT 30").all()
         ]);
@@ -342,7 +343,8 @@ async function handle(request: Request, env: Env) {
         placedAt: timing.startedFrom === "order" ? timing.startedAt ?? undefined : undefined,
         items: orderItems, payment: offlinePayment
       }),
-        address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at, updates, timing,
+        address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at,
+        refundReviewOpen: Boolean(order.refund_review_open), updates, timing,
         pickupAddress: order.method === "pickup" || order.method === "courier" ? env.PICKUP_ADDRESS?.trim() : undefined,
         customerName: typeof contact?.name === "string" ? contact.name.trim() || null : null,
         customerEmail: typeof contact?.email === "string" ? contact.email.trim() || null : null, orderItems, payment: offlinePayment,

@@ -1,7 +1,7 @@
 import { trialDeliveryWindow, type SubscriptionFrequency } from "../../data/trial";
 import { cycleDates } from "./fulfilment";
 import { capturedPayment, providerPaymentMethod, razorpay, razorpayConfig, type ProviderPayment } from "./razorpay";
-import { audit, nowSeconds, statement, syncJob, type CommerceDb, type Order } from "./store";
+import { audit, nowSeconds, statement, syncDispatchException, syncJob, type CommerceDb, type Order } from "./store";
 
 type Config = ReturnType<typeof razorpayConfig>;
 export type Subscription = {
@@ -44,6 +44,15 @@ export async function reconcileOrder(db: CommerceDb, order: Order, payment: Prov
             THEN 'REQUESTED' ELSE 'CONFIRMED' END ELSE fulfilment_status END
         WHERE id=? AND EXISTS (SELECT 1 FROM payments WHERE id=? AND order_id=?)`,
       status, status, status, order.id, payment.id, order.id),
+      ...(status === "REFUNDED" ? [
+        statement(db, `UPDATE fulfilment_work SET stage='STOPPED',updated_at=?
+          WHERE order_id=? AND stage IN ('FAILED','DISPATCHED')`, nowSeconds(), order.id),
+        statement(db, `UPDATE orders SET fulfilment_status='CANCELLED' WHERE id=?
+          AND fulfilment_status IN ('FAILED_DELIVERY','OUT_FOR_DELIVERY') AND payment_status='REFUNDED'`, order.id),
+        statement(db, `UPDATE fulfilment_exceptions SET state='RESOLVED' WHERE reference=?
+          AND kind IN ('Refund review','Failed handover','Paid order needs stock review')`, order.id),
+        syncDispatchException(db, order.id)
+      ] : []),
       syncJob(db, "payment", payment.id),
       syncJob(db, "order", order.id)
     ]);

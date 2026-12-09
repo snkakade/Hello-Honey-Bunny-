@@ -6,7 +6,7 @@ const actions = [
   ["CLAIM", "Take this order"], ["CONFIRM_STOCK", "Confirm stock"], ["SCHEDULE", "Set pickup or delivery time"], ["PACKED", "Order packed"],
   ["READY", "Ready for pickup"], ["DISPATCHED", "Sent out for delivery"], ["DELIVERED", "Handed to customer or driver"],
   ["FAILED", "Pickup or delivery didn’t happen"], ["CUSTOMER_NOTIFIED", "Customer was contacted"],
-  ["RETURN_BOTTLES", "Customer returned bottles"], ["REFUND_REVIEW", "Ask the team to review a refund"]
+  ["RETURN_BOTTLES", "Customer returned bottles"], ["REFUND_REVIEW", "Record customer refund request"], ["CANCEL_FULFILMENT", "Cancel fulfilment"]
 ];
 ---
 <OrderUtility title="Staff dispatch" class="dispatch-page" showHeading={false}>
@@ -145,6 +145,7 @@ const actions = [
               <label id="dispatch-bottles" hidden>Number of bottles returned
                 <select name="bottles"><option value="">Choose a number</option>{Array.from({length:24}, (_, i) => <option value={i + 1}>{i + 1}</option>)}</select>
               </label>
+              <p id="dispatch-action-note" hidden></p>
               <button class="desk-button desk-primary" type="submit">Save update</button>
             </form>
           </section>
@@ -309,6 +310,7 @@ const actions = [
   .desk-total { font-weight: 750; font-variant-numeric: tabular-nums; }
   .dispatch-page .desk-next { border: 1px solid #ddcba7; border-inline-start: 3px solid var(--honey-dark); border-radius: var(--radius-sm); background: #faf0dc; padding: .8rem; gap: .65rem; }
   #dispatch-action-hint { font-size: .875rem; color: var(--ink); margin-top: .2rem; }
+  #dispatch-action-note { font-size: .875rem; color: var(--ink); }
   #dispatch-action-hint:empty { display: none; }
   .dispatch-page label { min-width: 0; font-size: .875rem; font-weight: 660; }
   .dispatch-page :is(input,select,textarea) { min-width: 0; font-size: 1rem; background: var(--desk-panel); }
@@ -452,7 +454,7 @@ const actions = [
     CLAIM:"Took this order", CONFIRM_STOCK:"Confirmed stock", SCHEDULE:"Set pickup or delivery time", PACKED:"Packed order",
     READY:"Ready for pickup", DELIVERED:"Completed handover",
     CUSTOMER_NOTIFIED:"Contacted customer",
-    RETURN_BOTTLES:"Recorded returned bottles", REFUND_REVIEW:"Requested refund review",
+    RETURN_BOTTLES:"Recorded returned bottles", REFUND_REVIEW:"Recorded customer refund request", CANCEL_FULFILMENT:"Cancelled fulfilment",
     CANCELLED:"Cancelled", WAITING:"To pack", OUT_FOR_DELIVERY:"Out for delivery", FAILED_DELIVERY:"Needs follow-up", DISPATCHED:"Out for delivery",
     FAILED:"Needs follow-up",
     REQUESTED:"Needs confirmation", CONFIRMED:"Confirmed", CAPTURED:"Paid", PARTIALLY_REFUNDED:"Partly refunded", REFUNDED:"Refunded",
@@ -534,6 +536,11 @@ const actions = [
     select("#dispatch-reason").hidden = !reason.required;
     select("#dispatch-other").hidden = !other.required;
     select("#dispatch-bottles").hidden = !bottles.required;
+    const actionNote = select("#dispatch-action-note");
+    actionNote.textContent = action === "CANCEL_FULFILMENT"
+      ? "This stops fulfilment and moves the order out of the active queue. Payment stays as recorded."
+      : action === "REFUND_REVIEW" ? "This records the request in Needs follow-up. The payment status updates after the refund is processed." : "";
+    actionNote.hidden = !actionNote.textContent;
   }
   actionField.addEventListener("change", showFields);
   reason.addEventListener("change", showFields);
@@ -642,7 +649,7 @@ const actions = [
       label.textContent = pack && order.quantity ? `${order.quantity} × ${pack} · ${friendly(order.method)}` : friendly(order.method) || "Order";
       const status = document.createElement("span");
       status.className = "desk-badge";
-      status.textContent = filter === "completed" ? "Completed" : friendly(order.status === "REQUESTED" ? "REQUESTED" : order.stage || order.status);
+      status.textContent = order.status === "CANCELLED" ? "Cancelled" : filter === "completed" ? "Completed" : friendly(order.status === "REQUESTED" ? "REQUESTED" : order.stage || order.status);
       if (order.status === "REQUESTED" || order.stage === "FAILED") status.dataset.tone = "attention";
       title.append(label, status);
       const meta = document.createElement("small");
@@ -718,6 +725,7 @@ const actions = [
     customerName?: string | null, customerEmail?: string | null, pickupAddress?: string; timing?: Timing; receivedBy?: string; discountPaise?: number;
     orderItems?: { productId: string; packMl: number | null; quantity: number }[],
     payment?: { id: string | null; amount_paise: number; captured_at: number; method: string | null } | null,
+    customerNotifiedAt?: number | null, refundReviewOpen?: boolean,
     body: string, updates?: { kind: string; actor: string; created_at: number }[]
   }) {
     activeReference = data.details.reference;
@@ -740,7 +748,9 @@ const actions = [
     const isMine = data.owner === signedInActor;
     form.hidden = !isMine;
     claimButton.hidden = Boolean(data.owner);
-    const allowed = new Set(["CUSTOMER_NOTIFIED", "REFUND_REVIEW"]);
+    const allowed = new Set(["CUSTOMER_NOTIFIED"]);
+    if ((capture || data.details.payment === "PARTIALLY_REFUNDED") && !data.refundReviewOpen) allowed.add("REFUND_REVIEW");
+    if (stage === "FAILED" && data.customerNotifiedAt && fulfilmentStatus === "FAILED_DELIVERY") allowed.add("CANCEL_FULFILMENT");
     if (capture && data.receivedBy && data.details.fulfilment === "REQUESTED") allowed.add("CONFIRM_STOCK");
     if (capture && confirmed && ["WAITING", "PACKED"].includes(stage)) allowed.add("SCHEDULE");
     if (capture && confirmed && stage === "WAITING") allowed.add("PACKED");
@@ -755,7 +765,8 @@ const actions = [
     }
     const next = !data.owner ? { action: "", hint: "Take this order so the team knows who’s handling it." }
       : !isMine ? { action: "", hint: `This order is assigned to ${staffName(data.owner)}.` }
-      : data.details.fulfilment === "CANCELLED" ? { action: "", hint: "Order cancelled. No handover is needed." }
+      : data.refundReviewOpen ? { action: "", hint: "Refund requested. The team can find it under Needs follow-up." }
+      : fulfilmentStatus === "CANCELLED" ? { action: "", hint: capture ? "Fulfilment cancelled. The payment is still recorded as paid." : "Order cancelled. No handover is needed." }
       : allowed.has("CONFIRM_STOCK") ? { action: "CONFIRM_STOCK", hint: "This payment is recorded. Confirm stock before packing the order." }
       : data.details.fulfilment === "REQUESTED" ? { action: "", hint: "Confirm stock and timing before preparing this order." }
       : allowed.has("PACKED") ? { action: "PACKED", hint: "Pack the items above, then mark the order packed." }
@@ -765,7 +776,9 @@ const actions = [
       : allowed.has("READY") ? { action: "READY", hint: "Mark the order ready when it can be collected, then contact the customer." }
       : allowed.has("DELIVERED") ? { action: "DELIVERED", hint: "Mark the handover complete once the customer or driver has received the order." }
       : stage === "DELIVERED" ? { action: "", hint: "Handover complete. Record any returned bottles below if applicable." }
-      : stage === "FAILED" ? { action: "", hint: "Contact the customer to agree on the next step, then record that you contacted them." }
+      : stage === "FAILED" ? { action: "", hint: data.customerNotifiedAt
+        ? "Customer contacted. Record a refund request or cancel fulfilment based on what you agreed."
+        : "Contact the customer to agree on the next step, then record that you contacted them." }
       : { action: "", hint: "" };
     actionField.value = next.action;
     showFields();
@@ -994,7 +1007,9 @@ const actions = [
         report("Your session ended. Sign in again to check the order.");
         return;
       }
-      report(action === "CLAIM" ? "Order assigned to you." : "Order updated.");
+      report(action === "CLAIM" ? "Order assigned to you."
+        : action === "REFUND_REVIEW" ? "Refund request recorded."
+        : action === "CANCEL_FULFILMENT" ? "Fulfilment cancelled." : "Order updated.");
       if (action === "CLAIM") actionField.focus();
     });
   }
