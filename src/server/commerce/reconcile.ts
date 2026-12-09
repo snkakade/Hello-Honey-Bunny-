@@ -12,7 +12,9 @@ type ProviderSubscription = {
   id: string; plan_id: string; status: string;
 };
 
-export async function reconcileOrder(db: CommerceDb, order: Order, payment: ProviderPayment) {
+type PaymentOrder = Pick<Order, "id" | "provider_order_id" | "total_paise">;
+
+export async function reconcileOrder(db: CommerceDb, order: PaymentOrder, payment: ProviderPayment) {
   if (!order.provider_order_id || payment.order_id !== order.provider_order_id || payment.currency !== "INR" ||
       payment.amount !== order.total_paise) throw new Error("Order payment mismatch");
   if (capturedPayment(payment, order.provider_order_id, order.total_paise)) {
@@ -64,6 +66,42 @@ export async function reconcileOrder(db: CommerceDb, order: Order, payment: Prov
     payment.status.toUpperCase(), order.id, payment.status.toUpperCase()).run();
   }
   return (await statement(db, "SELECT payment_status FROM orders WHERE id=?", order.id).first<Order>())?.payment_status ?? "PROCESSING";
+}
+
+type Refund = { id: string; payment_id: string; currency: string; amount: number; status: string };
+
+export async function checkRazorpayRefund(db: CommerceDb, config: Config, order: PaymentOrder, paymentId: string) {
+  if (!order.provider_order_id || !/^pay_[a-zA-Z0-9]+$/.test(paymentId)) throw new Error("Invalid Razorpay payment");
+  const [payment, refunds] = await Promise.all([
+    razorpay<ProviderPayment>(config, `payments/${paymentId}`, undefined, 5000),
+    razorpay<{ items: Refund[] }>(config, `payments/${paymentId}/refunds?count=100`, undefined, 5000)
+  ]);
+  if (payment.id !== paymentId || !capturedPayment(payment, order.provider_order_id, order.total_paise) ||
+    !Array.isArray(refunds.items) || refunds.items.length >= 100) throw new Error("Could not verify payment and refunds");
+  const seen = new Set<string>();
+  for (const refund of refunds.items) {
+    if (!/^rfnd_[a-zA-Z0-9]+$/.test(refund.id) || refund.payment_id !== paymentId || refund.currency !== "INR" ||
+      !Number.isSafeInteger(refund.amount) || refund.amount < 1 || refund.amount > payment.amount || seen.has(refund.id)) {
+      throw new Error("Refund details do not match the payment");
+    }
+    seen.add(refund.id);
+  }
+  const processed = refunds.items.filter(refund => refund.status === "processed");
+  const refunded = processed.reduce((total, refund) => total + refund.amount, 0);
+  if (refunded > payment.amount) throw new Error("Refund total exceeds the amount paid");
+  if (refunded) {
+    await reconcileOrder(db, order, { ...payment, amount_refunded: refunded });
+    await db.batch(processed.flatMap(refund => [
+      statement(db, `INSERT INTO refunds VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status
+        WHERE refunds.payment_id=excluded.payment_id AND refunds.amount_paise=excluded.amount_paise`,
+        refund.id, paymentId, refund.amount, refund.status),
+      syncJob(db, "refund", refund.id)
+    ]));
+  }
+  if (refunded === payment.amount) return "refunded";
+  if (refunds.items.some(refund => refund.status === "pending")) return "pending";
+  if (refunds.items.some(refund => refund.status === "failed")) return "failed";
+  return refunded ? "partial" : "none";
 }
 
 const selectSubscription = `SELECT s.id,s.customer_id,s.provider_subscription_id,s.agreed_paise,s.mandate_status,

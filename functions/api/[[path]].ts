@@ -10,7 +10,7 @@ import { recoverExpiredCheckoutStock } from "../../src/server/commerce/checkout-
 import { releaseUnusedCheckoutStock, reserveGuestCheckout } from "../../src/server/commerce/instant-checkout";
 import { readPricing, type PricingEnv } from "../../src/server/commerce/sheets";
 import { accessHash, providerPaymentMethod, razorpay, razorpayConfig, RazorpayApiError, verifySignature, type ProviderPayment } from "../../src/server/commerce/razorpay";
-import { reconcileEvent, reconcileOrder, subscriptionBy, verifySubscriptionProvider } from "../../src/server/commerce/reconcile";
+import { checkRazorpayRefund, reconcileEvent, reconcileOrder, subscriptionBy, verifySubscriptionProvider } from "../../src/server/commerce/reconcile";
 import { syncOperations, type OperationsEnv } from "../../src/server/commerce/sync";
 import { subscriptionCheckout, type SubscriptionCheckoutEnv } from "../../src/server/commerce/subscription-checkout";
 import { audit, nowSeconds, statement, syncJob, type CommerceDb, type Order, type Quote } from "../../src/server/commerce/store";
@@ -310,7 +310,21 @@ async function handle(request: Request, env: Env) {
         const order = await dispatchOrder(db, reference);
         return order?.stage ? json(dispatchTiming(order)) : json({ error: "Paid order unavailable." }, 404);
       }
-      if (action !== undefined) {
+      let refundCheck: Awaited<ReturnType<typeof checkRazorpayRefund>> | undefined;
+      if (action === "CHECK_REFUND") {
+        const order = await dispatchOrder(db, reference);
+        if (!order?.stage) return json({ error: "Paid order unavailable." }, 404);
+        const payment = await statement(db, `SELECT id FROM payments WHERE order_id=? AND amount_paise=?
+          ORDER BY captured_at,id LIMIT 1`, order.id, order.total_paise).first<{ id: string }>();
+        if (!order.provider_order_id || !payment || !/^pay_[a-zA-Z0-9]+$/.test(payment.id)) {
+          return json({ error: "This order has no verified Razorpay payment to check." }, 409);
+        }
+        try {
+          refundCheck = await checkRazorpayRefund(db, razorpayConfig(env), order, payment.id);
+        } catch {
+          return json({ error: "Couldn’t verify the refund with Razorpay. Check the payment in Razorpay or try again." }, 502);
+        }
+      } else if (action !== undefined) {
         if (typeof action !== "string" || typeof actor !== "string" || typeof note !== "string") return bad();
         const result = await applyDispatchAction(db,reference,action,actor,note);
         if (result !== "Applied") return json({error:result},409);
@@ -344,7 +358,8 @@ async function handle(request: Request, env: Env) {
         items: orderItems, payment: offlinePayment
       }),
         address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at,
-        refundReviewOpen: Boolean(order.refund_review_open), updates, timing,
+        refundReviewOpen: Boolean(order.refund_review_open), refundCheck, updates, timing,
+        razorpayPayment: Boolean(order.provider_order_id && payment && /^pay_[a-zA-Z0-9]+$/.test(payment.id)),
         pickupAddress: order.method === "pickup" || order.method === "courier" ? env.PICKUP_ADDRESS?.trim() : undefined,
         customerName: typeof contact?.name === "string" ? contact.name.trim() || null : null,
         customerEmail: typeof contact?.email === "string" ? contact.email.trim() || null : null, orderItems, payment: offlinePayment,

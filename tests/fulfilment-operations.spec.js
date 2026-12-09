@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHmac } from "node:crypto";
 import { onRequest } from "../functions/api/[[path]].ts";
 import { syncJob } from "../src/server/commerce/store.ts";
-import { reconcileOrder } from "../src/server/commerce/reconcile.ts";
+import { checkRazorpayRefund } from "../src/server/commerce/reconcile.ts";
 import { workbookBridge } from "../src/server/commerce/workbook-bridge.ts";
 import { applyDispatchAction, dispatchMessage, dispatchOrder, orderStatusToken, publicOrder, tokenOrder } from "../src/server/commerce/dispatch.ts";
 
@@ -123,12 +123,32 @@ test("a contacted failed order can enter refund review and stop fulfilment", asy
   expect(await apply("CANCEL_FULFILMENT")).toBe("Applied");
   const order = await dispatchOrder(db, "request-fixture");
   expect(order).toMatchObject({ fulfilment_status: "CANCELLED", stage: "STOPPED", payment_status: "CAPTURED", refund_review_open: 1 });
-  expect(await reconcileOrder(db, order, {
-    id: "pay_fixture", order_id: "order_fixture", currency: "INR", amount: 31300, amount_refunded: 31300,
-    status: "refunded", captured: true, created_at: 1796460000
-  })).toBe("REFUNDED");
-  expect(exception.get()).toEqual({ kind: "Refund review", state: "RESOLVED" });
-  sqlite.close();
+  const fetchBefore = globalThis.fetch;
+  let refundStatus = "pending";
+  globalThis.fetch = async (url, init) => {
+    expect(init.method).toBe("GET");
+    if (new URL(url).pathname.endsWith("/refunds")) {
+      return Response.json({ items: [{ id: "rfnd_fixture", payment_id: "pay_fixture", currency: "INR", amount: 31300, status: refundStatus }] });
+    }
+    return Response.json({
+      id: "pay_fixture", order_id: "order_fixture", currency: "INR", amount: 31300, amount_refunded: 31300,
+      status: "refunded", captured: true, created_at: 1796460000
+    });
+  };
+  try {
+    const config = { mode: "test", keyId: "rzp_test_fixture", secret: "fixture" };
+    expect(await checkRazorpayRefund(db, config, order, "pay_fixture")).toBe("pending");
+    expect((await dispatchOrder(db, "request-fixture")).payment_status).toBe("CAPTURED");
+    expect(exception.get()).toEqual({ kind: "Refund review", state: "OPEN" });
+    refundStatus = "processed";
+    expect(await checkRazorpayRefund(db, config, order, "pay_fixture")).toBe("refunded");
+    expect((await dispatchOrder(db, "request-fixture")).payment_status).toBe("REFUNDED");
+    expect(exception.get()).toEqual({ kind: "Refund review", state: "RESOLVED" });
+    expect(sqlite.prepare("SELECT status FROM refunds WHERE id='rfnd_fixture'").get()).toEqual({ status: "processed" });
+  } finally {
+    globalThis.fetch = fetchBefore;
+    sqlite.close();
+  }
 });
 
 test("staff and customer pages stay readable across checkout viewport sizes",async({page})=>{

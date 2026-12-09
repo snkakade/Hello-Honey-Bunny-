@@ -125,6 +125,10 @@ const actions = [
               <h3 id="dispatch-next-title">Next step</h3>
               <p id="dispatch-action-hint"></p>
             </div>
+            <div id="dispatch-refund-tools" class="desk-tools" hidden>
+              <a class="desk-button desk-primary" href="https://dashboard.razorpay.com/app/payments" target="_blank" rel="noreferrer">Open Razorpay Payments</a>
+              <button id="dispatch-check-refund" class="desk-button desk-quiet" type="button">Check refund status</button>
+            </div>
             <button id="dispatch-claim" class="desk-button desk-primary" type="button" hidden>Take this order</button>
             <form id="dispatch-form" method="post" hidden>
               <label>Order update
@@ -409,6 +413,7 @@ const actions = [
   const sessionBar = select("#dispatch-session");
   const empty = select("#dispatch-empty");
   const claimButton = select<HTMLButtonElement>("#dispatch-claim");
+  const refundButton = select<HTMLButtonElement>("#dispatch-check-refund");
   const filters = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-filter]"));
   const referencePattern = /^[a-zA-Z0-9_-]{1,80}$/;
   type QueueOrder = { reference: string; method?: string; stage?: string; status?: string; owner?: string;
@@ -609,7 +614,7 @@ const actions = [
 
   function setBusy(value: boolean) {
     busy = value;
-    for (const button of [openButton, listButton, submit, lockButton, claimButton, newOrder, intakeClose, intakeSave]) button.disabled = value;
+    for (const button of [openButton, listButton, submit, lockButton, claimButton, refundButton, newOrder, intakeClose, intakeSave]) button.disabled = value;
   }
   async function runTask(pending: string, task: () => Promise<void>) {
     if (busy) return;
@@ -725,7 +730,7 @@ const actions = [
     customerName?: string | null, customerEmail?: string | null, pickupAddress?: string; timing?: Timing; receivedBy?: string; discountPaise?: number;
     orderItems?: { productId: string; packMl: number | null; quantity: number }[],
     payment?: { id: string | null; amount_paise: number; captured_at: number; method: string | null } | null,
-    customerNotifiedAt?: number | null, refundReviewOpen?: boolean,
+    customerNotifiedAt?: number | null, refundReviewOpen?: boolean, razorpayPayment?: boolean,
     body: string, updates?: { kind: string; actor: string; created_at: number }[]
   }) {
     activeReference = data.details.reference;
@@ -746,6 +751,8 @@ const actions = [
     else delete status.dataset.tone;
     select("#dispatch-owner").textContent = data.owner ? staffName(data.owner) : "Unassigned";
     const isMine = data.owner === signedInActor;
+    const refundTools = Boolean(data.razorpayPayment && data.refundReviewOpen && data.details.payment !== "REFUNDED");
+    select("#dispatch-refund-tools").hidden = !refundTools;
     form.hidden = !isMine;
     claimButton.hidden = Boolean(data.owner);
     const allowed = new Set(["CUSTOMER_NOTIFIED"]);
@@ -763,9 +770,11 @@ const actions = [
     for (const option of actionField.options) {
       if (option.value) option.hidden = option.disabled = !allowed.has(option.value);
     }
-    const next = !data.owner ? { action: "", hint: "Take this order so the team knows who’s handling it." }
+    const next = refundTools
+      ? { action: "", hint: "Open Razorpay Payments and find the payment reference below. After issuing the refund, check its status here." }
+      : !data.owner ? { action: "", hint: "Take this order so the team knows who’s handling it." }
       : !isMine ? { action: "", hint: `This order is assigned to ${staffName(data.owner)}.` }
-      : data.refundReviewOpen ? { action: "", hint: "Refund requested. The team can find it under Needs follow-up." }
+      : data.refundReviewOpen ? { action: "", hint: "The refund request is under Needs follow-up. Review it against the original payment." }
       : fulfilmentStatus === "CANCELLED" ? { action: "", hint: capture ? "Fulfilment cancelled. The payment is still recorded as paid." : "Order cancelled. No handover is needed." }
       : allowed.has("CONFIRM_STOCK") ? { action: "CONFIRM_STOCK", hint: "This payment is recorded. Confirm stock before packing the order." }
       : data.details.fulfilment === "REQUESTED" ? { action: "", hint: "Confirm stock and timing before preparing this order." }
@@ -1013,6 +1022,25 @@ const actions = [
       if (action === "CLAIM") actionField.focus();
     });
   }
+
+  refundButton.addEventListener("click", () => {
+    if (!activeReference) return;
+    void runTask("Checking Razorpay for refund updates…", async () => {
+      const data = await send({ reference: activeReference, action: "CHECK_REFUND" });
+      renderOrder(data);
+      await loadQueue().catch(() => {});
+      if (workspace.hidden) return;
+      const messages: Record<string, string> = {
+        refunded: "Razorpay confirmed the full refund. Follow-up is closed.",
+        pending: "Razorpay is processing the refund. Check again later.",
+        failed: "Razorpay shows a failed refund. Review it in Razorpay Payments.",
+        partial: "Razorpay confirmed a partial refund. Follow-up is still open.",
+        none: "Razorpay shows no refund for this payment. Open Razorpay Payments to issue it."
+      };
+      report(messages[data.refundCheck] ?? "Refund status checked.");
+      (refundButton.getClientRects().length ? refundButton : select("#dispatch-order")).focus();
+    });
+  });
 
   claimButton.addEventListener("click", () => { void updateOrder("CLAIM"); });
   select("#dispatch-copy-ref").addEventListener("click", async () => {
