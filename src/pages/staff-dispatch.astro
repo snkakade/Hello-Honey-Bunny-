@@ -56,17 +56,20 @@ const actions = [
             <button class="desk-button desk-quiet" id="dispatch-list" type="button">Refresh</button>
           </div>
         </div>
-        <form id="dispatch-find" method="post">
-          <label for="dispatch-reference">Order reference</label>
-          <input id="dispatch-reference" name="reference" autocomplete="off" placeholder="Paste reference" required maxlength="80" />
-          <button class="desk-button desk-quiet" type="submit">Open order</button>
-        </form>
         <div class="desk-filters" role="group" aria-label="Filter paid orders">
           <button type="button" data-filter="all" aria-pressed="true">All <span class="desk-filter-count"></span></button>
           <button type="button" data-filter="unassigned" aria-pressed="false">Unassigned <span class="desk-filter-count"></span></button>
           <button type="button" data-filter="mine" aria-pressed="false">My orders <span class="desk-filter-count"></span></button>
           <button type="button" data-filter="completed" aria-pressed="false">Completed <span class="desk-filter-count"></span></button>
         </div>
+        <details class="desk-find">
+          <summary>Find by reference</summary>
+          <form id="dispatch-find" method="post">
+            <label for="dispatch-reference">Order reference</label>
+            <input id="dispatch-reference" name="reference" autocomplete="off" placeholder="Paste reference" required maxlength="80" />
+            <button class="desk-button desk-quiet" type="submit">Open order</button>
+          </form>
+        </details>
         <p id="dispatch-queue-note" class="desk-queue-note" role="status">Loading orders…</p>
         <ul id="dispatch-list-items" class="desk-queue-list" role="list"></ul>
         <details id="dispatch-exceptions-panel" class="desk-follow-up" hidden>
@@ -82,8 +85,8 @@ const actions = [
           <p>Open an order from the queue or paste a reference to get started.</p>
         </div>
         <div id="dispatch-details" hidden>
+          <div class="desk-order-nav"><button id="dispatch-back" class="desk-button desk-plain desk-back" type="button">← All orders</button></div>
           <div class="desk-order-top">
-            <button id="dispatch-back" class="desk-button desk-quiet desk-back" type="button">← All orders</button>
             <div class="desk-order-heading">
               <h2 id="dispatch-order" tabindex="-1"></h2>
               <div class="desk-order-meta">
@@ -92,7 +95,7 @@ const actions = [
               </div>
             </div>
             <div class="desk-order-indicators">
-              <span id="dispatch-payment" class="desk-badge"></span>
+              <div class="desk-order-badges"><span id="dispatch-stage" class="desk-badge"></span><span id="dispatch-payment" class="desk-badge"></span></div>
               <div id="dispatch-timer" class="desk-timer" hidden>
                 <span id="dispatch-timer-label">Time since order</span>
                 <time id="dispatch-elapsed"></time>
@@ -111,7 +114,6 @@ const actions = [
               <h3 id="dispatch-fulfilment-title" class="desk-visually-hidden">Fulfilment details</h3>
               <dl class="desk-facts">
                 <div><dt>Fulfilment</dt><dd id="dispatch-method"></dd></div>
-                <div><dt>Status</dt><dd id="dispatch-stage"></dd></div>
                 <div><dt>Handover time</dt><dd id="dispatch-time"></dd></div>
                 <div><dt>Assigned to</dt><dd id="dispatch-owner"></dd></div>
               </dl>
@@ -125,12 +127,9 @@ const actions = [
             </div>
             <button id="dispatch-claim" class="desk-button desk-primary" type="button" hidden>Take this order</button>
             <form id="dispatch-form" method="post" hidden>
-              <div class="desk-action-controls">
-                <label>Order update
-                  <select name="action" required><option value="">Choose an action</option>{actions.filter(([value]) => value !== "CLAIM").map(([value,label]) => <option value={value}>{label}</option>)}</select>
-                </label>
-                <button class="desk-button desk-primary" type="submit">Save update</button>
-              </div>
+              <label>Order update
+                <select name="action" required><option value="">Choose an action</option>{actions.filter(([value]) => value !== "CLAIM").map(([value,label]) => <option value={value}>{label}</option>)}</select>
+              </label>
               <fieldset id="dispatch-schedule" hidden>
                 <legend>Pickup or delivery schedule (India time)</legend>
                 <label>Date<input name="handoverDate" type="date" /></label>
@@ -146,6 +145,7 @@ const actions = [
               <label id="dispatch-bottles" hidden>Number of bottles returned
                 <select name="bottles"><option value="">Choose a number</option>{Array.from({length:24}, (_, i) => <option value={i + 1}>{i + 1}</option>)}</select>
               </label>
+              <button class="desk-button desk-primary" type="submit">Save update</button>
             </form>
           </section>
 
@@ -155,9 +155,19 @@ const actions = [
               <dl class="desk-facts">
                 <div><dt>Customer name</dt><dd id="dispatch-name"></dd></div>
                 <div><dt>Phone</dt><dd id="dispatch-phone"></dd></div>
-                <div><dt>Email</dt><dd id="dispatch-email"></dd></div>
-                <div><dt>Address</dt><dd id="dispatch-address"></dd></div>
+                <div class="desk-full"><dt>Email</dt><dd id="dispatch-email"></dd></div>
+                <div class="desk-full"><dt>Address</dt><dd id="dispatch-address"></dd></div>
               </dl>
+              <div class="desk-contact">
+                <a id="dispatch-whatsapp" class="desk-button desk-quiet" rel="noreferrer" target="_blank" hidden>Open chat in WhatsApp Web</a>
+                <details id="dispatch-message-panel">
+                  <summary>Customer message</summary>
+                  <label>Suggested WhatsApp reply<textarea id="dispatch-message" rows="7" readonly></textarea></label>
+                  <div class="desk-tools">
+                    <button class="desk-button desk-quiet" id="dispatch-copy" type="button">Copy message</button>
+                  </div>
+                </details>
+              </div>
             </section>
             <section aria-labelledby="dispatch-payment-title">
               <h3 id="dispatch-payment-title">Payment details</h3>
@@ -170,17 +180,6 @@ const actions = [
                 <div id="dispatch-discount-row" hidden><dt>Discount</dt><dd id="dispatch-discount"></dd></div>
               </dl>
             </section>
-          </div>
-
-          <div class="desk-disclosures">
-            <details id="dispatch-message-panel">
-              <summary>Customer message</summary>
-              <label>Suggested WhatsApp reply<textarea id="dispatch-message" rows="7" readonly></textarea></label>
-              <div class="desk-tools">
-                <button class="desk-button desk-quiet" id="dispatch-copy" type="button">Copy message</button>
-                <a id="dispatch-whatsapp" rel="noreferrer" target="_blank" hidden>Open customer chat in WhatsApp Web</a>
-              </div>
-            </details>
             <section class="desk-history" aria-labelledby="dispatch-history-title">
               <h3 id="dispatch-history-title">Recent updates</h3>
               <ul id="dispatch-history" role="list"></ul>
@@ -193,180 +192,209 @@ const actions = [
 
   <dialog class="desk-intake" id="dispatch-intake" aria-labelledby="dispatch-intake-title">
     <form id="dispatch-intake-form" method="post">
-      <div class="desk-queue-head">
+      <div class="desk-intake-header">
         <h2 id="dispatch-intake-title">New offline order</h2>
         <button class="desk-button desk-quiet" id="dispatch-intake-close" type="button">Close</button>
       </div>
-      <p>Log a payment you’ve already received. The order will be added to the unassigned queue.</p>
-      <fieldset class="desk-intake-grid">
-        <legend>Customer</legend>
-        <label>Customer name<input name="name" autocomplete="off" required minlength="2" maxlength="120" /></label>
-        <label>Mobile number<input name="phone" type="tel" autocomplete="off" required maxlength="40" /></label>
-        <label class="desk-intake-wide">Email address (optional)<input name="email" type="email" autocomplete="off" maxlength="254" /></label>
-      </fieldset>
-      <fieldset class="desk-intake-grid">
-        <legend>Order</legend>
-        <label>Item<select name="productId" required><option value="">Choose a pack</option><option value="MILK-500">Fresh goat milk · 500 ml</option><option value="MILK-1L">Fresh goat milk · 1 litre</option></select></label>
-        <label>Quantity<input name="quantity" type="number" min="1" max="24" step="1" value="1" required /></label>
-        <label class="desk-intake-wide">Fulfilment<select name="method" required><option value="">Choose an option</option><option value="delivery">Deliver to the customer</option><option value="courier">Customer’s Porter</option><option value="pickup">Customer pickup</option></select></label>
-        <label id="dispatch-intake-address" class="desk-intake-wide" hidden>Delivery address<textarea name="address" rows="2" minlength="8" maxlength="280"></textarea></label>
-        <label id="dispatch-intake-pin" hidden>Delivery PIN<input name="pin" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" /></label>
-        <label id="dispatch-intake-fee" hidden>Delivery fee included (₹)<input name="deliveryFee" type="number" min="0" max="999999.99" step=".01" /></label>
-      </fieldset>
-      <fieldset class="desk-intake-grid">
-        <legend>Payment received</legend>
-        <label>Payment mode<select name="paymentMode" required><option value="">Choose a method</option>{Object.entries(offlinePaymentModes).map(([value, label]) => <option value={value}>{label}</option>)}</select></label>
-        <label>Received by<select name="receivedBy" required>{Object.entries(dispatchStaff).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-        <label>Amount received (₹)<input name="paid" type="number" min=".01" max="999999.99" step=".01" required /></label>
-        <label>Discount given (₹)<input name="discount" type="number" min="0" max="999999.99" step=".01" placeholder="0" /></label>
-        <label class="desk-intake-wide"><span id="dispatch-intake-ref-label">Payment reference</span><input name="paymentReference" autocomplete="off" maxlength="120" /></label>
-      </fieldset>
-      <p id="dispatch-intake-error" role="alert"></p>
-      <button class="desk-button desk-primary" type="submit">Save offline order</button>
+      <div class="desk-intake-body">
+        <p>Log a payment you’ve already received. The order will be added to Unassigned.</p>
+        <fieldset class="desk-intake-grid">
+          <legend>Customer</legend>
+          <label>Customer name<input name="name" autocomplete="off" required minlength="2" maxlength="120" /></label>
+          <label>Mobile number<input name="phone" type="tel" autocomplete="off" required maxlength="40" /></label>
+          <label class="desk-intake-wide">Email address (optional)<input name="email" type="email" autocomplete="off" maxlength="254" /></label>
+        </fieldset>
+        <fieldset class="desk-intake-grid">
+          <legend>Order</legend>
+          <label>Item<select name="productId" required><option value="">Choose a pack</option><option value="MILK-500">Fresh goat milk · 500 ml</option><option value="MILK-1L">Fresh goat milk · 1 litre</option></select></label>
+          <label>Quantity<input name="quantity" type="number" min="1" max="24" step="1" value="1" required /></label>
+          <label class="desk-intake-wide">Fulfilment<select name="method" required><option value="">Choose an option</option><option value="delivery">Deliver to the customer</option><option value="courier">Customer’s Porter</option><option value="pickup">Customer pickup</option></select></label>
+          <label id="dispatch-intake-address" class="desk-intake-wide" hidden>Delivery address<textarea name="address" rows="2" minlength="8" maxlength="280"></textarea></label>
+          <label id="dispatch-intake-pin" hidden>Delivery PIN<input name="pin" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" /></label>
+          <label id="dispatch-intake-fee" hidden>Delivery fee included (₹)<input name="deliveryFee" type="number" min="0" max="999999.99" step=".01" /></label>
+        </fieldset>
+        <fieldset class="desk-intake-grid">
+          <legend>Payment received</legend>
+          <label>Payment mode<select name="paymentMode" required><option value="">Choose a method</option>{Object.entries(offlinePaymentModes).map(([value, label]) => <option value={value}>{label}</option>)}</select></label>
+          <label>Received by<select name="receivedBy" required>{Object.entries(dispatchStaff).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+          <label>Amount received (₹)<input name="paid" type="number" min=".01" max="999999.99" step=".01" required /></label>
+          <label>Discount given (₹)<input name="discount" type="number" min="0" max="999999.99" step=".01" placeholder="0" /></label>
+          <label class="desk-intake-wide"><span id="dispatch-intake-ref-label">Payment reference</span><input name="paymentReference" autocomplete="off" maxlength="120" /></label>
+        </fieldset>
+      </div>
+      <div class="desk-intake-footer">
+        <p id="dispatch-intake-error" role="alert"></p>
+        <button class="desk-button desk-primary" type="submit">Save offline order</button>
+      </div>
     </form>
   </dialog>
 </OrderUtility>
 
 <style is:global>
   html:has(.dispatch-page) body { background: var(--cream-light, #f5f0e6); }
-  .order-utility.dispatch-page { width: 100%; max-width: none; padding: 0 0 2rem; font-size: .95rem; }
+  .order-utility.dispatch-page {
+    --desk-panel: #fffdf8;
+    --desk-subtle: #f2f4ed;
+    --desk-soft-line: #d9ddd2;
+    width: 100%;
+    max-width: none;
+    padding: 0 0 2rem;
+    font-size: .9375rem;
+  }
   .desk-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .dispatch-page [hidden] { display: none !important; }
   .dispatch-page :is(h2,h3,p,dl) { margin: 0; }
-  .dispatch-page h2 { font-size: clamp(1.5rem, 2.4vw, 2.15rem); line-height: 1.1; }
-  .dispatch-page h3 { font: 700 1rem/1.35 var(--font-sans); color: var(--forest); }
-  .desk-header { background: var(--forest); color: var(--milk); border-bottom: 3px solid var(--honey); }
-  .desk-header-inner, .desk-body { width: min(100% - 2rem, 82rem); margin-inline: auto; }
-  .desk-header-inner { min-height: 70px; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1rem; padding-block: .4rem; }
-  .desk-brand { min-height: 44px; display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; font: 500 1.1rem/1.15 var(--font-display); }
-  .desk-brand img { object-fit: contain; }
-  .dispatch-page .desk-header h1 { margin: 0; color: inherit; font: 650 .89rem/1.3 var(--font-sans); padding-inline-start: .8rem; border-inline-start: 1px solid #ffffff55; }
-  .desk-session { margin-inline-start: auto; display: flex; align-items: center; gap: .65rem; font-size: .88rem; }
-  .desk-body { padding-top: 1.15rem; }
+  .dispatch-page h2 { font-size: clamp(1.65rem, 2.7vw, 2.35rem); line-height: 1.08; }
+  .dispatch-page h3 { font: 720 1rem/1.35 var(--font-sans); color: var(--forest); }
+  .desk-header { background: var(--forest-deep); color: var(--milk); border-bottom: 2px solid var(--honey); }
+  .desk-header-inner, .desk-body { width: min(calc(100% - 1.5rem), 88rem); margin-inline: auto; }
+  .desk-header-inner { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 .65rem; align-items: center; padding-block: .35rem; }
+  .desk-brand { grid-area: 1 / 1; min-height: 32px; display: inline-flex; align-items: center; gap: .4rem; color: inherit; text-decoration: none; font: 500 1.05rem/1.15 var(--font-display); }
+  .desk-brand img { display: none; object-fit: contain; }
+  .dispatch-page .desk-header h1 { grid-area: 2 / 1; margin: 0; color: #e4e8dc; font: 640 .8rem/1.3 var(--font-sans); }
+  .desk-session { grid-column: 2; grid-row: 1 / span 2; display: grid; gap: .15rem; justify-items: end; font-size: .75rem; }
+  .desk-body { padding-top: .85rem; }
   .dispatch-page .desk-status:empty { position: absolute; }
-  .dispatch-page .desk-status:not(:empty) { position: sticky; top: .35rem; z-index: 3; width: fit-content; max-width: 100%; margin: 0 0 .6rem; padding: .35rem .6rem; background: var(--milk); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .dispatch-page .desk-status:not(:empty) { position: sticky; top: .5rem; z-index: 3; width: fit-content; max-width: 100%; margin-bottom: .6rem; padding: .55rem .75rem; background: var(--desk-panel); border: 1px solid var(--line); border-radius: var(--radius-sm); }
   .dispatch-page .desk-status { color: var(--forest); font-size: .87rem; }
   .dispatch-page .desk-status[data-error] { color: #842e1e; font-weight: 650; }
   .desk-workspace { display: grid; gap: 1rem; align-items: start; }
-  .dispatch-page .desk-queue, .desk-order, .dispatch-page .desk-sign-in { background: var(--milk); border: 1px solid var(--line); border-radius: var(--radius-md); min-width: 0; }
-  .dispatch-page .desk-queue, .desk-order { padding: clamp(.95rem, 2vw, 1.4rem); }
-  .dispatch-page .desk-queue { gap: .7rem; }
-  .desk-queue-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
-  .desk-intake { width: min(38rem, calc(100% - 1rem)); max-height: calc(100dvh - 1rem); margin: auto; padding: clamp(.85rem, 3vw, 1.4rem); color: var(--ink); background: var(--milk); border: 1px solid var(--line); border-radius: var(--radius-md); }
-  .desk-intake::backdrop { background: rgb(16 38 28 / .58); }
-  .dispatch-page .desk-intake fieldset { min-width: 0; margin: 0; padding: .6rem .7rem .75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); }
-  .dispatch-page .desk-intake textarea { min-height: 4.4rem; }
-  .desk-intake legend { padding-inline: .25rem; font-weight: 700; color: var(--forest); }
-  .desk-intake-grid { display: grid; gap: .55rem .65rem; }
-  .desk-intake-wide { grid-column: 1 / -1; }
-  #dispatch-intake-error { color: #842e1e; }
-  #dispatch-intake-error:empty { display: none; }
-  @media (min-width: 35rem) {
-    .desk-intake-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  .desk-queue-head, .desk-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem .7rem; }
-  .dispatch-page #dispatch-find { grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: .3rem .4rem; }
+  .dispatch-page :is(.desk-queue,.desk-order,.desk-sign-in) { background: var(--desk-panel); border: 1px solid var(--desk-soft-line); border-radius: var(--radius-md); min-width: 0; }
+  .dispatch-page .desk-queue { padding: .875rem; gap: .75rem; }
+  .desk-queue-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
+  .dispatch-page .desk-queue-head h2 { font-size: 1.65rem; }
+  .desk-queue-actions, .desk-tools { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .desk-queue-actions .desk-button { padding-inline: .65rem; }
+  .desk-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px; padding: 3px; border-radius: var(--radius-sm); background: var(--desk-subtle); }
+  .desk-filters button { width: 100%; border: 1px solid transparent; border-radius: calc(var(--radius-sm) - 3px); padding: .3rem .2rem; background: transparent; color: var(--forest); font: 680 .8rem/1.2 var(--font-sans); cursor: pointer; }
+  .desk-filter-count { font-variant-numeric: tabular-nums; }
+  .desk-filters button[aria-pressed="true"] { border-color: var(--desk-soft-line); background: var(--desk-panel); color: var(--forest-deep); box-shadow: 0 1px 2px rgb(16 38 28 / .10); }
+  .desk-find, .desk-follow-up { border-block-end: 1px solid var(--desk-soft-line); }
+  .dispatch-page #dispatch-find { grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: .3rem .4rem; padding-bottom: .7rem; }
   #dispatch-find label { grid-column: 1 / -1; }
   #dispatch-find button { align-self: stretch; }
-  .desk-filters { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); gap: .5rem; }
-  .desk-filters button { border: 0; border-bottom: 2px solid transparent; padding: .35rem .2rem; background: transparent; color: var(--muted); font: 650 .8rem/1.15 var(--font-sans); cursor: pointer; }
-  .desk-filter-count { font-variant-numeric: tabular-nums; }
-  .desk-filters button[aria-pressed="true"] { border-bottom-color: var(--forest); color: var(--forest); }
-  .desk-queue-note { color: var(--muted); font-size: .79rem; }
+  .desk-queue-note { color: var(--muted); font-size: .875rem; }
   .desk-queue-list, #dispatch-exceptions, #dispatch-order-items, #dispatch-history { list-style: none; padding: 0; margin: 0; }
-  .desk-queue-list { display: grid; gap: .32rem; }
-  .desk-queue-row { display: grid; width: 100%; text-align: left; gap: .24rem; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .64rem .72rem; background: transparent; color: var(--forest); cursor: pointer; font: inherit; }
-  .desk-queue-row:hover, .desk-queue-row[aria-current] { background: var(--cream); border-color: var(--forest); }
+  .desk-queue-list { display: grid; gap: .35rem; }
+  .desk-queue-row { display: grid; width: 100%; text-align: left; gap: .3rem; border: 1px solid var(--desk-soft-line); border-radius: var(--radius-sm); padding: .7rem .75rem; background: transparent; color: var(--forest); cursor: pointer; font: inherit; }
+  .desk-queue-row:hover, .desk-queue-row[aria-current] { background: var(--desk-subtle); border-color: var(--forest); }
   .desk-queue-row[aria-current] { box-shadow: inset 3px 0 var(--forest); }
-  .desk-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: .16rem .55rem; justify-content: space-between; font-size: .88rem; }
-  .desk-row-meta, .desk-order-meta { color: var(--muted); font-size: .79rem; }
-  .desk-badge { border-radius: 2rem; background: #e5ecdf; color: var(--forest-deep); padding: .15rem .44rem; font-size: .73rem; font-weight: 690; }
+  .desk-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; justify-content: space-between; font-size: .9rem; }
+  .desk-row-meta, .desk-order-meta { color: var(--muted); font-size: .8125rem; }
+  .desk-badge { display: inline-flex; align-items: center; min-height: 1.55rem; border-radius: 2rem; background: #e5ecdf; color: var(--forest-deep); padding: .15rem .5rem; font-size: .75rem; font-weight: 700; line-height: 1.25; }
   .desk-badge[data-tone="attention"] { background: #f5e4c3; color: #603309; }
-  .desk-empty { display: grid; gap: .6rem; justify-items: center; text-align: center; padding: clamp(2.1rem, 7vw, 6rem) .5rem; }
+  #dispatch-payment { background: var(--cream); }
+  .desk-empty { display: grid; gap: .65rem; justify-items: center; text-align: center; padding: clamp(2.1rem, 7vw, 6rem) .75rem; }
   .desk-empty p { color: var(--muted); }
-  .desk-order-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .5rem .8rem; }
-  .desk-order-indicators { display: grid; justify-items: end; gap: .35rem; margin-inline-start: auto; }
-  .desk-timer { display: grid; padding: .3rem .58rem; text-align: right; color: var(--forest-deep); background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius-sm); }
-  .desk-timer span { font-size: .72rem; }
-  .desk-timer time { font-weight: 750; font-variant-numeric: tabular-nums; }
-  .desk-order-heading { flex: 1; min-width: 0; }
-  .desk-order-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .6rem; overflow-wrap: anywhere; }
-  #dispatch-details { display: grid; gap: 1rem; }
-  .desk-overview { border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
-  .dispatch-page .desk-packing, .dispatch-page .desk-fulfilment { gap: .35rem; padding: .7rem .85rem; }
-  .desk-packing { align-content: start; background: var(--cream); }
-  .desk-fulfilment { border-top: 1px solid var(--line); }
-  #dispatch-destination { overflow-wrap: anywhere; }
+  .desk-order { padding: .85rem; }
+  #dispatch-details { display: grid; gap: .85rem; }
+  .desk-order-nav { position: sticky; top: 0; z-index: 2; background: var(--desk-panel); border-bottom: 1px solid var(--desk-soft-line); }
+  .desk-back { text-decoration: none; }
+  .desk-order-top { display: grid; gap: .3rem .8rem; }
+  .desk-order-heading { min-width: 0; }
+  .desk-order-meta, .desk-order-badges, .desk-order-indicators { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .55rem; }
+  .desk-order-indicators { justify-content: space-between; align-items: start; gap: .55rem; }
+  .desk-timer { display: grid; gap: .12rem; text-align: right; color: var(--forest-deep); line-height: 1.2; }
+  .desk-timer span { font-size: .75rem; color: var(--muted); }
+  .desk-timer time { font-size: 1rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .desk-overview { border: 1px solid var(--desk-soft-line); border-radius: var(--radius-sm); }
+  .dispatch-page .desk-packing, .dispatch-page .desk-fulfilment { gap: .4rem; padding: .8rem; }
+  .desk-packing { align-content: start; }
+  .desk-fulfilment { border-top: 1px solid var(--desk-soft-line); background: var(--desk-subtle); border-radius: 0 0 calc(var(--radius-sm) - 1px) calc(var(--radius-sm) - 1px); }
   #dispatch-order-items { display: grid; gap: .3rem; font-weight: 650; }
-  .desk-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem .65rem; }
-  .desk-facts dd { margin: .03rem 0 0; overflow-wrap: anywhere; }
+  .desk-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem .8rem; }
+  .desk-full { grid-column: 1 / -1; }
+  .desk-facts dd { margin: .08rem 0 0; overflow-wrap: anywhere; }
   .desk-facts dt { color: var(--muted); font-size: .78rem; }
   .desk-total { font-weight: 750; font-variant-numeric: tabular-nums; }
-  .dispatch-page .desk-next { border-inline-start: 3px solid var(--honey-dark); background: var(--cream); padding: .75rem .9rem; gap: .65rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
-  #dispatch-action-hint { font-size: .84rem; color: var(--muted); }
+  .dispatch-page .desk-next { border: 1px solid #ddcba7; border-inline-start: 3px solid var(--honey-dark); border-radius: var(--radius-sm); background: #faf0dc; padding: .8rem; gap: .65rem; }
+  #dispatch-action-hint { font-size: .875rem; color: var(--ink); margin-top: .2rem; }
   #dispatch-action-hint:empty { display: none; }
-  .desk-action-controls { display: grid; gap: .5rem; align-items: end; }
-  .dispatch-page label { min-width: 0; font-size: .84rem; font-weight: 650; }
-  .dispatch-page :is(input,select,textarea) { min-width: 0; font-size: 1rem; }
-  .dispatch-page #dispatch-schedule { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; padding: .55rem; border: 1px solid var(--line); min-width: 0; margin: 0; }
-  .desk-records { display: grid; gap: .8rem 1.2rem; }
-  .dispatch-page .desk-records section { gap: .55rem; border-top: 1px solid var(--line); padding-top: .72rem; min-width: 0; }
-  .desk-disclosures { display: grid; gap: .9rem 1.1rem; align-items: start; }
-  .desk-disclosures details, .desk-follow-up { border-top: 1px solid var(--line); }
-  .desk-disclosures details { border-bottom: 1px solid var(--line); }
-  .dispatch-page .desk-history { padding: .75rem .85rem; border: 1px solid var(--line); border-radius: var(--radius-sm); gap: .65rem; background: var(--cream); min-width: 0; }
+  .dispatch-page label { min-width: 0; font-size: .875rem; font-weight: 660; }
+  .dispatch-page :is(input,select,textarea) { min-width: 0; font-size: 1rem; background: var(--desk-panel); }
+  .dispatch-page #dispatch-schedule { display: grid; grid-template-columns: minmax(0,1fr); gap: .45rem; padding: .65rem; border: 1px solid var(--line); border-radius: var(--radius-sm); min-width: 0; margin: 0; }
+  .desk-records { display: grid; gap: .9rem 1.25rem; }
+  .dispatch-page .desk-records > section { align-content: start; gap: .65rem; min-width: 0; border-top: 1px solid var(--desk-soft-line); padding-top: .8rem; }
+  #dispatch-whatsapp { width: fit-content; }
+  .desk-contact { display: grid; justify-items: start; gap: .4rem; padding-top: .25rem; }
+  .desk-contact details { width: 100%; border-block: 1px solid var(--desk-soft-line); }
+  .desk-contact details[open] { padding-bottom: .65rem; }
+  .dispatch-page .desk-contact textarea { min-height: 7rem; font-weight: 400; line-height: 1.5; }
+  .desk-tools { margin-top: .45rem; }
+  .dispatch-page summary { cursor: pointer; min-height: 44px; align-content: center; font-size: .875rem; font-weight: 700; color: var(--forest); }
   #dispatch-history { display: grid; gap: .35rem; }
-  #dispatch-history li[data-tone] { display: grid; gap: .12rem; padding: .35rem .5rem; border-inline-start: 3px solid var(--timeline-accent, var(--forest)); background: var(--timeline-bg, var(--milk)); border-radius: 0 .25rem .25rem 0; }
+  #dispatch-history li, #dispatch-exceptions li { padding: .35rem 0; color: var(--muted); font-size: .875rem; }
+  #dispatch-history li[data-tone] { display: grid; gap: .12rem; padding: .45rem .65rem; border-inline-start: 3px solid var(--timeline-accent, var(--forest)); background: var(--timeline-bg, var(--desk-subtle)); border-radius: 0 .25rem .25rem 0; }
   #dispatch-history li[data-tone="schedule"] { --timeline-accent: var(--honey-dark); --timeline-bg: #fbefda; }
   #dispatch-history li[data-tone="completed"] { --timeline-accent: #396846; --timeline-bg: #e9f0e5; }
   #dispatch-history li[data-tone="issue"] { --timeline-accent: #a14832; --timeline-bg: #f8eae3; }
   #dispatch-history li strong { color: var(--ink); }
-  #dispatch-history li small { font-size: .78rem; }
-  @media (min-width: 60rem) {
-    .desk-disclosures { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  }
-  .dispatch-page summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 700; color: var(--forest); }
-  .desk-disclosures details[open] { padding-bottom: .7rem; }
-  .desk-disclosures textarea { min-height: 7rem; font-weight: 400; line-height: 1.5; }
-  .desk-tools { justify-content: start; margin-top: .45rem; }
-  .desk-tools a { display: inline-flex; align-items: center; min-height: 44px; }
-  #dispatch-history li, #dispatch-exceptions li { padding: .4rem 0; color: var(--muted); font-size: .86rem; }
-  .desk-button { white-space: nowrap; min-height: 44px; padding: .36rem .74rem; font: 700 .82rem/1.25 var(--font-sans); cursor: pointer; border: 1px solid transparent; border-radius: var(--radius-sm); }
+  #dispatch-history li small { font-size: .8rem; }
+  .desk-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .35rem .75rem; font: 700 .84rem/1.25 var(--font-sans); cursor: pointer; border: 1px solid transparent; border-radius: var(--radius-sm); text-decoration: none; text-align: center; }
   .desk-primary { background: var(--forest); color: var(--milk); }
   .desk-primary:hover { background: var(--forest-deep); }
-  .desk-quiet { background: var(--milk); color: var(--forest); border-color: var(--line); }
+  .desk-quiet { background: var(--desk-panel); color: var(--forest); border-color: var(--line); }
   .desk-quiet:hover { border-color: var(--forest); }
   .desk-plain { padding-inline: 0; background: transparent; color: var(--forest); text-decoration: underline; }
+  .desk-order-nav .desk-plain { text-decoration: none; }
   .desk-header-button { border-color: #ffffff75; background: transparent; color: var(--milk); }
   .dispatch-page button:disabled { opacity: .62; cursor: wait; }
-  .dispatch-page .desk-sign-in { max-width: 48rem; margin: clamp(1rem, 5vw, 4rem) auto; overflow: hidden; gap: 0; }
+  .dispatch-page .desk-sign-in { max-width: 46rem; margin: clamp(1rem, 5vw, 4rem) auto; overflow: hidden; gap: 0; }
   .desk-sign-intro { background: var(--forest); color: var(--milk); padding: clamp(1rem, 4vw, 2rem); }
   .desk-sign-intro h2 { color: inherit; margin-bottom: .55rem; }
   .dispatch-page #dispatch-sign-in { padding: clamp(1rem, 4vw, 2rem); }
-  @media (min-width: 52rem) {
-    .desk-workspace { grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); }
-    .desk-back { display: none; }
-    .desk-action-controls { grid-template-columns: minmax(0,1fr) auto; align-items: end; }
-    .dispatch-page .desk-sign-in { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); }
-    .desk-sign-intro { align-content: center; }
-  }
-  @media (min-width: 67rem) {
-    .desk-overview { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1fr); }
-    .desk-fulfilment { border-top: 0; border-inline-start: 1px solid var(--line); }
-    .desk-records { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  }
+  .dispatch-page .desk-intake { width: min(38rem, calc(100% - 1rem)); max-height: calc(100dvh - 1rem); margin: auto; padding: 0; color: var(--ink); background: var(--desk-panel); border: 1px solid var(--line); border-radius: var(--radius-md); }
+  .desk-intake::backdrop { background: rgb(16 38 28 / .58); }
+  .dispatch-page #dispatch-intake-form { gap: 0; }
+  .desk-intake-header, .desk-intake-footer { position: sticky; z-index: 1; background: var(--desk-panel); padding: .75rem 1rem; }
+  .desk-intake-header { top: 0; display: flex; align-items: center; justify-content: space-between; gap: .6rem; border-bottom: 1px solid var(--desk-soft-line); }
+  .dispatch-page .desk-intake-header h2 { font-size: clamp(1.4rem, 4vw, 1.95rem); }
+  .desk-intake-body { display: grid; gap: .8rem; padding: .9rem 1rem; }
+  .desk-intake-body > p { color: var(--muted); font-size: .875rem; }
+  .desk-intake-footer { bottom: 0; display: grid; gap: .45rem; border-top: 1px solid var(--desk-soft-line); }
+  .dispatch-page .desk-intake fieldset { min-width: 0; margin: 0; padding: .65rem .75rem .8rem; border: 1px solid var(--desk-soft-line); border-radius: var(--radius-sm); }
+  .dispatch-page .desk-intake textarea { min-height: 4.4rem; }
+  .desk-intake legend { padding-inline: .25rem; font-weight: 700; color: var(--forest); }
+  .desk-intake-grid { display: grid; gap: .6rem .75rem; }
+  .desk-intake-wide { grid-column: 1 / -1; }
+  #dispatch-intake-error { color: #842e1e; }
+  #dispatch-intake-error:empty { display: none; }
   @media (max-width: 51.999rem) {
     .desk-workspace[data-view="order"] > .desk-queue, .desk-workspace[data-view="queue"] > .desk-order { display: none; }
-    .desk-back { flex: 0 0 auto; margin-inline-end: 100%; }
-    .desk-session { flex: 1 1 100%; justify-content: space-between; margin-inline-start: 0; }
+    .dispatch-page :is(#dispatch-claim,#dispatch-form button,#dispatch-intake-form button[type="submit"],#dispatch-sign-in button) { width: 100%; }
+  }
+  @media (min-width: 36rem) {
+    .desk-header-inner, .desk-body { width: min(calc(100% - 2.5rem),88rem); }
+    .desk-header-inner { display: flex; min-height: 64px; gap: .9rem; }
+    .desk-brand img { display: block; }
+    .dispatch-page .desk-header h1 { border-inline-start: 1px solid #ffffff55; padding-inline-start: .9rem; }
+    .desk-session { display: flex; align-items: center; margin-inline-start: auto; gap: .7rem; font-size: .875rem; }
+    .desk-intake-grid, .dispatch-page #dispatch-schedule { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  }
+  @media (min-width: 52rem) {
+    .desk-body { padding-top: 1.35rem; }
+    .desk-workspace { grid-template-columns: minmax(16rem,22rem) minmax(0,1fr); gap: 1.15rem; }
+    .dispatch-page .desk-queue { padding: 1rem; }
+    .desk-order { padding: clamp(1rem,2vw,1.6rem); }
+    #dispatch-details { gap: 1rem; }
+    .desk-order-nav { display: none; }
+    .desk-order-top { grid-template-columns: minmax(0,1fr) auto; align-items: start; }
+    .desk-order-indicators { display: grid; justify-items: end; }
+    .desk-order-badges { justify-content: end; }
+    .dispatch-page .desk-sign-in { grid-template-columns: minmax(0,.9fr) minmax(0,1fr); }
+    .desk-sign-intro { align-content: center; }
+  }
+  @media (min-width: 64rem) {
+    .desk-overview { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1fr); }
+    .desk-fulfilment { border-top: 0; border-inline-start: 1px solid var(--desk-soft-line); border-radius: 0 calc(var(--radius-sm) - 1px) calc(var(--radius-sm) - 1px) 0; }
+    .desk-records { grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); align-items: start; }
+    .desk-records > :first-child { grid-row: span 2; }
   }
   @media (max-width: 23rem) {
-    .desk-brand { font-size: .99rem; }
-    .desk-header-inner { column-gap: .45rem; }
-    .dispatch-page .desk-header h1 { padding-inline-start: .5rem; }
-    .desk-brand img { width: 36px; height: 36px; }
-    .desk-records section:first-child .desk-facts > :nth-child(n+3),
-    .desk-records section:last-child .desk-facts > :last-child { grid-column: 1 / -1; }
+    .desk-queue-head { gap: .4rem; }
+    .desk-queue-actions .desk-button { padding-inline: .49rem; font-size: .76rem; }
+    .desk-queue, .desk-order { padding: .7rem; }
+    .desk-timer { text-align: end; }
   }
 </style>
 
@@ -703,7 +731,11 @@ const actions = [
     select("#dispatch-order").textContent = data.customerName || (delivery ? "Delivery order" : method || "Order details");
     select("#dispatch-short-ref").textContent = `Order #${shortReference(activeReference)}`;
     select("#dispatch-payment").textContent = friendly(data.details.payment);
-    select("#dispatch-stage").textContent = friendly(["REQUESTED", "CANCELLED"].includes(data.details.fulfilment ?? "") ? data.details.fulfilment : stage);
+    const status = select("#dispatch-stage");
+    const fulfilmentStatus = data.details.fulfilment;
+    status.textContent = friendly(["REQUESTED", "CANCELLED"].includes(fulfilmentStatus ?? "") ? fulfilmentStatus : stage);
+    if (fulfilmentStatus === "REQUESTED" || fulfilmentStatus === "CANCELLED" || stage === "FAILED") status.dataset.tone = "attention";
+    else delete status.dataset.tone;
     select("#dispatch-owner").textContent = data.owner ? staffName(data.owner) : "Unassigned";
     const isMine = data.owner === signedInActor;
     form.hidden = !isMine;
@@ -828,7 +860,11 @@ const actions = [
       setOrderLink(activeReference);
       reference.value = "";
       report("");
-      select("#dispatch-order").focus();
+      const heading = select("#dispatch-order");
+      if (select("#dispatch-back").getClientRects().length) {
+        workspace.scrollIntoView({ block: "start", behavior: "instant" });
+        heading.focus({ preventScroll: true });
+      } else heading.focus();
       if (!queueLoaded) await loadQueue().catch(() => {
         select("#dispatch-queue-note").textContent = "Queue unavailable. Select Refresh to try again.";
       });
@@ -879,7 +915,8 @@ const actions = [
     intakeField("receivedBy").value = signedInActor;
     showIntakeFields();
     intake.showModal();
-    intakeField("name").focus();
+    intake.scrollTop = 0;
+    intakeField("name").focus({ preventScroll: true });
   });
   intakeClose.addEventListener("click", () => intake.close());
   intake.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
