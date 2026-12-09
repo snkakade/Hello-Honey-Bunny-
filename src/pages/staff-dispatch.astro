@@ -178,7 +178,7 @@ const actions = [
               <label>Suggested WhatsApp reply<textarea id="dispatch-message" rows="7" readonly></textarea></label>
               <div class="desk-tools">
                 <button class="desk-button desk-quiet" id="dispatch-copy" type="button">Copy message</button>
-                <a id="dispatch-whatsapp" rel="noreferrer" target="_blank" hidden>Open customer chat on WhatsApp</a>
+                <a id="dispatch-whatsapp" rel="noreferrer" target="_blank" hidden>Open customer chat in WhatsApp Web</a>
               </div>
             </details>
             <section class="desk-history" aria-labelledby="dispatch-history-title">
@@ -754,7 +754,7 @@ const actions = [
     select("#dispatch-discount").textContent = typeof data.discountPaise === "number" ? formatTrialPrice(data.discountPaise) : "";
     const whatsapp = select<HTMLAnchorElement>("#dispatch-whatsapp");
     const phone = indianMobile(data.recipient ?? "");
-    if (phone) whatsapp.href = `https://wa.me/91${phone}`;
+    if (phone) whatsapp.href = `https://web.whatsapp.com/send?phone=91${phone}&type=phone_number`;
     else whatsapp.removeAttribute("href");
     whatsapp.hidden = !phone;
     const packing = select("#dispatch-order-items");
