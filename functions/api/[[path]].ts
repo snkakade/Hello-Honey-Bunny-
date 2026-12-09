@@ -285,17 +285,24 @@ async function handle(request: Request, env: Env) {
         return "error" in result ? json({ error: result.error }, result.status) : json(result, 201);
       }
       if (action === "QUEUE") {
-        const [orders, exceptions] = await Promise.all([
-          statement(db,`SELECT o.id,COALESCE(q.id,o.id) AS reference,q.method,q.service_date,w.owner,w.stage,o.fulfilment_status AS status,
+        const queueOrders = `SELECT o.id,COALESCE(q.id,o.id) AS reference,q.method,q.service_date,w.owner,w.stage,o.fulfilment_status AS status,
             (SELECT CASE WHEN COUNT(*)=1 THEN MIN(product_id) END FROM order_items WHERE order_id=o.id) AS productId,
-            (SELECT SUM(quantity) FROM order_items WHERE order_id=o.id) AS quantity
-            FROM fulfilment_work w JOIN orders o ON o.id=w.order_id LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id
-            WHERE o.fulfilment_status IN ('REQUESTED','CONFIRMED','OUT_FOR_DELIVERY','FAILED_DELIVERY')
+            (SELECT SUM(quantity) FROM order_items WHERE order_id=o.id) AS quantity`;
+        const queueSource = `FROM fulfilment_work w JOIN orders o ON o.id=w.order_id
+            LEFT JOIN checkout_requests q ON q.quote_id=o.quote_id`;
+        const [orders, completed, exceptions] = await Promise.all([
+          statement(db,`${queueOrders} ${queueSource} WHERE o.fulfilment_status IN ('REQUESTED','CONFIRMED','OUT_FOR_DELIVERY','FAILED_DELIVERY')
             AND o.payment_status IN ('CAPTURED','PARTIALLY_REFUNDED')
             ORDER BY o.fulfilment_status IN ('REQUESTED','FAILED_DELIVERY') DESC,w.owner IS NULL DESC,q.service_date,w.created_at LIMIT 100`).all(),
+          statement(db,`${queueOrders}, COALESCE(
+            (SELECT MAX(a.created_at) FROM dispatch_actions a
+              WHERE a.order_id=o.id AND a.kind='DELIVERED' AND a.result='Applied'), w.updated_at
+            ) AS completedAt
+            ${queueSource} WHERE o.fulfilment_status='DELIVERED'
+            ORDER BY completedAt DESC, o.id DESC LIMIT 100`).all(),
           statement(db,"SELECT reference,kind FROM fulfilment_exceptions WHERE state='OPEN' ORDER BY created_at LIMIT 30").all()
         ]);
-        return json({orders:orders.results,exceptions:exceptions.results});
+        return json({orders:orders.results,completed:completed.results,exceptions:exceptions.results});
       }
       if (typeof reference !== "string" || !internalId.test(reference)) return bad();
       if (action === "TIMING") {

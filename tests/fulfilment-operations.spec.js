@@ -220,7 +220,14 @@ test("dispatch guides packing, delivery and handover, then freezes the timer", a
   await page.route("**/api/admin/dispatch", route => {
     const { action, note } = route.request().postDataJSON();
     if (action === "SESSION") return route.fulfill({ json: { actor: "SK" } });
-    if (action === "QUEUE") return route.fulfill({ json: { orders: [], exceptions: [] } });
+    if (action === "QUEUE") {
+      const row = { reference: "fixture-delivery", method: "delivery", stage, owner: "SK" };
+      return route.fulfill({ json: {
+        orders: endedAt ? [] : [row],
+        completed: endedAt ? [{ ...row, completedAt: endedAt }] : [],
+        exceptions: []
+      } });
+    }
     if (action === "SCHEDULE") handoverAt = Date.parse(note.replace(" ", "T") + ":00+05:30") / 1000;
     else if (action) stage = action;
     if (stage === "DELIVERED") endedAt ??= serverNow;
@@ -257,6 +264,12 @@ test("dispatch guides packing, delivery and handover, then freezes the timer", a
   await expect(page.locator("#dispatch-timer-label")).toHaveText("Time to handover");
   await page.clock.runFor(5000);
   await expect(elapsed).toHaveText("01:00:00");
+  await expect(page.getByRole("button", { name: "All (0)", exact: true })).toBeVisible();
+  await expect(page.locator("#dispatch-list-items li")).toHaveCount(0);
+  await page.getByRole("button", { name: "Completed (1)", exact: true }).click();
+  await expect(page.locator("#dispatch-list-items li")).toHaveCount(1);
+  await page.getByRole("button", { name: /Delivery Completed/ }).click();
+  await expect(page.locator("#dispatch-timer-label")).toHaveText("Time to handover");
 });
 
 test("staff can log a cash pickup as a new unassigned order on mobile", async ({ page }) => {
@@ -409,6 +422,11 @@ test("offline paid orders are retry-safe, reserve stock, enter dispatch and proj
     expect(sheetRow.values.slice(33)).toEqual(["Offline", "upi", "TX-FIXTURE-01", 35, "MW"]);
     expect(sheetRow.values.slice(14, 17)).toEqual(["Offline Customer", "fixture@example.com", "+919876543210"]);
     expect(await (await send({ reference, action: "CLAIM", note: "" }, auth)).json()).toMatchObject({ owner: "SK", receivedBy: "MW" });
+    insert("UPDATE orders SET fulfilment_status='DELIVERED' WHERE id=?", reference);
+    expect(await (await send({ action: "QUEUE" }, auth)).json()).toMatchObject({
+      orders: [],
+      completed: [{ reference, owner: "SK", status: "DELIVERED", completedAt: expect.any(Number) }]
+    });
     const porterOrder = { ...other, paymentReference: "TX-FIXTURE-02", method: "courier",
       phone: "\u200e+91\u202f98765\u200b 43210", email: "", paid: "350", discount: "50" };
     const invalidPhone = await send({ ...porterOrder, phone: "+91 98765 abcde" }, auth);

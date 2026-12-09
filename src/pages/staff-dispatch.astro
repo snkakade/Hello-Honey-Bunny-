@@ -65,6 +65,7 @@ const actions = [
           <button type="button" data-filter="all" aria-pressed="true">All <span class="desk-filter-count"></span></button>
           <button type="button" data-filter="unassigned" aria-pressed="false">Unassigned <span class="desk-filter-count"></span></button>
           <button type="button" data-filter="mine" aria-pressed="false">My orders <span class="desk-filter-count"></span></button>
+          <button type="button" data-filter="completed" aria-pressed="false">Completed <span class="desk-filter-count"></span></button>
         </div>
         <p id="dispatch-queue-note" class="desk-queue-note" role="status">Loading orders…</p>
         <ul id="dispatch-list-items" class="desk-queue-list" role="list"></ul>
@@ -381,8 +382,9 @@ const actions = [
   const filters = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-filter]"));
   const referencePattern = /^[a-zA-Z0-9_-]{1,80}$/;
   type QueueOrder = { reference: string; method?: string; stage?: string; status?: string; owner?: string;
-    service_date?: string; productId?: string | null; quantity?: number | null };
+    service_date?: string; productId?: string | null; quantity?: number | null; completedAt?: number };
   let queue: QueueOrder[] = [];
+  let completed: QueueOrder[] = [];
   let filter = "all";
   let signedInActor = "";
   let queueLoaded = false;
@@ -539,6 +541,7 @@ const actions = [
     lock.hidden = false;
     signedInActor = "";
     queue = [];
+    completed = [];
     filter = "all";
     queueLoaded = false;
     for (const button of filters) {
@@ -587,7 +590,8 @@ const actions = [
     const groups = {
       all: queue,
       unassigned: queue.filter(order => !order.owner),
-      mine: queue.filter(order => order.owner === signedInActor)
+      mine: queue.filter(order => order.owner === signedInActor),
+      completed
     };
     for (const button of filters) {
       const group = button.dataset.filter as keyof typeof groups;
@@ -610,22 +614,33 @@ const actions = [
       label.textContent = pack && order.quantity ? `${order.quantity} × ${pack} · ${friendly(order.method)}` : friendly(order.method) || "Order";
       const status = document.createElement("span");
       status.className = "desk-badge";
-      status.textContent = friendly(order.status === "REQUESTED" ? "REQUESTED" : order.stage || order.status);
+      status.textContent = filter === "completed" ? "Completed" : friendly(order.status === "REQUESTED" ? "REQUESTED" : order.stage || order.status);
       if (order.status === "REQUESTED" || order.stage === "FAILED") status.dataset.tone = "attention";
       title.append(label, status);
       const meta = document.createElement("small");
       meta.className = "desk-row-meta";
       const day = order.service_date && Date.parse(order.service_date);
-      meta.textContent = [`#${shortReference(order.reference)}`, day ? dateLabel.format(day) : "", order.owner ? staffName(order.owner) : "Unassigned"].filter(Boolean).join(" · ");
+      const date = order.completedAt ? timestamp.format(order.completedAt * 1000) : day ? dateLabel.format(day) : "";
+      meta.textContent = [`#${shortReference(order.reference)}`, date, order.owner ? staffName(order.owner) : "Unassigned"].filter(Boolean).join(" · ");
       button.append(title, meta);
       button.addEventListener("click", () => { void openOrder(order.reference); });
       row.append(button);
       items.append(row);
     }
     const note = select("#dispatch-queue-note");
-    note.classList.toggle("desk-visually-hidden", visible.length > 0);
-    note.textContent = visible.length ? `${visible.length} ${visible.length === 1 ? "order" : "orders"}`
-      : filter === "all" ? "No paid orders are waiting." : filter === "mine" ? "No orders assigned to you." : "No unassigned orders.";
+    const recentLimit = filter === "completed" && visible.length === 100;
+    note.classList.toggle("desk-visually-hidden", visible.length > 0 && !recentLimit);
+    if (recentLimit) {
+      note.textContent = "Showing the latest 100 completed orders. Open older orders by reference.";
+    } else if (visible.length) {
+      note.textContent = `${visible.length} ${visible.length === 1 ? "order" : "orders"}`;
+    } else {
+      const emptyMessages = {
+        all: "No paid orders are waiting.", mine: "No orders assigned to you.",
+        unassigned: "No unassigned orders.", completed: "No completed orders yet."
+      };
+      note.textContent = emptyMessages[filter as keyof typeof groups];
+    }
   }
 
   for (const button of filters) button.addEventListener("click", () => {
@@ -637,6 +652,7 @@ const actions = [
   async function loadQueue() {
     const data = await send({ action: "QUEUE" });
     queue = data.orders;
+    completed = data.completed ?? [];
     queueLoaded = true;
     renderQueue();
     exceptions.replaceChildren();
