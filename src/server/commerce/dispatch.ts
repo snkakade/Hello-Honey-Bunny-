@@ -217,7 +217,7 @@ export function dispatchMessage(order: DispatchOrder, env: DispatchEnv, invoice?
       details.pickupMap].filter(Boolean).join("\n"),
     invoiceLines ? "Questions about your bill? Just reply here." : "Need anything? Just reply here.",
     details.payment === "CAPTURED" && details.stage !== "FAILED"
-      ? "When you’re ready for more fresh goat milk, just send us a “Hi” here on WhatsApp. We’ll help you order from the next batch."
+      ? "Ready to order more fresh goat milk? Visit our online store.\nhttps://hellohoneybunny.com/try-fresh-goat-milk-in-pune\n\nNeed help ordering? Just send us a “Hi” here on WhatsApp."
       : ""
   ].filter(Boolean).join("\n\n");
   return { body, recipient: order.phone, details };
