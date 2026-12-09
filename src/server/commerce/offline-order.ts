@@ -23,9 +23,10 @@ export async function recordOfflineOrder(db: CommerceDb, body: Record<string, un
   const requestId = field("requestId");
   const invalid = (error: string) => ({ error, status: 400 });
   if (!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(requestId)) return invalid("Reopen the form and try again.");
-  if (name.length < 2 || name.length > 120 || !phone ||
-      (email && (email.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)))) {
-    return invalid("Check the customer’s name, mobile number and email.");
+  if (name.length < 2 || name.length > 120) return invalid("Enter the customer’s name.");
+  if (!phone) return invalid("Enter a valid 10-digit Indian mobile number. The +91 prefix is optional.");
+  if (email && (email.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email))) {
+    return invalid("Enter a valid email address or leave it blank.");
   }
   if (!Object.hasOwn(offlinePaymentModes, paymentMode) || !isDispatchStaff(receivedBy) ||
       (paymentMode !== "cash" && !paymentReference) || paymentReference.length > 120 || /[\r\n]/.test(paymentReference)) {

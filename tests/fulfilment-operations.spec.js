@@ -409,10 +409,19 @@ test("offline paid orders are retry-safe, reserve stock, enter dispatch and proj
     expect(sheetRow.values.slice(33)).toEqual(["Offline", "upi", "TX-FIXTURE-01", 35, "MW"]);
     expect(sheetRow.values.slice(14, 17)).toEqual(["Offline Customer", "fixture@example.com", "+919876543210"]);
     expect(await (await send({ reference, action: "CLAIM", note: "" }, auth)).json()).toMatchObject({ owner: "SK", receivedBy: "MW" });
-    const reviewOrder = await send({ ...other, paymentReference: "TX-FIXTURE-02" }, auth);
+    const porterOrder = { ...other, paymentReference: "TX-FIXTURE-02", method: "courier",
+      phone: "\u200e+91\u202f98765\u200b 43210", email: "", paid: "350", discount: "50" };
+    const invalidPhone = await send({ ...porterOrder, phone: "+91 98765 abcde" }, auth);
+    expect(invalidPhone.status).toBe(400);
+    expect((await invalidPhone.json()).error).toContain("10-digit Indian mobile number");
+    const reviewOrder = await send(porterOrder, auth);
     expect(reviewOrder.status).toBe(201);
     const review = await reviewOrder.json();
     expect(review.needsStockReview).toBe(true);
+    expect(await (await send({ reference: review.reference }, auth)).json()).toMatchObject({
+      recipient: "+919876543210", details: { method: "courier" }, discountPaise: 5000,
+      payment: { amount_paise: 35000 }
+    });
     expect(sqlite.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-500'").get().available).toBe(1);
     await send({ reference: review.reference, action: "CLAIM", note: "" }, auth);
     const confirm = { reference: review.reference, action: "CONFIRM_STOCK", note: "" };
