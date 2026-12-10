@@ -16,8 +16,10 @@
 .footer-contact h2 { max-width: 280px; margin-bottom: .8rem; color: #fff; font-size: clamp(2rem, 2.8vw, 2.8rem); }
 .footer-contact > p:not(.footer-kicker) { margin-bottom: 1.15rem; font-size: .84rem; line-height: 1.6; }
 .footer-whatsapp { position: relative; z-index: 1; width: 100%; min-height: 48px; padding-inline: 1rem; text-align: center; }
-.footer-email { position: relative; z-index: 1; display: block; width: fit-content; max-width: 100%; overflow-wrap: anywhere; margin-top: 1rem; color: rgba(255,255,255,.78); font-size: .8rem; text-decoration-color: rgba(242,169,59,.55); }
-.footer-email:hover { color: #fff; }
+.footer-contact-actions { position: relative; z-index: 1; display: grid; justify-items: start; }
+.footer-contact-actions :is(.footer-phone,.footer-email) { display: flex; align-items: center; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; color: rgba(255,255,255,.78); font-size: .85rem; text-decoration-color: rgba(242,169,59,.55); }
+.footer-contact-actions :is(.footer-phone,.footer-email):is(:hover,:focus-visible) { color: #fff; }
+.footer-phone { margin-top: .45rem; font-weight: 700; }
 
 .cookie-banner {
   position: fixed;
@@ -70,9 +72,7 @@
   .footer-grid { grid-template-columns: minmax(280px, 1.2fr) repeat(2, minmax(150px, .65fr)); }
   .footer-contact { grid-column: 1 / -1; display: grid; align-items: center; gap: .5rem 2rem; grid-template-columns: minmax(0, 1fr) minmax(280px, .65fr); }
   .footer-contact .footer-kicker, .footer-contact h2, .footer-contact > p:not(.footer-kicker) { grid-column: 1; }
-  .footer-contact .footer-whatsapp, .footer-contact .footer-email { grid-column: 2; }
-  .footer-contact .footer-whatsapp { grid-row: 1 / span 2; }
-  .footer-contact .footer-email { grid-row: 3; }
+  .footer-contact-actions { grid-column: 2; grid-row: 1 / span 3; }
   .footer-bottom { grid-template-columns: auto 1fr auto; }
   .footer-service { grid-column: 1 / -1; grid-row: 2; }
 }

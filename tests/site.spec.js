@@ -95,6 +95,9 @@ test("the archived milk URL redirects to one buying page with the merged FAQs an
     await page.setViewportSize({ width, height: 900 });
     const email = page.locator("footer .footer-email");
     const whatsapp = page.locator("footer .footer-whatsapp");
+    const phone = page.getByRole("link", { name: "Call +91 74984 31371" });
+    await expect(phone).toBeVisible();
+    await expect(phone).toHaveAttribute("href", "tel:+917498431371");
     await expect(email).toHaveAttribute("href", "mailto:hellohoneybunnyfarms@gmail.com");
     await expect(email).toHaveText("hellohoneybunnyfarms@gmail.com");
     await expect(whatsapp).toHaveText("Check on WhatsApp");
@@ -102,6 +105,8 @@ test("the archived milk URL redirects to one buying page with the merged FAQs an
     const card = await page.locator("footer .footer-contact").boundingBox();
     const link = await email.boundingBox();
     expect(link.x + link.width).toBeLessThanOrEqual(card.x + card.width);
+    const phoneLink = await phone.boundingBox();
+    expect(phoneLink.x + phoneLink.width).toBeLessThanOrEqual(card.x + card.width);
   }
 });
 

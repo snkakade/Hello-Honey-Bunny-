@@ -42,10 +42,13 @@ const discoverLinks = [
       <p class="footer-kicker">Current batch</p>
       <h2>Looking for fresh goat milk?</h2>
       <p>Tell us your area and preferred quantity. We will personally confirm availability, price and the practical arrangement.</p>
-      <a class="button button-accent footer-whatsapp" href={`https://wa.me/${site.whatsappNumber}`} target="_blank" rel="noopener" data-analytics-location="footer" data-analytics-label="Check the current batch">Check on WhatsApp</a>
-      <!--email_off-->
-      <a class="footer-email" href={`mailto:${site.email}`}>{site.email}</a>
-      <!--/email_off-->
+      <div class="footer-contact-actions">
+        <a class="button button-accent footer-whatsapp" href={`https://wa.me/${site.whatsappNumber}`} target="_blank" rel="noopener" data-analytics-location="footer" data-analytics-label="Check the current batch">Check on WhatsApp</a>
+        <a class="footer-phone" href={`tel:${site.phoneDisplay.replace(/\s/g, "")}`}>Call {site.phoneDisplay}</a>
+        <!--email_off-->
+        <a class="footer-email" href={`mailto:${site.email}`}>{site.email}</a>
+        <!--/email_off-->
+      </div>
     </div>
   </div>
 
