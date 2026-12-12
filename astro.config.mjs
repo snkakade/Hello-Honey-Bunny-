@@ -9,6 +9,10 @@ export default defineConfig({
   base: isGitHubPages ? "/Hello-Honey-Bunny-/" : "/",
   output: "static",
   trailingSlash: "never",
+  redirects: {
+    "/fresh-goat-milk": { destination: "/try-fresh-goat-milk-in-pune", status: 301 },
+    "/try-goat-milk": { destination: "/try-fresh-goat-milk-in-pune", status: 301 }
+  },
   build: {
     format: "file",
     inlineStylesheets: "never"

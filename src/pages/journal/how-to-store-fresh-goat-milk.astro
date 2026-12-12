@@ -1,0 +1,54 @@
+---
+import ArticleCta from "../../components/ArticleCta.astro";
+import ArticleMilkPacks from "../../components/ArticleMilkPacks.astro";
+import ArticleLayout from "../../layouts/ArticleLayout.astro";
+import DirectAnswer from "../../components/DirectAnswer.astro";
+import { getArticle } from "../../data/articles";
+import { goatMilkNutritionReview } from "../../data/goatMilkSources";
+import { withBase } from "../../config/site";
+const article = getArticle("/journal/how-to-store-fresh-goat-milk");
+---
+<ArticleLayout article={article} h1="How should fresh goat milk be stored?">
+  <ArticleCta slot="hero-actions" placement="hero" label="See pack options" />
+
+  <p class="article-opening">Keep fresh goat milk cold, refrigerate it promptly, use clean containers and utensils, and follow the storage and use-by guidance supplied with the specific batch.</p>
+  <p>Hello Honey Bunny does not publish one universal shelf-life number because the right guidance depends on how a batch was prepared, packed and supplied.</p>
+
+  <section>
+    <h2>Keep the cold chain intact</h2>
+    <p>Plan collection or delivery so the milk stays chilled on the way to your fridge. Bring an insulated bag with ice packs if you have a long trip home. A 2025 review identifies clean handling, refrigeration and transport as important steps in keeping goat milk safe. <a href={goatMilkNutritionReview.url}>Goat milk handling review</a></p>
+  </section>
+
+  <section>
+    <h2 id="fridge">How long does fresh goat milk last in the fridge?</h2>
+    <p>Use the date and storage instructions supplied with your batch. Refrigerate the milk promptly at 4°C or below and avoid repeatedly leaving the bottle out. Follow any shorter after-opening instructions on the pack.</p>
+  </section>
+
+  <section>
+    <h2>Use clean containers and utensils</h2>
+    <p>Keep the supplied container closed when it is not being used. Pour with clean hands and utensils, and avoid returning unused milk from a cup or pan to the original container.</p>
+  </section>
+
+  <section>
+    <h2>Follow the batch-specific guidance</h2>
+    <p>Use the storage and use-by information supplied with the confirmed batch. If the dairy gives instructions that are more specific than a general online guide, follow the batch information.</p>
+    <ArticleCta placement="inline" label="Find a pack size that suits you" />
+  </section>
+
+  <ArticleMilkPacks placement="middle" />
+
+  <section>
+    <h2 id="room-temperature">How long does goat milk last out of the fridge?</h2>
+    <p>For milk sold refrigerated, return it to the fridge promptly. The general food safety limit for perishables is two hours at room temperature, or one hour above 32°C. Discard milk that has been out longer or if you’re unsure it stayed within the limit. Smell and appearance alone can’t tell you if it’s safe. <a href="https://www.fda.gov/consumers/consumer-updates/are-you-storing-food-safely">FDA cold-storage guidance</a></p>
+  </section>
+
+  <DirectAnswer question="What should you do if something seems wrong?">
+    <p>Do not taste the milk simply to test whether it is safe. Keep the container and batch information, stop using it and contact the supplier. If someone becomes unwell, seek appropriate medical advice.</p>
+  </DirectAnswer>
+
+  <section>
+    <h2>Ordering a quantity you can store</h2>
+    <p>Before ordering, check that you have enough refrigerator space and choose a quantity you can use within the guidance supplied. Read our <a href={withBase("/journal/how-to-buy-fresh-goat-milk-pune")}>Pune buying checklist</a> or view the current <a href={withBase("/try-fresh-goat-milk-in-pune")}>fresh goat milk information</a>.</p>
+  </section>
+
+</ArticleLayout>

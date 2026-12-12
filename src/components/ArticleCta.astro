@@ -1,0 +1,26 @@
+---
+import { withBase } from "../config/site";
+
+interface Props {
+  placement: "hero" | "inline";
+  href?: string;
+  label: string;
+}
+
+const { placement, href = "/try-fresh-goat-milk-in-pune#trial-request", label } = Astro.props;
+const linkClass = {
+  hero: "button button-primary journal-hero-action",
+  inline: "text-link article-cta-link"
+}[placement];
+const location = `journal_article_${placement}`;
+---
+<a class={linkClass} href={withBase(href)} data-analytics-location={location} data-analytics-label={label}>{label} <span aria-hidden="true">→</span></a>
+
+<style>
+  .article-cta-link {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    min-height: 44px;
+  }
+</style>
