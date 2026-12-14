@@ -1,0 +1,254 @@
+---
+import { Image } from "astro:assets";
+import milkIllustration from "../assets/images/illustrated-milk-v3.webp";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { withBase } from "../config/site";
+const { canonicalPath = "/checkout-success" } = Astro.props;
+---
+<BaseLayout title="Payment confirmation | Hello Honey Bunny" description="Check your payment and handover instructions." canonicalPath={canonicalPath} noindex>
+  <main id="main" class="section confirmation-page" data-state="checking">
+    <div class="narrow confirmation-card">
+      <header class="confirmation-hero">
+        <div class="confirmation-intro">
+          <div class="confirmation-mark" aria-hidden="true">
+            <span></span><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <h1 id="payment-heading">Payment confirmation</h1>
+          <p id="payment-result" role="status">Checking your payment…</p>
+        </div>
+        <Image class="confirmation-art" src={milkIllustration} alt="" width={320} format="webp" loading="eager" />
+      </header>
+      <div class="confirmation-body">
+        <section id="handover-details" aria-labelledby="handover-heading" hidden>
+          <div class="confirmation-next">
+            <h2 id="handover-heading">What happens next</h2>
+            <p id="handover-instructions"></p>
+            <p id="handover-time" hidden></p>
+            <div id="collection-location" class="collection-location" hidden>
+              <div class="collection-row">
+                <div>
+                  <strong>Kakade’s</strong>
+                  <a id="handover-map" class="text-link" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
+                </div>
+                <button id="copy-map" class="button button-secondary" type="button">Copy map link</button>
+              </div>
+              <div class="collection-row" id="collection-address" hidden>
+                <p id="handover-address"></p>
+                <button id="copy-address" class="button button-secondary" type="button">Copy address</button>
+              </div>
+              <p class="copy-status" role="status" id="location-copy-status"></p>
+            </div>
+          </div>
+          <aside id="confirmation-receipt" class="confirmation-receipt" aria-label="Payment summary" hidden>
+            <p class="confirmation-paid-label">Total paid</p>
+            <p id="payment-total" class="confirmation-total"></p>
+            <p id="payment-reference" class="confirmation-reference"></p>
+            <p id="payment-email" class="confirmation-email" hidden>Look for your PDF receipt in your email shortly.</p>
+          </aside>
+        </section>
+        <div class="confirmation-actions">
+          <button id="payment-refresh" class="button button-secondary" type="button" hidden>Refresh payment status</button>
+          <a class="text-link" href={withBase("/try-fresh-goat-milk-in-pune")}>Back to the buying page</a>
+        </div>
+      </div>
+    </div>
+  </main>
+</BaseLayout>
+
+<style>
+  .confirmation-page { padding-block: clamp(1.25rem, 4vw, 3.5rem); }
+  .confirmation-card { width: min(calc(100% - 2rem), 54rem); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--milk); }
+  .confirmation-hero { display: grid; border-bottom: 3px solid var(--honey); background: var(--forest); color: var(--milk); }
+  .confirmation-intro { padding: clamp(1.35rem, 4vw, 2.75rem); }
+  .confirmation-hero h1 { margin: .5rem 0 0; color: inherit; font-size: clamp(2.15rem, 5.2vw, 3.5rem); line-height: 1.02; }
+  .confirmation-hero p { max-width: 36ch; margin: .7rem 0 0; line-height: 1.5; }
+  .confirmation-art { display: none; width: 100%; height: 100%; object-fit: cover; }
+  .confirmation-body { padding: clamp(1.25rem, 4vw, 2rem) clamp(1.25rem, 4vw, 2.75rem); }
+  #handover-details:not([hidden]) { display: grid; gap: .75rem; }
+  .confirmation-next, .confirmation-receipt { padding: 1rem 1.2rem; border-radius: var(--radius-sm); }
+  .confirmation-next { border: 1px solid var(--line); background: var(--cream); }
+  .confirmation-receipt { border: 1px solid var(--line); }
+  .confirmation-paid-label { margin: 0; color: var(--muted); font-size: .85rem; font-weight: 650; }
+  .confirmation-total { margin: .05rem 0 .35rem; color: var(--forest); font: 500 clamp(1.8rem, 4vw, 2.25rem)/1.1 var(--font-display); }
+  .confirmation-email { margin: .65rem 0 0; padding-top: .65rem; border-top: 1px solid var(--line); color: var(--forest); font-size: .9rem; }
+  .confirmation-next h2 { font-size: clamp(1.45rem, 3vw, 1.85rem); margin: 0 0 .4rem; line-height: 1.15; }
+  .confirmation-next p { margin: 0; }
+  #handover-time { margin-top: .55rem; color: var(--forest); font-weight: 650; }
+  .collection-location { margin-top: .9rem; border-top: 1px solid var(--line); }
+  .collection-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .65rem; padding-block: .65rem; }
+  .collection-row + .collection-row { border-top: 1px solid var(--line); }
+  .collection-row strong, .collection-row a { display: block; }
+  .collection-row p { flex: 1 1 12rem; overflow-wrap: anywhere; }
+  .collection-row .button { min-height: 44px; padding: .4rem .8rem; font-size: .85rem; }
+  .confirmation-next .copy-status:not(:empty) { margin-top: .3rem; font-size: .85rem; }
+  .confirmation-reference { margin: 0; overflow-wrap: anywhere; font-size: .88rem; color: var(--muted); }
+  .confirmation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
+  #handover-details:not([hidden]) + .confirmation-actions { margin-top: .8rem; }
+  .confirmation-actions .text-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .confirmation-page [hidden] { display: none; }
+  .confirmation-mark { display: none; position: relative; width: 3rem; height: 3rem; margin: .15rem 0 .85rem; }
+  [data-state="paid"] .confirmation-mark { display: grid; place-items: center; }
+  .confirmation-mark span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--honey); color: var(--forest-deep); }
+  .confirmation-mark span::before { content: ""; width: .65rem; height: 1.15rem; border: solid currentColor; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
+  .confirmation-mark i { display: none; }
+  @media (min-width: 40rem) {
+    #handover-details:not([hidden]):has(.confirmation-receipt:not([hidden])) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+    .confirmation-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 29%); }
+    .confirmation-art { display: block; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-state="paid"] .confirmation-mark span { animation: confirmation-stamp 480ms cubic-bezier(.2,.75,.3,1.3) both; }
+    [data-state="paid"] .confirmation-mark i {
+      display: block; position: absolute; top: 50%; left: 50%; width: 5px; height: 5px;
+      border-radius: 50%; background: var(--honey); pointer-events: none;
+      animation: confirmation-spark 680ms ease-out both;
+    }
+    .confirmation-mark i:nth-of-type(1) { --x: -34px; --y: -20px; }
+    .confirmation-mark i:nth-of-type(2) { --x: -22px; --y: -35px; background: var(--milk); }
+    .confirmation-mark i:nth-of-type(3) { --x: 0px; --y: -40px; }
+    .confirmation-mark i:nth-of-type(4) { --x: 23px; --y: -34px; background: var(--milk); }
+    .confirmation-mark i:nth-of-type(5) { --x: 37px; --y: -18px; }
+    .confirmation-mark i:nth-of-type(6) { --x: 41px; --y: 7px; background: var(--milk); }
+    @keyframes confirmation-spark {
+      from { opacity: 0; transform: translate(0, 0) scale(.4); }
+      30% { opacity: 1; }
+      to { opacity: 0; transform: translate(var(--x), var(--y)) scale(1); }
+    }
+    @keyframes confirmation-stamp { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
+  }
+</style>
+
+<script>
+  import "../scripts/analytics.js";
+  import { analyticsConsent, checkoutConfirmationPath, checkoutReference, track } from "../scripts/razorpay-checkout";
+  import { formatTrialPrice } from "../data/trial";
+
+  const subscription = new URLSearchParams(location.search).get("type") === "subscription";
+  const key = subscription ? "hhb_subscription_checkout_confirmed" : "hhb_checkout_session_confirmed";
+  const page = document.querySelector<HTMLElement>(".confirmation-page")!;
+  const heading = document.querySelector("#payment-heading")!;
+  const result = document.querySelector("#payment-result")!;
+  const nextHeading = document.querySelector("#handover-heading")!;
+  const handover = document.querySelector<HTMLElement>("#handover-details")!;
+  const instructions = document.querySelector("#handover-instructions")!;
+  const reference = document.querySelector("#payment-reference")!;
+  const receipt = document.querySelector<HTMLElement>("#confirmation-receipt")!;
+  const total = document.querySelector("#payment-total")!;
+  const emailNote = document.querySelector<HTMLElement>("#payment-email")!;
+  const time = document.querySelector<HTMLElement>("#handover-time")!;
+  const map = document.querySelector<HTMLAnchorElement>("#handover-map")!;
+  const locationCard = document.querySelector<HTMLElement>("#collection-location")!;
+  const addressRow = document.querySelector<HTMLElement>("#collection-address")!;
+  const address = document.querySelector<HTMLElement>("#handover-address")!;
+  const copyStatus = document.querySelector<HTMLElement>("#location-copy-status")!;
+  const refresh = document.querySelector<HTMLButtonElement>("#payment-refresh")!;
+  async function copyLocation(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      copyStatus.textContent = `${label} copied.`;
+    } catch {
+      copyStatus.textContent = `Couldn’t copy the ${label.toLowerCase()}. You can select and copy it manually.`;
+    }
+  }
+  document.querySelector("#copy-map")!.addEventListener("click", () => { void copyLocation(map.href, "Map link"); });
+  document.querySelector("#copy-address")!.addEventListener("click", () => { void copyLocation(address.textContent ?? "", "Address"); });
+
+  async function checkPayment(refreshPayment = false) {
+    let credential = "";
+    try { credential = sessionStorage.getItem(key) ?? ""; } catch {}
+    if (!credential) {
+      result.textContent = "Open your payment confirmation in the browser tab you used to order.";
+      return;
+    }
+    if (refresh.disabled) return;
+    const consent = analyticsConsent();
+    const endpoint = subscription ? "/api/subscription-checkout/status" : "/api/checkout/guest-status";
+    refresh.disabled = true;
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential}` },
+        body: JSON.stringify({ analyticsConsent: consent, confirmationPage: true, refreshPayment }),
+        signal: AbortSignal.timeout(24000)
+      });
+      if (!response.ok) throw new Error("Payment status unavailable");
+      const order = await response.json();
+      const confirmed = subscription ? order.funded === true : order.paymentStatus === "CAPTURED";
+      heading.textContent = confirmed ? "Payment successful" : "Payment confirmation";
+      handover.hidden = !confirmed;
+      page.dataset.state = confirmed ? "paid" : "pending";
+      refresh.textContent = confirmed ? "Check order details" : "Refresh payment status";
+      if (!confirmed) {
+        result.textContent = order.paymentStatus === "REFUNDED" ? "Your payment has been refunded."
+          : order.paymentStatus === "PARTIALLY_REFUNDED" ? "A partial refund has been recorded."
+          : "Payment is awaiting confirmation. Check the status before trying another payment.";
+        return;
+      }
+      if (!subscription) {
+        const verifiedPath = checkoutConfirmationPath(false, order.method);
+        if (location.pathname.replace(/\/$/, "") !== verifiedPath) {
+          history.replaceState(history.state, "", verifiedPath + location.search);
+        }
+      }
+      if (order.purchase && analyticsConsent()) {
+        const analytics = Reflect.get(window, "hhbAnalytics");
+        track("purchase", {
+          ...order.purchase,
+          checkout_reference: checkoutReference(key),
+          send_to: analytics?.measurementId,
+          event_callback: () => {
+            if (!analyticsConsent()) return;
+            void fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential}` },
+              body: JSON.stringify({ analyticsConsent: true, confirmationPage: true, purchaseAcknowledged: true }),
+              keepalive: true
+            }).catch(() => {});
+          }
+        });
+      }
+      result.textContent = subscription ? "Your first subscription payment is confirmed." : "Thank you for your order.";
+      if (subscription) {
+        nextHeading.textContent = "Your first delivery";
+        instructions.textContent = "We’ll be in touch with your first delivery date and time as soon as your route is confirmed.";
+        return;
+      }
+      receipt.hidden = false;
+      emailNote.hidden = order.receiptByEmail !== true;
+      total.textContent = formatTrialPrice(order.totalPaise);
+      reference.textContent = `Order reference ${order.requestId}`;
+      const collection = order.method === "pickup" || order.method === "courier";
+      const showLocation = collection && !order.fulfilmentReview &&
+        /^https:\/\/maps\.app\.goo\.gl\/[A-Za-z0-9]+$/.test(order.pickupMap ?? "");
+      nextHeading.textContent = order.fulfilmentReview ? "We’re reviewing your order"
+        : order.method === "pickup" ? "Collect your order" : order.method === "courier" ? "Book your Porter" : "Your delivery";
+      instructions.textContent = order.fulfilmentReview ? "Your payment went through. We’ll be in touch to confirm availability and the next step."
+        : order.method === "pickup"
+          ? "We’ll confirm your collection time by phone or WhatsApp. Have your order reference handy when you collect."
+          : order.method === "courier"
+            ? "We’ll confirm your handover time by phone or WhatsApp. Once confirmed, share the collection location and order reference with your driver."
+            : order.handoverAt ? "Thanks for ordering! Your delivery window is below. We’ll call or WhatsApp if anything changes."
+              : "Thanks for ordering! We’ll call or WhatsApp you shortly to confirm when your milk will arrive.";
+      time.hidden = order.fulfilmentReview || collection || !order.handoverAt;
+      if (!time.hidden) time.textContent = new Intl.DateTimeFormat("en-IN", {
+        dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata"
+      }).format(order.handoverAt * 1000);
+      locationCard.hidden = !showLocation;
+      if (showLocation) map.href = order.pickupMap;
+      else map.removeAttribute("href");
+      address.textContent = showLocation && typeof order.pickupAddress === "string" ? order.pickupAddress : "";
+      addressRow.hidden = !address.textContent;
+    } catch {
+      result.textContent = "We couldn’t check your payment just now. Try refreshing the status.";
+    } finally {
+      refresh.hidden = false;
+      refresh.disabled = false;
+      if (!consent && analyticsConsent()) void checkPayment();
+    }
+  }
+  refresh.addEventListener("click", () => { void checkPayment(true); });
+  document.addEventListener("hhb-analytics-consent", () => {
+    if (!refresh.disabled) void checkPayment();
+  });
+  void checkPayment();
+</script>

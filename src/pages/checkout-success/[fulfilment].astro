@@ -1,0 +1,10 @@
+---
+import CheckoutConfirmation from "../../components/CheckoutConfirmation.astro";
+
+export function getStaticPaths() {
+  return ["delivery", "collection"].map(fulfilment => ({ params: { fulfilment } }));
+}
+
+const { fulfilment } = Astro.params;
+---
+<CheckoutConfirmation canonicalPath={`/checkout-success/${fulfilment}`} />

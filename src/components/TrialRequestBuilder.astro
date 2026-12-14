@@ -1,0 +1,615 @@
+---
+import TrialPayment from "./TrialPayment.astro";
+import WhatsAppMilkCheckout from "./WhatsAppMilkCheckout.astro";
+import { getProduct } from "../data/products";
+import { whatsappUrl, withBase } from "../config/site";
+import { subscriptionDeliveryPaise } from "../data/deliveryPricing";
+import { formatTrialPrice, subscriptionFrequencies, subscriptionSizes, trialOrderMessage, trialPacks } from "../data/trial";
+
+interface Props { mode?: "razorpay" | "whatsapp" }
+const { mode = "razorpay" } = Astro.props;
+const whatsAppOnly = mode === "whatsapp";
+const placement = whatsAppOnly ? "fresh_milk_order" : "trial_order";
+const initialAction = whatsAppOnly ? "Continue to checkout" : "Check delivery PIN code";
+
+const milk = getProduct("fresh-goat-milk");
+const largePackSaving = trialPacks[0].price * 2 - trialPacks[1].price;
+const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`).join(" or ");
+const fallback = whatsappUrl(whatsAppOnly
+  ? "Hello, I’d like to order fresh goat milk from your website. I can share my preferred pack (500 ml or 1 litre) and delivery PIN or collection preference. Please confirm availability and the final total."
+  : trialOrderMessage({ pack: "____", price: packPrices, pin: "____" }));
+---
+<section class="trial-order" id="trial-request" data-order-mode={mode} aria-labelledby="trial-order-title">
+  <h2 id="trial-order-title">Order fresh goat milk</h2>
+  <form id="trial-form" data-trial-product={milk.id} data-analytics-location={placement} novalidate inert>
+    <fieldset>
+      <legend>Pack size</legend>
+      <div class="pack-options">
+        {trialPacks.map(({ size, price }, index) => (
+          <label class="pack-option">
+            <input type="radio" name="pack" value={size} aria-label={size} aria-describedby={`trial-pack-${index}-price`} checked={index === 0} required />
+            <strong class="pack-option-size">{size}</strong>
+            <span class="pack-option-price" id={`trial-pack-${index}-price`}>₹{price}</span>
+            {!whatsAppOnly && index === 1 && <small class="pack-value">Save ₹{largePackSaving} vs 2 × 500 ml</small>}
+          </label>
+        ))}
+      </div>
+      <label class="subscription-tab">
+        <input id="trial-subscription" type="radio" name="pack" value="subscription" aria-controls="trial-subscription-options" />
+        <span>Subscription</span><span class="subscription-chevron" aria-hidden="true"></span>
+      </label>
+    </fieldset>
+    <fieldset id="trial-subscription-options" class="subscription-options" aria-label="Subscription options" hidden disabled>
+      <div>
+        <label for="trial-subscription-size">Size per delivery</label>
+        <select class="area-input" id="trial-subscription-size" name="subscription-size">
+          {subscriptionSizes.map(size => <option value={size} selected={size === 500}>{size.toLocaleString("en-IN")} ml</option>)}
+        </select>
+      </div>
+      <div>
+        <label for="trial-subscription-frequency">Frequency</label>
+        <select class="area-input" id="trial-subscription-frequency" name="subscription-frequency">
+          {subscriptionFrequencies.map(option => <option value={option.id}>{option.label}</option>)}
+        </select>
+      </div>
+    </fieldset>
+    {!whatsAppOnly && <div id="trial-quantity-row" class="trial-quantity-row">
+      <label for="trial-quantity">Quantity</label>
+      <select id="trial-quantity" class="area-input" aria-describedby="trial-stock-notice"><option value="1">1</option></select>
+    </div>}
+    {!whatsAppOnly && <p id="trial-stock-notice" class="pin-hint" role="status" hidden></p>}
+    <label class="area-label" for="trial-pin">Delivery PIN code</label>
+    <input class="area-input" id="trial-pin" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" maxlength={6} aria-describedby={whatsAppOnly ? "trial-pin-result fresh-milk-pin-hint" : "trial-pin-result"} required={!whatsAppOnly} />
+    {whatsAppOnly && <p id="fresh-milk-pin-hint" class="pin-hint">For delivery, enter your PIN. For collection, leave it blank.</p>}
+    <p id="trial-pin-result" class="pin-result" role="status"></p>
+    <p class="pack-total" id="trial-pack-total"><span id="trial-pack-total-label">Pack subtotal</span><output id="trial-pack-price" aria-live="polite" aria-labelledby="trial-pack-total-label">₹{trialPacks[0].price}</output></p>
+    <div id="trial-plan-summary" class="subscription-summary" hidden>
+      <p aria-live="polite" aria-atomic="true"><strong id="trial-plan-deliveries"></strong> · {formatTrialPrice(subscriptionDeliveryPaise)} per delivery, included</p>
+      <p class="bottle-return-credit">Return your glass bottles to receive a credit note for the delivery fee.</p>
+    </div>
+    <button class="button button-accent" type="submit" data-analytics-location={placement} data-analytics-label={initialAction}>{initialAction}</button>
+    {!whatsAppOnly && <button class="trial-collection" id="trial-collection" type="button" data-analytics-location="trial_order" data-analytics-label="Choose pickup or own Porter">Pickup or own Porter</button>}
+  </form>
+  <div id="trial-order-fallback">
+    <p class="fallback-prices">{packPrices}</p>
+    <a class="button button-accent button-arrow" href={fallback} data-analytics-location={`${placement}_fallback`} data-analytics-label="Start fresh goat milk order on WhatsApp">
+      Ask on WhatsApp <span aria-hidden="true">↗</span>
+    </a>
+    <a class="trial-subscription-fallback" href={withBase("/goat-milk-subscription")}>Explore subscription options</a>
+  </div>
+  <p class="trial-reassurance" hidden={!whatsAppOnly}>{whatsAppOnly ? "We confirm your order on WhatsApp." : "We’ll confirm your first delivery date and window."}</p>
+  {whatsAppOnly ? <WhatsAppMilkCheckout /> : <TrialPayment />}
+</section>
+
+<script>
+  import { whatsappUrl } from "../config/site";
+  import { trackCartCheckout } from "../scripts/razorpay-checkout";
+  import { scrollToSection } from "../scripts/page-scroll";
+  import {
+    formatTrialPrice, subscriptionFrequencies, subscriptionPlanId, subscriptionQuote, subscriptionSizes, trialCheckoutMessage, trialPacks,
+    type TrialSelection
+  } from "../data/trial";
+
+  const form = document.querySelector<HTMLFormElement>("#trial-form");
+  const pinInput = document.querySelector<HTMLInputElement>("#trial-pin");
+  const fallback = document.querySelector<HTMLElement>("#trial-order-fallback");
+  const price = document.querySelector<HTMLOutputElement>("#trial-pack-price");
+  const packTotal = document.querySelector<HTMLElement>("#trial-pack-total");
+  const priceLabel = document.querySelector<HTMLElement>("#trial-pack-total-label");
+  const planSummary = document.querySelector<HTMLElement>("#trial-plan-summary");
+  const planDeliveries = document.querySelector<HTMLElement>("#trial-plan-deliveries");
+  const subscription = document.querySelector<HTMLFieldSetElement>("#trial-subscription-options");
+  const sizeSelect = document.querySelector<HTMLSelectElement>("#trial-subscription-size");
+  const frequencySelect = document.querySelector<HTMLSelectElement>("#trial-subscription-frequency");
+  const quantityInput = document.querySelector<HTMLSelectElement>("#trial-quantity");
+  const collection = document.querySelector<HTMLButtonElement>("#trial-collection");
+  const quantity = () => Number(quantityInput?.value ?? 1);
+  const productId = (size: string) => size === "500 ml" ? "MILK-500" : "MILK-1L";
+  type GuestOptions = { enabled: boolean; instant?: boolean; stockAvailable?: boolean; deliveryAvailable?: boolean;
+    subtotalPaise?: number; deliveryFeePaise?: number; discountPaise?: number; deliveryDiscountPaise?: number };
+  let guestOptions: GuestOptions | undefined;
+  const result = document.querySelector<HTMLElement>("#trial-pin-result");
+  const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+
+  if (form && pinInput && fallback && price && packTotal && priceLabel && planSummary && planDeliveries && subscription && sizeSelect && frequencySelect && result && button) {
+    const placement = form.dataset.analyticsLocation ?? "trial_order";
+    const whatsAppOnly = form.closest("[data-order-mode]")?.getAttribute("data-order-mode") === "whatsapp";
+    const pinPattern = /^[1-9][0-9]{5}$/;
+    type DeliveryState = "idle" | "checking" | "eligible" | "review" | "manual" | "sold_out" | "error";
+    let deliveryState: DeliveryState = "idle";
+    let lookupRevision = 0;
+    let measuredEligibility = "";
+    const stockNotice = document.querySelector<HTMLElement>("#trial-stock-notice");
+    let stock: Record<ReturnType<typeof productId>, number> | undefined;
+    let loadingStock = false;
+    const reassurance = document.querySelector<HTMLElement>(".trial-reassurance");
+    const track = (name: string, data: Record<string, unknown>) => Reflect.get(window, "hhbTrack")?.(name, { placement, ...data });
+    const labelButton = (label: string) => {
+      button.textContent = label;
+      button.dataset.analyticsLabel = label;
+    };
+    const renderDeliveryCheck = () => {
+      pinInput.removeAttribute("aria-invalid");
+      button.disabled = deliveryState === "checking" || deliveryState === "sold_out";
+      if (reassurance && !form.hidden) reassurance.hidden = (!whatsAppOnly && subscription.hidden) || deliveryState === "manual" || deliveryState === "error";
+      result.textContent = "";
+      delete result.dataset.state;
+      switch (deliveryState) {
+        case "checking":
+          result.textContent = "Checking delivery…";
+          labelButton("Checking delivery…");
+          break;
+        case "eligible": {
+          const available = document.createElement("strong");
+          const check = document.createElement("span");
+          check.setAttribute("aria-hidden", "true");
+          check.textContent = "✓";
+          available.append(check, " Delivery Available");
+          result.replaceChildren(available);
+          result.dataset.state = "possible_route";
+          labelButton("Continue to checkout");
+          break;
+        }
+        case "review":
+          result.textContent = "Delivery can be quoted. Online payment is currently unavailable.";
+          labelButton("Continue to checkout");
+          break;
+        case "manual":
+          result.textContent = "Online checkout isn’t available for this PIN. Ask us about delivery or pickup.";
+          result.dataset.state = "manual_check";
+          labelButton("Ask on WhatsApp");
+          break;
+        case "sold_out":
+          result.textContent = "That quantity is unavailable. Try fewer packs or a different size.";
+          labelButton("Unavailable");
+          break;
+        case "error":
+          result.textContent = "We couldn’t check delivery right now. Please try again.";
+          result.dataset.state = "manual_check";
+          labelButton("Retry delivery check");
+          break;
+        default:
+          labelButton("Check delivery PIN code");
+      }
+    };
+
+    const selectedPack = () => form.querySelector<HTMLInputElement>('input[name="pack"]:checked');
+    let planLookup: AbortController | undefined;
+    const planIdFor = (order: Extract<TrialSelection, { kind: "subscription" }>) =>
+      subscriptionPlanId(order.sizeMl, order.frequency);
+    const updateDeliveryEligibility = async () => {
+      const pin = pinInput.value.trim();
+      const revision = ++lookupRevision;
+      const order = selection();
+      if (order?.kind === "one_off" && quantity() < 1) return;
+      const planId = order?.kind === "subscription" ? planIdFor(order) : "";
+      planLookup?.abort();
+      guestOptions = undefined;
+      deliveryState = pinPattern.test(pin) ? "checking" : "idle";
+      renderDeliveryCheck();
+      const isValid = deliveryState === "checking";
+      let next: DeliveryState = "idle";
+      if (!planId) {
+        if (isValid && order?.kind === "one_off") {
+          const controller = planLookup = new AbortController();
+          next = "error";
+          try {
+            const response = await fetch("/api/checkout/guest-options", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pinCode: pin, productId: productId(order.size), quantity: quantity() }),
+              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+            });
+            if (response.ok) {
+              const options = await response.json() as GuestOptions;
+              if (revision !== lookupRevision) return;
+              guestOptions = options;
+              const available = options.deliveryAvailable;
+              next = available === false ? "manual" :
+                guestOptions.stockAvailable === false ? "sold_out" :
+                guestOptions.enabled ? "eligible" : Number.isSafeInteger(guestOptions.subtotalPaise) ? "review" : "manual";
+            }
+          } catch { /* The retry stays on the buying page. */ }
+        }
+      } else {
+        if (isValid) {
+          const controller = planLookup = new AbortController();
+          next = "error";
+          try {
+            const response = await fetch("/api/subscription-checkout/options", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pinCode: pin, planId }),
+              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+            });
+            if (response.ok) {
+              const options = await response.json();
+              if (options.eligible === false) next = "manual";
+              if (options.eligible === true && options.enabled === true) next = "eligible";
+            }
+          } catch { /* The retry stays on the buying page. */ }
+        }
+      }
+      if (revision !== lookupRevision) return;
+      deliveryState = next;
+      renderDeliveryCheck();
+      if (isValid) {
+        const outcome = next === "manual" ? "not_quoted" : next === "error" ? "lookup_unavailable" : next === "review" ? "payments_unavailable" : next;
+        const measurement = `${pin}:${outcome}`;
+        if (measuredEligibility !== measurement) {
+          measuredEligibility = measurement;
+          track("checkout_eligibility", { checkout_result: outcome });
+          if (order?.kind === "one_off") {
+            track("delivery_quote_result", {
+              quote_result: Number.isSafeInteger(guestOptions?.subtotalPaise) && guestOptions?.deliveryAvailable !== false ? "estimated" : "manual_confirmation"
+            });
+          }
+          if (next !== "error") track("delivery_check_result", { service_area_context: next === "eligible" ? "possible_route" : "manual_check" });
+        }
+      }
+    };
+    const selection = (): TrialSelection | null => {
+      const selected = selectedPack()?.value;
+      if (selected === "subscription") {
+        const sizeMl = subscriptionSizes.find(size => String(size) === sizeSelect.value);
+        const frequency = subscriptionFrequencies.find(option => option.id === frequencySelect.value);
+        return sizeMl && frequency ? { kind: "subscription", sizeMl, frequency: frequency.id } : null;
+      }
+      const pack = trialPacks.find(pack => pack.size === selected);
+      return pack ? { kind: "one_off", size: pack.size } : null;
+    };
+    const trackSelection = () => {
+      const order = selection();
+      if (order?.kind === "one_off") track("pack_selected", { pack_size: order.size });
+      else if (order?.kind === "subscription") track("subscription_plan_selected", {
+        pack_size: order.sizeMl === 1000 ? "1 litre" : "500 ml", subscription_frequency: order.frequency
+      });
+    };
+    const applyStock = (order: TrialSelection) => {
+      if (!quantityInput || !stockNotice) return false;
+      const maximum = order.kind === "one_off" ? stock?.[productId(order.size)] ?? 1 : 1;
+      const soldOut = maximum === 0;
+      if (collection) collection.disabled = soldOut;
+      stockNotice.hidden = !soldOut;
+      stockNotice.textContent = soldOut ? "This pack is sold out. Choose another size or a subscription." : "";
+      if (order.kind !== "one_off") return false;
+      const selected = Math.min(quantity() || 1, maximum);
+      if (quantityInput.options.length !== (maximum || 1) || quantityInput.disabled !== soldOut) {
+        quantityInput.replaceChildren(...(soldOut ? [new Option("0", "0")] :
+          Array.from({ length: maximum }, (_, index) => new Option(String(index + 1), String(index + 1)))));
+      }
+      quantityInput.value = String(selected);
+      quantityInput.disabled = soldOut;
+      return soldOut;
+    };
+    const syncPrice = () => {
+      const order = selection();
+      if (!order) return;
+      const isPlan = order.kind === "subscription";
+      subscription.hidden = !isPlan;
+      subscription.disabled = !isPlan;
+      if (collection) collection.hidden = isPlan;
+      if (quantityInput) quantityInput.closest<HTMLElement>(".trial-quantity-row")!.hidden = isPlan;
+      if (applyStock(order)) {
+        lookupRevision++;
+        planLookup?.abort();
+        guestOptions = undefined;
+        deliveryState = "idle";
+        renderDeliveryCheck();
+        button.disabled = true;
+        packTotal.hidden = true;
+        planSummary.hidden = true;
+        return;
+      }
+      if (!whatsAppOnly) void updateDeliveryEligibility();
+      priceLabel.textContent = isPlan ? "Four-week total" : "Pack subtotal";
+      if (order.kind === "one_off") {
+        const pack = trialPacks.find(option => option.size === order.size);
+        if (pack) price.value = formatTrialPrice(pack.price * 100 * quantity());
+        packTotal.hidden = false;
+        planSummary.hidden = true;
+        return;
+      }
+
+      const quote = subscriptionQuote(order.sizeMl, order.frequency);
+      packTotal.hidden = quote.totalPaise === null;
+      price.value = quote.totalPaise === null ? "" : formatTrialPrice(quote.totalPaise);
+      planSummary.hidden = false;
+      planDeliveries.textContent = `${quote.deliveries} deliveries`;
+    };
+    form.addEventListener("change", event => {
+      if (event.target === pinInput) return;
+      syncPrice();
+      trackSelection();
+    });
+    const refreshStock = async () => {
+      if (!quantityInput || loadingStock || form.hidden || document.hidden) return;
+      loadingStock = true;
+      try {
+        const response = await fetch("/api/checkout/stock", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+        if (!response.ok) return;
+        const { stock: next } = await response.json();
+        if (!next || ![next["MILK-500"], next["MILK-1L"]].every(count => Number.isInteger(count) && count >= 0 && count <= 24)) return;
+        if (stock?.["MILK-500"] === next["MILK-500"] && stock?.["MILK-1L"] === next["MILK-1L"]) return;
+        if (form.hidden) return;
+        stock = next;
+        if (selection()?.kind === "one_off") syncPrice();
+      } catch { /* The authoritative availability check still runs before checkout. */ }
+      finally { loadingStock = false; }
+    };
+    window.addEventListener("pageshow", () => { syncPrice(); void refreshStock(); });
+    if (quantityInput) {
+      window.addEventListener("focus", () => { void refreshStock(); });
+      document.addEventListener("visibilitychange", () => { void refreshStock(); });
+      document.addEventListener("hhb-pack-selection-open", () => { void refreshStock(); });
+      window.setInterval(() => { void refreshStock(); }, 30_000);
+      void refreshStock();
+    }
+    pinInput.addEventListener("hhb-repriced", event => {
+      lookupRevision++;
+      planLookup?.abort();
+      // A new checkout starts without the previous checkout's coupon.
+      const { discountPaise = 0, deliveryDiscountPaise = 0, subtotalPaise, deliveryFeePaise, ...updated } =
+        (event as CustomEvent<GuestOptions>).detail;
+      guestOptions = {
+        ...updated,
+        subtotalPaise: subtotalPaise === undefined ? undefined : subtotalPaise + discountPaise,
+        deliveryFeePaise: deliveryFeePaise === undefined ? undefined : deliveryFeePaise + deliveryDiscountPaise
+      };
+      deliveryState = guestOptions.stockAvailable === false ? "sold_out" : "eligible";
+      renderDeliveryCheck();
+    });
+    pinInput.addEventListener("input", () => {
+      if (whatsAppOnly) {
+        pinInput.removeAttribute("aria-invalid");
+        delete result.dataset.state;
+        result.textContent = "";
+      } else void updateDeliveryEligibility();
+    });
+    const packOptions = [...form.querySelectorAll<HTMLInputElement>('input[name="pack"]')];
+    const initialPlan = new URLSearchParams(window.location.search);
+    if (initialPlan.get("subscription") === "1") {
+      form.querySelector<HTMLInputElement>("#trial-subscription")!.checked = true;
+      const size = subscriptionSizes.find(value => String(value) === initialPlan.get("size"));
+      const frequency = subscriptionFrequencies.find(value => value.id === initialPlan.get("frequency"));
+      if (size) sizeSelect.value = String(size);
+      if (frequency) frequencySelect.value = frequency.id;
+    } else {
+      const initialPack = trialPacks.find(pack => String(pack.ml) === initialPlan.get("pack"));
+      const option = packOptions.find(option => option.value === initialPack?.size);
+      if (option) option.checked = true;
+    }
+    syncPrice();
+
+    const orderPanel = form.closest("section");
+    document.querySelectorAll<HTMLAnchorElement>("[data-trial-pack], [data-trial-pin], [data-trial-focus-pack]").forEach((link) => {
+      link.addEventListener("click", (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const pack = packOptions.find((option) => option.value === link.dataset.trialPack);
+        event.preventDefault();
+        if (pack) {
+          pack.checked = true;
+          syncPrice();
+          trackSelection();
+        }
+        if (form.hidden) {
+          orderPanel?.querySelector<HTMLElement>(".checkout-panel:not([hidden]) h3")?.focus({ preventScroll: true });
+          if (orderPanel) scrollToSection(orderPanel);
+          return;
+        }
+        const focusTarget = link.hasAttribute("data-trial-pin") ? pinInput : selectedPack();
+        focusTarget?.focus({ preventScroll: true });
+        if (orderPanel) scrollToSection(orderPanel);
+      });
+    });
+
+    function trackSubscriptionCart(order: Extract<TrialSelection, { kind: "subscription" }>) {
+      const size = order.sizeMl === 1000 ? "1 litre" : "500 ml";
+      const plan = subscriptionQuote(order.sizeMl, order.frequency);
+      const units = plan.deliveries;
+      const unitPrice = plan.pricePaise === null ? undefined : plan.pricePaise / (100 * units);
+      return trackCartCheckout(JSON.stringify([order, units]), {
+        placement,
+        currency: "INR", value: plan.pricePaise === null ? undefined : plan.pricePaise / 100,
+        checkout_total: plan.totalPaise === null ? undefined : plan.totalPaise / 100,
+        form_type: "subscription", subscription_frequency: order.frequency,
+        items: [{ item_id: productId(size), item_name: "Fresh Goat Milk", item_variant: size, quantity: units, price: unitPrice }]
+      });
+    }
+
+    collection?.addEventListener("click", () => {
+      const order = selection();
+      if (order?.kind !== "one_off" || quantity() < 1) return;
+      document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
+        detail: { pinCode: "", productId: productId(order.size), quantity: quantity(), collectionOnly: true }
+      }));
+    });
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const order = selection();
+      if (!order || (order.kind === "one_off" && quantity() < 1)) return;
+      const pin = pinInput.value.trim();
+
+      if (!pinPattern.test(pin) && (!whatsAppOnly || pin)) {
+        if (!whatsAppOnly) renderDeliveryCheck();
+        pinInput.setAttribute("aria-invalid", "true");
+        result.dataset.state = "invalid";
+        result.textContent = "Enter a valid delivery PIN code.";
+        track("form_validation_error", { form_name: placement, error_type: "invalid_pin" });
+        pinInput.focus();
+        return;
+      }
+
+      if (whatsAppOnly) {
+        document.dispatchEvent(new CustomEvent("hhb-whatsapp-milk-checkout-open", { detail: { order, pinCode: pin } }));
+        return;
+      }
+
+      if (deliveryState === "idle" || deliveryState === "error") {
+        void updateDeliveryEligibility();
+        return;
+      }
+      if (deliveryState === "checking") return;
+      if (deliveryState === "eligible" || deliveryState === "review") {
+        if (order.kind === "subscription") {
+          const checkoutReference = trackSubscriptionCart(order);
+          document.dispatchEvent(new CustomEvent("hhb-subscription-checkout-open", {
+            detail: { pinCode: pin, planId: planIdFor(order), sizeMl: order.sizeMl, frequency: order.frequency, checkoutReference }
+          }));
+        } else {
+          const units = quantity();
+          const pack = trialPacks.find(option => option.size === order.size)!;
+          const subtotalPaise = guestOptions?.subtotalPaise ?? pack.price * 100 * units;
+          const sku = productId(order.size);
+          const checkoutReference = trackCartCheckout(JSON.stringify([order, units]), {
+            placement, currency: "INR", value: subtotalPaise / 100, form_type: "one_off",
+            items: [{ item_id: sku, item_name: "Fresh Goat Milk", item_variant: order.size, quantity: units, price: subtotalPaise / (100 * units) }]
+          });
+          document.dispatchEvent(new CustomEvent("hhb-trial-checkout-open", {
+            detail: { pinCode: pin, productId: sku, quantity: units, preflight: guestOptions, checkoutReference }
+          }));
+        }
+        return;
+      }
+
+      const message = trialCheckoutMessage(order, pin);
+      const whatsapp = whatsappUrl(order.kind === "one_off" && quantity() > 1 ? `${message}\nQuantity: ${quantity()} packs.` : message);
+
+      // Track the handoff with fixed metadata only. The enquiry details go to WhatsApp.
+      const handoff = {
+        form_type: order.kind === "one_off" ? "first_batch" : "subscription",
+        product_id: form.dataset.trialProduct,
+        pack_size: order.kind === "one_off" ? order.size : `${order.sizeMl} ml`,
+        ...(order.kind === "subscription" ? { subscription_frequency: order.frequency } : {}),
+        cta_location: "trial_order",
+        contact_method: "whatsapp",
+        service_area_context: "manual_check"
+      };
+      Reflect.get(window, "hhbTrack")?.("batch_request_handoff", handoff);
+      track(order.kind === "one_off" ? "order_enquiry_handoff" : "subscription_enquiry_handoff", {
+        ...handoff, pack_size: order.kind === "subscription" && order.sizeMl === 1000 ? "1 litre" : handoff.pack_size
+      });
+      window.location.assign(whatsapp);
+    });
+
+    form.inert = false;
+    fallback.hidden = true;
+  }
+</script>
+
+<style>
+  :global(html:not(.js)) #trial-form { display: none; }
+  :global(html.js) #trial-order-fallback { display: none; }
+  .trial-order {
+    padding: clamp(.95rem, 1.4vw, 1.3rem);
+    color: var(--milk);
+    background: var(--forest);
+    border-radius: var(--radius-md);
+    font-family: var(--font-sans);
+  }
+
+  .trial-order h2 {
+    margin-bottom: .8rem;
+    color: var(--milk);
+    font-size: 1.65rem;
+    line-height: 1.15;
+    text-wrap: initial;
+  }
+
+  .pack-total:not([hidden]) { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; margin: .75rem 0 0; font-size: .85rem; }
+  .pack-total output { font-size: 1.25rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .fallback-prices { font-size: .9rem; }
+  .trial-order fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .trial-order legend, .area-label { display: block; margin-bottom: .35rem; font-size: .84rem; font-weight: 600; }
+  .area-label { margin-top: .75rem; }
+  .pack-options { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pack-option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    min-height: 68px;
+    align-items: center;
+    gap: .3rem .45rem;
+    padding: .55rem .6rem;
+    color: var(--milk);
+    background: var(--forest);
+    border: 1px solid rgba(255, 250, 240, .52);
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .pack-option-size { font-size: .91rem; font-weight: inherit; line-height: 1.25; }
+  .pack-option-price { grid-column: 1 / -1; font-size: 1.25rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .pack-option input { margin: 0; accent-color: var(--forest); }
+  .pack-option, .pack-option * { transition-property: none; }
+  .pack-option:has(:checked) { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
+  .pack-option:has(:focus-visible) { outline: 3px solid var(--honey); outline-offset: 3px; }
+  .pack-option input:focus-visible { outline: none; }
+  .subscription-tab {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    min-height: 44px;
+    margin-top: .5rem;
+    padding-inline: .65rem;
+    border: 1px solid rgba(255, 250, 240, .52);
+    border-radius: var(--radius-sm);
+    font-size: .87rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .subscription-tab input { margin: 0; accent-color: var(--forest); }
+  .subscription-tab:has(:checked) { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
+  .subscription-chevron { margin-left: auto; width: .45rem; height: .45rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .subscription-tab:has(:checked) .subscription-chevron { transform: rotate(225deg); }
+  .trial-order .subscription-options:not([hidden]) { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: .55rem; margin-top: .6rem; }
+  .subscription-options label { display: block; margin-bottom: .25rem; font-size: .78rem; font-weight: 600; }
+  .subscription-options select { padding-inline: .4rem; font-size: .89rem; line-height: 1.3; }
+  .trial-order:has(#trial-subscription:checked) .pack-total output { font-size: .95rem; line-height: 1.3; text-align: right; }
+  .subscription-summary { margin: .55rem 0 0; font-size: .8rem; line-height: 1.45; }
+  .subscription-summary p { margin: 0; }
+  .subscription-summary .bottle-return-credit { margin-top: .45rem; padding-left: .55rem; border-left: 2px solid var(--honey); }
+  .trial-stock { width: fit-content; margin: .65rem 0; padding: .22rem .6rem; border: 1px solid var(--milk); border-radius: 999px; color: var(--forest-deep); background: var(--milk); font-size: .74rem; font-weight: 600; }
+  .area-input {
+    width: 100%;
+    min-height: 46px;
+    padding: .55rem .75rem;
+    color: var(--ink);
+    background: var(--milk);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+
+  .trial-order :is(input, select, button) { font-family: inherit; }
+  .area-input::placeholder { color: var(--muted); }
+  .pin-hint { margin: .3rem 0 0; font-size: .8rem; line-height: 1.45; }
+  .pin-result { margin: 0; font-size: .82rem; line-height: 1.45; }
+  .pin-result:not(:empty) { margin-top: .4rem; padding: .65rem .8rem; background: var(--forest-deep); border-radius: var(--radius-sm); }
+  .pin-result :global(strong) { display: flex; gap: .45rem; align-items: center; margin-bottom: .2rem; font-size: .9rem; }
+  .pin-result :global(strong span) { color: var(--honey); }
+  .pin-result[data-state="invalid"] { color: var(--milk); outline: 1px solid var(--honey); }
+  .trial-order .button { width: 100%; min-height: 46px; margin-top: .65rem; padding: .5rem .7rem; font-weight: 700; }
+  .trial-order .button[hidden] { display: none; }
+  .trial-order .button:focus-visible { outline-color: var(--milk); }
+  .trial-reassurance { margin: .65rem 0 0; font-size: .8rem; line-height: 1.45; }
+  .trial-order:not([data-order-mode="whatsapp"]):not(:has(#trial-subscription:checked)) .trial-reassurance { display: none; }
+  .trial-subscription-fallback { display: inline-flex; align-items: center; min-height: 44px; font-size: .8rem; }
+
+  .trial-order:has(> :global(.checkout-panel:not([hidden]))) > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 739px) {
+    .trial-order:not([data-order-mode="whatsapp"]) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .trial-order { border-radius: var(--radius-sm); }
+  }
+  .pack-value { grid-column: 1 / -1; align-self: end; font-size: .75rem; line-height: 1.25; }
+  .trial-quantity-row:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-block: .65rem; }
+  .trial-quantity-row select { width: 5rem; margin: 0; }
+  .trial-collection { min-height: 44px; width: 100%; color: inherit; background: transparent; border: 0; text-decoration: underline; font: inherit; cursor: pointer; }
+</style>

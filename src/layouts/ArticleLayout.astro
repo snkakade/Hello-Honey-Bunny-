@@ -1,0 +1,40 @@
+---
+import BaseLayout from "./BaseLayout.astro";
+import ArticleMilkPacks from "../components/ArticleMilkPacks.astro";
+import Breadcrumbs from "../components/Breadcrumbs.astro";
+import { articleSchema, breadcrumbSchema } from "../utils/schema";
+import type { ArticleSummary } from "../data/articles";
+
+interface Props { article: ArticleSummary; h1: string }
+const { article, h1 } = Astro.props;
+const crumbs = [{ name: "Home", path: "/" }, { name: "Journal", path: "/journal" }, { name: article.title, path: article.path }];
+---
+<BaseLayout title={article.seoTitle ?? `${article.title} | Hello Honey Bunny`} description={article.description} canonicalPath={article.path} activePage="journal" image={article.image} imageAlt={article.imageAlt} pageType="article" datePublished={article.datePublished} dateModified={article.dateModified} schema={[articleSchema(article), breadcrumbSchema(crumbs)]}>
+  <main id="main">
+    <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "Journal", path: "/journal" }, { name: article.title }]} />
+    <article class="article-page">
+      <header class="article-header journal-hero container">
+        <div class="journal-hero-copy">
+          <p class="eyebrow">{article.topic}</p>
+          <h1>{h1}</h1>
+          <p class="lede">{article.description}</p>
+          <div class="journal-hero-actions">
+            <slot name="hero-actions" />
+            <a class="text-link" href="#article-reading">Read the guide <span aria-hidden="true">↓</span></a>
+          </div>
+          <div class="article-byline">
+            <span>Written by Hello Honey Bunny</span>
+            <time datetime={article.datePublished}>Published {article.displayDate}</time>
+            <span>{article.readingTime}</span>
+          </div>
+        </div>
+        <img class="journal-hero-art" src={article.image} width={article.imageWidth} height={article.imageHeight} alt={article.imageAlt} fetchpriority="high" decoding="async" />
+      </header>
+      <div class="article-body narrow" id="article-reading" tabindex="-1">
+        <slot />
+        <ArticleMilkPacks placement="end" />
+        <slot name="sources" />
+      </div>
+    </article>
+  </main>
+</BaseLayout>

@@ -1,0 +1,56 @@
+---
+import OrderUtility from "../layouts/OrderUtility.astro";
+---
+<OrderUtility title="Your order status">
+  <p id="order-result" role="status">Open the order link from your confirmation message.</p>
+  <section id="order-details" aria-label="Order details" hidden>
+    <dl>
+      <dt>Order reference</dt><dd id="order-reference"></dd>
+      <dt>Amount</dt><dd id="order-amount"></dd>
+      <dt>Handover</dt><dd id="order-method"></dd>
+      <dt>Service date</dt><dd id="order-date"></dd>
+    </dl>
+    <a id="order-map" rel="noreferrer" hidden>Open the collection location in Google Maps</a>
+    <button class="button" type="button" id="order-refresh">Refresh order status</button>
+  </section>
+</OrderUtility>
+<script>
+  const credential = location.hash.slice(1);
+  const status = document.querySelector<HTMLParagraphElement>("#order-result")!;
+  const details = document.querySelector<HTMLElement>("#order-details")!;
+  const map = document.querySelector<HTMLAnchorElement>("#order-map")!;
+  const refresh = document.querySelector<HTMLButtonElement>("#order-refresh")!;
+  async function loadOrder() {
+    refresh.disabled = true;
+    status.textContent = "Checking your order…";
+    try {
+      const response = await fetch("/api/order-status", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: credential })
+      });
+      if (!response.ok) throw new Error("unavailable");
+      const order = await response.json();
+      const confirmed = order.fulfilment === "REQUESTED" ? "Payment received. We’ll contact you about availability and handover."
+        : ({ READY: "Ready for collection", DISPATCHED: "Out for delivery", DELIVERED: "Handover complete", FAILED: "Handover needs follow-up" } as Record<string,string>)[order.stage] ?? "Payment verified";
+      status.textContent = order.payment === "CAPTURED" ? confirmed
+        : order.payment === "REFUNDED" ? "Full refund recorded."
+        : order.payment === "PARTIALLY_REFUNDED" ? "Partial refund recorded." : "Payment status is being checked.";
+      document.querySelector("#order-reference")!.textContent = order.reference;
+      document.querySelector("#order-amount")!.textContent = new Intl.NumberFormat("en-IN", {style:"currency",currency:"INR"}).format(order.amountPaise/100);
+      document.querySelector("#order-method")!.textContent = order.method === "pickup" ? "Pickup in Baner, Pune" : order.method === "courier" ? "Your Porter collects in Baner, Pune" : "Delivery";
+      document.querySelector("#order-date")!.textContent = order.handoverAt
+        ? new Intl.DateTimeFormat("en-IN", { dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata" }).format(order.handoverAt*1000)
+        : order.serviceDate ? new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeZone:"Asia/Kolkata"}).format(new Date(order.serviceDate)) : "To be confirmed";
+      map.hidden = !order.pickupMap;
+      if (order.pickupMap) map.href = order.pickupMap;
+      else map.removeAttribute("href");
+      details.hidden = false;
+    } catch {
+      status.textContent = "We couldn’t open this order link. Reopen the link from your message or contact Hello Honey Bunny with your order reference.";
+      map.hidden = true;
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+  refresh.addEventListener("click",loadOrder);
+  if (credential) void loadOrder();
+</script>

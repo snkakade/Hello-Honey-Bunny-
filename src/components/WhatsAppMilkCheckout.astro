@@ -1,0 +1,60 @@
+---
+import { site } from "../config/site";
+---
+<section class="checkout-panel milk-checkout" id="fresh-milk-checkout" aria-labelledby="fresh-milk-checkout-title" hidden>
+  <div class="milk-checkout-heading">
+    <h3 id="fresh-milk-checkout-title" data-checkout-title tabindex="-1">Checkout</h3>
+    <button type="button" data-checkout-back>Back to packs</button>
+  </div>
+  <p class="milk-checkout-selection" data-checkout-selection></p>
+  <form id="fresh-milk-checkout-form" novalidate>
+    <fieldset data-fulfilment-options>
+      <legend>How would you like your milk?</legend>
+      <label><input type="radio" name="fulfilment" value="delivery" checked /><span><strong>Deliver to me</strong><small>Pune and nearby PCMC</small></span></label>
+      <label><input type="radio" name="fulfilment" value="pickup" /><span><strong>Pick it up</strong><small>Arrange collection in {site.collectionArea}.</small></span></label>
+      <label><input type="radio" name="fulfilment" value="courier" /><span><strong>Book your own Porter</strong><small>Collection in {site.collectionArea}. Pay Porter separately.</small></span></label>
+    </fieldset>
+    <div class="milk-checkout-pin" data-checkout-delivery>
+      <label for="fresh-milk-checkout-pin">Delivery PIN code</label>
+      <input id="fresh-milk-checkout-pin" type="text" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" maxlength="6" aria-describedby="fresh-milk-checkout-error" />
+      <p class="milk-checkout-error" id="fresh-milk-checkout-error" role="status"></p>
+    </div>
+    <dl class="milk-checkout-totals" aria-live="polite" aria-atomic="true">
+      <div><dt>Milk subtotal</dt><dd data-checkout-milk></dd></div>
+      <div data-checkout-fee-row><dt data-checkout-fee-label>Estimated delivery fee</dt><dd data-checkout-fee></dd></div>
+      <div data-checkout-total-row><dt data-checkout-total-label>Estimated total</dt><dd data-checkout-total></dd></div>
+    </dl>
+    <button class="button button-accent" type="submit" data-analytics-location="fresh_milk_checkout" data-analytics-label="Continue on WhatsApp">Continue on WhatsApp <span aria-hidden="true">↗</span></button>
+    <p class="milk-checkout-note">Review your message before sending. We’ll confirm the batch, final price and timing on WhatsApp.</p>
+  </form>
+</section>
+
+<script>import "../scripts/whatsapp-milk-checkout";</script>
+
+<style>
+  .milk-checkout { font-size: .875rem; line-height: 1.45; }
+  .milk-checkout-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+  .milk-checkout-heading h3 { color: inherit; font-size: 1.625rem; margin: 0; }
+  [data-checkout-back] { min-height: 44px; padding: .2rem; color: inherit; background: transparent; border: 0; font: inherit; font-size: .8rem; text-decoration: underline; cursor: pointer; }
+  .milk-checkout-selection { margin: 0 0 .8rem; }
+  fieldset { padding: 0; border: 0; margin: 0; min-width: 0; }
+  legend, .milk-checkout-pin label { display: block; margin-bottom: .4rem; font-weight: 650; }
+  fieldset label {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; align-items: start; min-height: 44px; margin-bottom: .4rem; padding: .55rem .65rem;
+    border: 1px solid rgba(255, 250, 240, .36); border-radius: var(--radius-sm); cursor: pointer;
+  }
+  fieldset label:has(input:checked) { background: var(--milk); border-color: var(--milk); color: var(--forest-deep); }
+  fieldset label small { display: block; font-size: .8rem; margin-top: .1rem; }
+  input[type="radio"] { accent-color: var(--forest-deep); margin: .26em 0 0; }
+  .milk-checkout-pin { margin-top: .8rem; }
+  .milk-checkout-pin input { width: 100%; min-height: 46px; padding: .55rem .75rem; color: var(--ink); background: var(--milk); border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; font-size: 1rem; }
+  .milk-checkout-pin input::placeholder { color: var(--muted); }
+  .milk-checkout-error { margin: .35rem 0 0; font-size: .8rem; }
+  .milk-checkout-error:empty { display: none; }
+  .milk-checkout-totals { display: grid; gap: .35rem; margin: .8rem 0 .25rem; padding-top: .65rem; border-top: 1px solid rgba(255, 250, 240, .36); }
+  .milk-checkout-totals div:not([hidden]) { display: flex; justify-content: space-between; gap: .5rem; }
+  .milk-checkout-totals dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  [data-checkout-total-row] { font-weight: 700; }
+  .milk-checkout .button { width: 100%; min-height: 46px; margin-top: .5rem; }
+  .milk-checkout-note { margin: .65rem 0 0; font-size: .8rem; }
+</style>
