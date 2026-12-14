@@ -93,7 +93,7 @@ test("the organic milk page restores WhatsApp enquiries with current FAQs and co
   await expect(faq.locator("details[lang=hi] summary")).toHaveCount(1);
   await expect(faq.locator("details[lang=mr] summary")).toHaveCount(1);
   const headerLink = page.locator("header a[aria-current=page]").first();
-  await expect(headerLink).toHaveAttribute("href", "/fresh-goat-milk");
+  await expect(headerLink).toHaveAttribute("href", "/fresh-goat-milk?ref=header");
   for (const width of [320, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const email = page.locator("footer .footer-email");
@@ -767,4 +767,20 @@ test("site remains readable without JavaScript and 404 is noindex", async ({ bro
   expect(message).toContain("Listed price: 500 ml for ₹265 or 1 litre for ₹400");
   expect(message).toContain("Delivery PIN: ____");
   await context.close();
+});
+
+
+test("Fresh Goat Milk navigation bypasses the retired cached redirect on desktop and mobile", async ({ page }) => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/try-fresh-goat-milk-in-pune");
+    if (width === 390) await page.getByRole("button", { name: "Open menu" }).click();
+    const link = page.locator("header").getByRole("link", { name: "Fresh Goat Milk", exact: true });
+    await expect(link).toHaveAttribute("href", "/fresh-goat-milk?ref=header");
+    await expect(link).not.toHaveAttribute("aria-current", "page");
+    await link.click();
+    await expect(page).toHaveURL(/\/fresh-goat-milk\?ref=header$/);
+    await expect(page.locator("[data-order-mode]")).toHaveAttribute("data-order-mode", "whatsapp");
+    await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", "https://hellohoneybunny.com/fresh-goat-milk");
+  }
 });
