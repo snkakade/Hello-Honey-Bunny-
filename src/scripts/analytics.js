@@ -85,6 +85,7 @@ if (analytics) {
   const pagePath = isMissingPage ? "/404" : location.pathname.replace(/\/$/, "") || "/";
   const groups = {
     "/": "home",
+    "/fresh-goat-milk": "product",
     "/try-fresh-goat-milk-in-pune": "buying_landing",
     "/checkout-success": "buying_landing",
     "/checkout-success/delivery": "buying_landing",
@@ -244,7 +245,7 @@ if (analytics) {
     } else if (link.origin === location.origin && link.pathname !== location.pathname) {
       const navigation = { ...base, destination_path: link.pathname.replace(/\/$/, "") || "/" };
       track("internal_link_click", navigation);
-      if (/\/(request-a-batch|try-fresh-goat-milk-in-pune|goat-milk-subscription)$/.test(navigation.destination_path)) {
+      if (/\/(request-a-batch|fresh-goat-milk|try-fresh-goat-milk-in-pune|goat-milk-subscription)$/.test(navigation.destination_path)) {
         track("order_flow_enter", navigation);
       }
     } else if (/^(www\.)?(linkedin\.com|instagram\.com|facebook\.com|youtube\.com)$/i.test(link.hostname)) {

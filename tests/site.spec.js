@@ -7,7 +7,7 @@ import { prepareRazorpayOrder } from "../src/server/checkout.ts";
 import { oneOffDeliveryPaise } from "../src/server/delivery.ts";
 
 const journalRoutes = ["/journal", "/journal/goat-milk-near-me-pune", "/journal/why-goat-milk-availability-varies-pune", "/journal/goat-milk-benefits-nutrition", "/journal/how-to-buy-fresh-goat-milk-pune", "/journal/goat-milk-vs-cow-milk", "/journal/how-to-store-fresh-goat-milk"];
-const canonicalRoutes = ["/", "/try-fresh-goat-milk-in-pune", "/goat-milk-subscription", "/goat-milk-paneer", "/products", "/delivery-areas", "/request-a-batch", "/our-farm", "/for-chefs-and-retailers", ...journalRoutes, "/faqs", "/contact", "/privacy"];
+const canonicalRoutes = ["/", "/fresh-goat-milk", "/try-fresh-goat-milk-in-pune", "/goat-milk-subscription", "/goat-milk-paneer", "/products", "/delivery-areas", "/request-a-batch", "/our-farm", "/for-chefs-and-retailers", ...journalRoutes, "/faqs", "/contact", "/privacy"];
 const indexableRoutes = canonicalRoutes;
 const viewports = [[360,800],[390,844],[768,1024],[1024,768],[1440,900]];
 
@@ -49,8 +49,8 @@ test("published journal articles expose visible authorship, sources where requir
     const packs = page.getByRole("region", { name: /^(Order )?Fresh goat milk$/i });
     await expect(packs).toHaveCount(2);
     for (const card of await packs.all()) {
-      await expect(card.getByRole("link", { name: "Buy now, 500 ml fresh goat milk" })).toHaveAttribute("href", "/try-fresh-goat-milk-in-pune?pack=500#trial-request");
-      await expect(card.getByRole("link", { name: "Buy now, 1 litre fresh goat milk" })).toHaveAttribute("href", "/try-fresh-goat-milk-in-pune?pack=1000#trial-request");
+      await expect(card.getByRole("link", { name: "Buy now, 500 ml fresh goat milk" })).toHaveAttribute("href", "/fresh-goat-milk?pack=500#trial-request");
+      await expect(card.getByRole("link", { name: "Buy now, 1 litre fresh goat milk" })).toHaveAttribute("href", "/fresh-goat-milk?pack=1000#trial-request");
     }
   }
   await page.goto("/journal/goat-milk-benefits-nutrition");
@@ -68,13 +68,16 @@ test("sitemap and robots expose canonical production URLs only", async ({ reques
   const sitemap = await (await request.get("/sitemap.xml")).text(); const robots = await (await request.get("/robots.txt")).text();
   expect(robots).toContain("https://hellohoneybunny.com/sitemap.xml");
   for (const route of indexableRoutes) expect(sitemap).toContain(`<loc>https://hellohoneybunny.com${route}</loc>`);
-  expect(sitemap).not.toContain(".html"); expect(sitemap).not.toContain("/404"); expect(sitemap).not.toContain("/fresh-goat-milk</loc>");
+  expect(sitemap).not.toContain(".html"); expect(sitemap).not.toContain("/404");
   expect(sitemap).not.toContain("/try-goat-milk");
 });
 
-test("the archived milk URL redirects to one buying page with the merged FAQs and updated contact links", async ({ page }) => {
+test("the organic milk page restores WhatsApp enquiries with current FAQs and contact links", async ({ page }) => {
   await page.goto("/fresh-goat-milk");
-  await expect(page).toHaveURL(/\/try-fresh-goat-milk-in-pune$/);
+  await expect(page).toHaveURL(/\/fresh-goat-milk$/);
+  await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", "https://hellohoneybunny.com/fresh-goat-milk");
+  await expect(page.locator("[data-order-mode]")).toHaveAttribute("data-order-mode", "whatsapp");
+  await expect(page.locator("#trial-payment-form")).toHaveCount(0);
   const faq = page.locator("#milk-faqs");
   const titles = await faq.locator("summary").allTextContents();
   expect(titles).toHaveLength(14);
@@ -90,7 +93,7 @@ test("the archived milk URL redirects to one buying page with the merged FAQs an
   await expect(faq.locator("details[lang=hi] summary")).toHaveCount(1);
   await expect(faq.locator("details[lang=mr] summary")).toHaveCount(1);
   const headerLink = page.locator("header a[aria-current=page]").first();
-  await expect(headerLink).toHaveAttribute("href", "/try-fresh-goat-milk-in-pune");
+  await expect(headerLink).toHaveAttribute("href", "/fresh-goat-milk");
   for (const width of [320, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const email = page.locator("footer .footer-email");
@@ -108,6 +111,23 @@ test("the archived milk URL redirects to one buying page with the merged FAQs an
     const phoneLink = await phone.boundingBox();
     expect(phoneLink.x + phoneLink.width).toBeLessThanOrEqual(card.x + card.width);
   }
+});
+
+test("organic milk checkout sends collection enquiries to WhatsApp without online payment", async ({ page }) => {
+  await page.route("**/api/delivery-estimate**", route => route.fulfill({ json: { deliveryFeePaise: 3600 } }));
+  await page.goto("/fresh-goat-milk?pack=1000#trial-request");
+  await expect(page.getByRole("radio", { name: "1 litre", exact: true })).toBeChecked();
+  await page.locator("#trial-form button[type=submit]").click();
+  await expect(page.locator("#fresh-milk-checkout")).toBeVisible();
+  await page.getByRole("radio", { name: /Pick it up/ }).check();
+  const messageRequest = page.waitForRequest(request => request.url().startsWith("https://wa.me/"));
+  await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp enquiry captured by test" }));
+  await page.getByRole("button", { name: "Continue on WhatsApp" }).click();
+  const url = new URL((await messageRequest).url());
+  expect(url.pathname).toBe("/917498431371");
+  expect(url.searchParams.get("text")).toContain("*Pack:* 1 litre");
+  expect(url.searchParams.get("text")).toContain("*Fulfilment:* Customer pickup");
+  expect(url.searchParams.get("text")).toContain("₹400");
 });
 
 test("milk buying page is indexable and prepares a qualified milk enquiry", async ({ page }) => {
@@ -418,9 +438,12 @@ test("subscription hero uses the local delivery artwork", async ({ page }) => {
 
 test("Cloudflare redirect map is permanent and single hop", async () => {
   const rules = await readFile("public/_redirects", "utf8");
+  expect(rules.split("\n")).not.toContain("/fresh-goat-milk /try-fresh-goat-milk-in-pune 301");
+  expect(rules.split("\n")).toContain("/fresh-goat-milk/ /fresh-goat-milk 301");
+  expect(rules.split("\n")).toContain("/fresh-goat-milk.html /fresh-goat-milk 301");
   const expected = [["/index.html","/"],["/about.html","/our-farm"],["/about","/our-farm"],["/products.html","/products"],["/shop.html","/request-a-batch"],["/shop","/request-a-batch"],["/gallery.html","/our-farm#photos"],["/gallery","/our-farm#photos"],["/faq.html","/faqs"],["/faq","/faqs"],["/contact.html","/contact"]];
   for (const [from,to] of expected) expect(rules).toContain(`${from} ${to} 301`);
-  for (const alias of ["/try-goat-milk", "/fresh-goat-milk", "/fresh-goat-milk/", "/fresh-goat-milk.html"]) {
+  for (const alias of ["/try-goat-milk"]) {
     expect(rules.split("\n")).toContain(`${alias} /try-fresh-goat-milk-in-pune 301`);
   }
 });
@@ -511,7 +534,7 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
   }
 
   await page.goto(guide + "?utm_source=fixture&utm_medium=organic&private=discarded");
-  const checkout = "/try-fresh-goat-milk-in-pune#trial-request";
+  const checkout = "/fresh-goat-milk#trial-request";
   const checkoutLinks = page.locator(`main a[href="${checkout}"]`);
   await expect(checkoutLinks).toHaveText([/Try one pack/, /Browse pack options/]);
   const choosePack = page.getByRole("link", { name: "Buy now, 1 litre fresh goat milk", exact: true }).first();
@@ -521,13 +544,13 @@ test("the pickup and delivery guide links directly to checkout and reports buyin
   for (const name of ["internal_link_click", "order_flow_enter"]) {
     expect(events.find(entry => entry[1] === name)[2]).toMatchObject({
       placement: "journal_article_pack_middle", content_group: "journal",
-      destination_path: "/try-fresh-goat-milk-in-pune",
+      destination_path: "/fresh-goat-milk",
       page_location: expect.stringContaining("utm_source=fixture&utm_medium=organic")
     });
   }
   expect(JSON.stringify(events)).not.toContain("private=discarded");
   await choosePack.click();
-  await expect(page).toHaveURL(/try-fresh-goat-milk-in-pune\?pack=1000#trial-request$/);
+  await expect(page).toHaveURL(/fresh-goat-milk\?pack=1000#trial-request$/);
   await expect(page.getByRole("heading", { name: "Order fresh goat milk" })).toBeAttached();
   await expect(page.getByRole("radio", { name: "1 litre" })).toBeChecked();
 });

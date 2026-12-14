@@ -10,11 +10,11 @@ const organicAnswer = "We’re working toward organic certification. We feed our
 
 function allowOrganicDisclosure(file, content) {
   // Permit the exact question only with its full disclosure on the milk ordering page.
-  if (file.endsWith("/src/pages/try-fresh-goat-milk-in-pune.astro")) {
+  if (/\/src\/pages\/(?:try-fresh-goat-milk-in-pune|fresh-goat-milk)\.astro$/.test(file)) {
     return content.replace(`question: "${organicQuestion}",\n    answer: "${organicAnswer}"`, "");
   }
   const disclosure = `<summary>${organicQuestion}</summary><div><p>${organicAnswer}</p>`;
-  if (file.endsWith("/dist/try-fresh-goat-milk-in-pune.html")) {
+  if (/\/dist\/(?:try-fresh-goat-milk-in-pune|fresh-goat-milk)\.html$/.test(file)) {
     return content.replace(/ data-astro-cid-[a-z0-9]+/g, "").replace(disclosure, "");
   }
   return content;

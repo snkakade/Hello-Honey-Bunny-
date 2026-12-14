@@ -29,7 +29,7 @@ export const site = {
 } as const;
 
 export const navItems = [
-  { href: "/try-fresh-goat-milk-in-pune", label: "Fresh Goat Milk", page: "milk" },
+  { href: "/fresh-goat-milk", label: "Fresh Goat Milk", page: "milk" },
   { href: "/goat-milk-paneer", label: "Goat Milk Paneer", page: "paneer" },
   { href: "/our-farm", label: "Our Farm", page: "farm" },
   { href: "/for-chefs-and-retailers", label: "For Food Businesses", page: "business" },

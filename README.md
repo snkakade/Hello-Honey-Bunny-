@@ -23,7 +23,8 @@ The build includes the content-safety check. Run it independently with `npm run 
 Canonical routes use no file extension and no trailing slash:
 
 - `/`
-- `/try-fresh-goat-milk-in-pune`
+- `/fresh-goat-milk` (organic navigation and WhatsApp enquiries)
+- `/try-fresh-goat-milk-in-pune` (indexable Google Ads checkout)
 - `/goat-milk-paneer`
 - `/products`
 - `/request-a-batch`
