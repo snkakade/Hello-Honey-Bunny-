@@ -92,6 +92,7 @@ const actions = [
               <div class="desk-order-meta">
                 <span id="dispatch-short-ref"></span>
                 <button id="dispatch-copy-ref" class="desk-button desk-plain" type="button">Copy reference</button>
+                <button id="dispatch-reorder" class="desk-button desk-quiet" type="button">Reorder</button>
               </div>
             </div>
             <div class="desk-order-indicators">
@@ -202,10 +203,14 @@ const actions = [
         <button class="desk-button desk-quiet" id="dispatch-intake-close" type="button">Close</button>
       </div>
       <div class="desk-intake-body">
-        <p>Log a payment you’ve already received. The order will be added to Unassigned.</p>
+        <p id="dispatch-intake-note">Log a payment you’ve already received. The order will be added to Unassigned.</p>
         <fieldset class="desk-intake-grid">
           <legend>Customer</legend>
-          <label>Customer name<input name="name" autocomplete="off" required minlength="2" maxlength="120" /></label>
+          <div class="desk-customer-search">
+            <label>Customer name<input name="name" autocomplete="off" required minlength="2" maxlength="120" aria-describedby="dispatch-customer-status" /></label>
+            <p id="dispatch-customer-status" role="status"></p>
+            <ul id="dispatch-customer-matches" aria-label="Matching customers" hidden></ul>
+          </div>
           <label>Mobile number<input name="phone" type="tel" autocomplete="off" required maxlength="40" /></label>
           <label class="desk-intake-wide">Email address (optional)<input name="email" type="email" autocomplete="off" maxlength="254" /></label>
         </fieldset>
@@ -363,6 +368,12 @@ const actions = [
   .desk-intake legend { padding-inline: .25rem; font-weight: 700; color: var(--forest); }
   .desk-intake-grid { display: grid; gap: .6rem .75rem; }
   .desk-intake-wide { grid-column: 1 / -1; }
+  .desk-customer-search { min-width: 0; }
+  #dispatch-customer-status { margin: .25rem 0 0; color: var(--muted); font-size: .8rem; }
+  #dispatch-customer-status:empty { display: none; }
+  #dispatch-customer-matches { margin: .3rem 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-sm); max-height: 12rem; overflow: auto; }
+  #dispatch-customer-matches button { width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  #dispatch-customer-matches li + li { border-top: 1px solid var(--line); }
   #dispatch-intake-error { color: #842e1e; }
   #dispatch-intake-error:empty { display: none; }
   @media (max-width: 51.999rem) {
@@ -450,6 +461,15 @@ const actions = [
   const intakeClose = select<HTMLButtonElement>("#dispatch-intake-close");
   const intakeSave = intakeForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const intakeField = (key: string) => intakeForm.elements.namedItem(key) as HTMLInputElement;
+  type CustomerMatch = { name?: string | null; phone?: string | null; email?: string | null; address?: string | null; pin?: string | null; method?: string | null };
+  type ReorderDraft = CustomerMatch & { productId?: string; quantity?: number; paid?: number; discount?: number; deliveryFee?: number };
+  const reorder = select<HTMLButtonElement>("#dispatch-reorder");
+  const matches = select<HTMLUListElement>("#dispatch-customer-matches");
+  const customerStatus = select("#dispatch-customer-status");
+  let searchRevision = 0;
+  let customerLookup: ReturnType<typeof setTimeout> | undefined;
+  let intakeTrigger: HTMLButtonElement = newOrder;
+  let reorderDraft: ReorderDraft | undefined;
   let intakeId = "";
   let activeReference = "";
   let busy = false;
@@ -552,6 +572,7 @@ const actions = [
 
   function clearWork() {
     activeReference = "";
+    reorderDraft = undefined;
     showTimer();
     details.hidden = true;
     empty.hidden = false;
@@ -614,7 +635,7 @@ const actions = [
 
   function setBusy(value: boolean) {
     busy = value;
-    for (const button of [openButton, listButton, submit, lockButton, claimButton, refundButton, newOrder, intakeClose, intakeSave]) button.disabled = value;
+    for (const button of [openButton, listButton, submit, lockButton, claimButton, refundButton, newOrder, reorder, intakeClose, intakeSave]) button.disabled = value;
   }
   async function runTask(pending: string, task: () => Promise<void>) {
     if (busy) return;
@@ -727,13 +748,22 @@ const actions = [
 
   function renderOrder(data: {
     details: { reference: string; payment: string; stage: string; fulfilment?: string; method?: string; handoverAt?: number }, owner?: string, address?: string, recipient?: string,
-    customerName?: string | null, customerEmail?: string | null, pickupAddress?: string; timing?: Timing; receivedBy?: string; discountPaise?: number;
+    customerName?: string | null, customerEmail?: string | null, deliveryPin?: string | null, reorderDeliveryFeePaise?: number, pickupAddress?: string; timing?: Timing; receivedBy?: string; discountPaise?: number;
     orderItems?: { productId: string; packMl: number | null; quantity: number }[],
     payment?: { id: string | null; amount_paise: number; captured_at: number; method: string | null } | null,
     customerNotifiedAt?: number | null, refundReviewOpen?: boolean, razorpayPayment?: boolean,
     body: string, updates?: { kind: string; actor: string; created_at: number }[]
   }) {
     activeReference = data.details.reference;
+    const item = data.orderItems?.length === 1 ? data.orderItems[0] : undefined;
+    reorderDraft = {
+      name: data.customerName, phone: data.recipient, email: data.customerEmail,
+      address: data.address, pin: data.deliveryPin, method: data.details.method,
+      productId: item?.productId, quantity: item?.quantity,
+      paid: item && data.details.payment === "CAPTURED" ? data.payment?.amount_paise : undefined,
+      discount: item ? data.discountPaise : undefined,
+      deliveryFee: item ? data.reorderDeliveryFeePaise : undefined
+    };
     form.reset();
     showTimer(data.timing);
     const method = friendly(data.details.method);
@@ -930,19 +960,87 @@ const actions = [
 
   intakeField("method").addEventListener("change", showIntakeFields);
   intakeField("paymentMode").addEventListener("change", showIntakeFields);
-  newOrder.addEventListener("click", () => {
+  function clearCustomerMatches() {
+    searchRevision++;
+    clearTimeout(customerLookup);
+    matches.replaceChildren();
+    matches.hidden = true;
+    customerStatus.textContent = "";
+  }
+
+  function fillCustomer(customer: CustomerMatch) {
+    for (const key of ["name", "phone", "email", "address", "pin", "method"] as const) {
+      intakeField(key).value = customer[key] ?? "";
+    }
+    showIntakeFields();
+  }
+
+  intakeField("name").addEventListener("input", () => {
+    clearCustomerMatches();
+    const query = intakeField("name").value.trim();
+    if (query.length < 2) return;
+    const revision = searchRevision;
+    customerLookup = setTimeout(async () => {
+      const isCurrent = () => intake.open && revision === searchRevision && intakeField("name").value.trim() === query;
+      try {
+        const { customers }: { customers: CustomerMatch[] } = await send({ action: "FIND_CUSTOMERS", query });
+        if (!isCurrent()) return;
+        for (const customer of customers) {
+          const row = document.createElement("li");
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "desk-button desk-plain";
+          button.textContent = `${customer.name} · ${customer.phone}${customer.email ? ` · ${customer.email}` : ""}`;
+          button.addEventListener("click", () => {
+            fillCustomer(customer);
+            clearCustomerMatches();
+            intakeField("phone").focus();
+          });
+          row.append(button);
+          matches.append(row);
+        }
+        matches.hidden = !customers.length;
+        customerStatus.textContent = customers.length ? "Select a customer to fill their details." : "No matching customers. Enter their details below.";
+      } catch {
+        if (isCurrent()) customerStatus.textContent = "Customer search is unavailable. Enter their details below.";
+      }
+    }, 250);
+  });
+
+  function openIntake(trigger: HTMLButtonElement, draft?: ReorderDraft) {
     intakeForm.reset();
+    clearCustomerMatches();
     intakeError.textContent = "";
     intakeId = crypto.randomUUID();
+    intakeTrigger = trigger;
+    select("#dispatch-intake-title").textContent = draft ? "Reorder for customer" : "New offline order";
+    select("#dispatch-intake-note").textContent = draft
+      ? "Review the pack, quantity and new amount received. Enter the new payment details before saving."
+      : "Log a payment you’ve already received. The order will be added to Unassigned.";
     intakeField("receivedBy").value = signedInActor;
+    if (draft) {
+      fillCustomer(draft);
+      intakeField("productId").value = draft.productId ?? "";
+      if (draft.quantity && draft.quantity <= 24) intakeField("quantity").value = String(draft.quantity);
+      for (const key of ["paid", "discount", "deliveryFee"] as const) {
+        const amount = draft[key];
+        if (typeof amount === "number") intakeField(key).value = String(amount / 100);
+      }
+    }
     showIntakeFields();
     intake.showModal();
     intake.scrollTop = 0;
-    intakeField("name").focus({ preventScroll: true });
-  });
+    intakeField(draft ? "productId" : "name").focus({ preventScroll: true });
+  }
+  newOrder.addEventListener("click", () => openIntake(newOrder));
+  reorder.addEventListener("click", () => { if (reorderDraft) openIntake(reorder, reorderDraft); });
   intakeClose.addEventListener("click", () => intake.close());
   intake.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
-  intake.addEventListener("close", () => { intakeForm.reset(); if (!workspace.hidden) newOrder.focus(); });
+  intake.addEventListener("close", () => {
+    clearCustomerMatches();
+    intakeForm.reset();
+    if (!workspace.hidden && !busy) intakeTrigger.focus();
+  });
   intakeForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (busy) return;

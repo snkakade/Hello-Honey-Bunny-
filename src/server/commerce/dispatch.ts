@@ -10,7 +10,7 @@ export type DispatchEnv = {
 
 export const dispatchOrderQuery = `SELECT o.id, o.total_paise, o.provider_order_id, o.payment_status, o.fulfilment_status,
   q.id AS request_id, q.phone, q.address, q.method, q.service_date, q.handover_at, q.product_id,
-  w.owner, w.stage, w.customer_notified_at, w.updated_at, quote.pricing_version,
+  w.owner, w.stage, w.customer_notified_at, w.updated_at, quote.pricing_version, quote.delivery_paise,
   EXISTS(SELECT 1 FROM fulfilment_exceptions e WHERE e.reference=o.id AND e.kind='Refund review' AND e.state='OPEN') AS refund_review_open,
   CASE WHEN json_valid(q.snapshot) THEN json_extract(q.snapshot,'$.checkoutContact.submittedAt') END AS placed_at,
   (SELECT MIN(a.created_at) FROM dispatch_actions a
@@ -26,7 +26,7 @@ type DispatchOrder = {
   method: string | null; service_date: string | null; handover_at: number | null;
   product_id: string | null; owner: string | null; stage: string | null;
   customer_notified_at: number | null; refund_review_open: number; paid_at: number | null;
-  pricing_version: string; placed_at: number | null; delivered_at: number | null; updated_at: number | null;
+  pricing_version: string; delivery_paise: number; placed_at: number | null; delivered_at: number | null; updated_at: number | null;
 };
 
 const stages: Record<string, { from: string[]; stage: string; status: string }> = {

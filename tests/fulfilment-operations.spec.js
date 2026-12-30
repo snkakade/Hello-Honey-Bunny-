@@ -328,6 +328,7 @@ test("staff can log a cash pickup as a new unassigned order on mobile", async ({
   await page.route("**/api/admin/dispatch", route => {
     const data = route.request().postDataJSON();
     if (data.action === "SESSION") return route.fulfill({ json: { actor: "MW" } });
+    if (data.action === "FIND_CUSTOMERS") return route.fulfill({ json: { customers: [{ name: "Fixture Customer", phone: "9876543210", email: "fixture@example.com" }] } });
     if (data.action === "QUEUE") return route.fulfill({ json: {
       orders: reference ? [{ reference, method: "pickup", stage: "WAITING", productId: "MILK-500", quantity: 1 }] : [], exceptions: []
     } });
@@ -340,8 +341,10 @@ test("staff can log a cash pickup as a new unassigned order on mobile", async ({
   await page.goto("/staff-dispatch");
   await page.getByRole("button", { name: "New order" }).click();
   const intake = page.getByRole("dialog");
-  await intake.getByLabel("Customer name").fill("Fixture Customer");
-  await intake.getByLabel("Mobile number").fill("9876543210");
+  await intake.getByLabel("Customer name").fill("Fix");
+  await intake.getByRole("button", { name: /Fixture Customer/ }).click();
+  await expect(intake.getByLabel("Mobile number")).toHaveValue("9876543210");
+  await expect(intake.getByLabel("Email address")).toHaveValue("fixture@example.com");
   await intake.getByLabel("Item").selectOption("MILK-500");
   await intake.getByLabel("Fulfilment").selectOption("delivery");
   await expect(intake.getByLabel("Delivery address")).toBeVisible();
@@ -455,6 +458,13 @@ test("offline paid orders are retry-safe, reserve stock, enter dispatch and proj
     const first = await send(record, auth);
     expect(first.status).toBe(201);
     const { reference } = await first.json();
+    expect((await send({ action: "FIND_CUSTOMERS", query: "offline" })).status).toBe(401);
+    const matches = await send({ action: "FIND_CUSTOMERS", query: "LINE cus" }, auth);
+    expect(matches.headers.get("cache-control")).toBe("no-store");
+    expect(await matches.json()).toEqual({ customers: [{ name: "Offline Customer", phone: "+919876543210",
+      email: "fixture@example.com", address: "Fixture destination", pin: "411008", method: "delivery" }] });
+    expect(await (await send({ action: "FIND_CUSTOMERS", query: "%_" }, auth)).json()).toEqual({ customers: [] });
+
     expect(await (await send(record, auth)).json()).toEqual({ reference, needsStockReview: false });
     const other = { ...record, requestId: "f0000000-0000-4000-8000-000000000002" };
     expect((await send({ ...other, quantity: "1" }, auth)).status).toBe(409);
@@ -587,4 +597,41 @@ test("receipt polling claims one captured order and keeps pickup details out of 
   } finally {
     sqlite.close();
   }
+});
+
+test("staff can edit a completed order into a new order with a fresh payment", async ({ page }) => {
+  const reference = "completed-fixture";
+  let recorded;
+  await page.route("**/api/admin/dispatch", route => {
+    const body = route.request().postDataJSON();
+    if (body.action === "SESSION") return route.fulfill({ json: { actor: "MW" } });
+    if (body.action === "QUEUE") return route.fulfill({ json: { orders: [], exceptions: [],
+      completed: [{ reference, method: "delivery", status: "DELIVERED", productId: "MILK-500", quantity: 2 }] } });
+    if (body.action === "NEW_ORDER") {
+      recorded = body;
+      return route.fulfill({ status: 201, json: { reference: "offline-fixture" } });
+    }
+    return route.fulfill({ json: { details: { reference, method: "delivery", payment: "CAPTURED", stage: "DELIVERED", fulfilment: "DELIVERED" },
+      customerName: "Repeat Customer", customerEmail: "repeat@example.com", recipient: "+919876543210",
+      address: "Fixture delivery address", deliveryPin: "411008", reorderDeliveryFeePaise: 3600,
+      orderItems: [{ productId: "MILK-500", quantity: 2 }], payment: { id: "old-payment", amount_paise: 56600, method: "upi" }, body: "" } });
+  });
+  await page.goto("/staff-dispatch");
+  await page.getByRole("button", { name: "Completed (1)" }).click();
+  await page.locator("#dispatch-list-items button").click();
+  await page.getByRole("button", { name: "Reorder", exact: true }).click();
+  const intake = page.getByRole("dialog", { name: "Reorder for customer" });
+  await expect(intake.getByLabel("Customer name")).toHaveValue("Repeat Customer");
+  await expect(intake.getByLabel("Item")).toHaveValue("MILK-500");
+  await expect(intake.getByLabel("Quantity")).toHaveValue("2");
+  await expect(intake.getByLabel("Delivery PIN")).toHaveValue("411008");
+  await expect(intake.getByLabel("Delivery fee included")).toHaveValue("36");
+  await expect(intake.getByLabel("Payment reference")).toHaveValue("");
+  await intake.getByLabel("Quantity").fill("1");
+  await intake.getByLabel("Amount received").fill("301");
+  await intake.getByLabel("Payment mode").selectOption("upi");
+  await intake.getByLabel("Payment reference").fill("new-payment");
+  await intake.getByRole("button", { name: "Save offline order" }).click();
+  await expect(intake).toBeHidden();
+  expect(recorded).toMatchObject({ action: "NEW_ORDER", quantity: "1", paid: "301", paymentReference: "new-payment" });
 });

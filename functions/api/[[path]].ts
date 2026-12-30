@@ -280,6 +280,23 @@ async function handle(request: Request, env: Env) {
       const actor = await dispatchSessionActor(request, credentials?.sessionSecret);
       if (!actor) return unauthorized();
       if (action === "SESSION") return json({ actor });
+      if (action === "FIND_CUSTOMERS") {
+        const query = typeof body.query === "string" ? body.query.trim() : "";
+        if (query.length < 2 || query.length > 120) return bad();
+        const { results } = await statement(db, `WITH matching AS (
+          SELECT trim(json_extract(q.snapshot,'$.checkoutContact.name')) AS name,
+            json_extract(q.snapshot,'$.checkoutContact.email') AS email,
+            q.phone, q.address, q.pin, q.method,
+            ROW_NUMBER() OVER (PARTITION BY q.phone ORDER BY o.rowid DESC) AS customer_rank
+          FROM checkout_requests q JOIN orders o ON o.quote_id=q.quote_id
+          WHERE q.phone IS NOT NULL AND o.payment_status IN ('CAPTURED','PARTIALLY_REFUNDED','REFUNDED')
+            AND instr(lower(CASE WHEN json_valid(q.snapshot)
+              THEN json_extract(q.snapshot,'$.checkoutContact.name') END), lower(?)) > 0
+        )
+        SELECT name,email,phone,address,pin,method FROM matching
+        WHERE customer_rank=1 ORDER BY name COLLATE NOCASE,phone LIMIT 8`, query).all();
+        return json({ customers: results });
+      }
       if (action === "NEW_ORDER") {
         const result = await recordOfflineOrder(db, body, actor);
         return "error" in result ? json({ error: result.error }, result.status) : json(result, 201);
@@ -340,9 +357,10 @@ async function handle(request: Request, env: Env) {
           json_extract(snapshot,'$.offline.paymentMode') AS offlineMode,
           json_extract(snapshot,'$.offline.paymentReference') AS offlineReference,
           json_extract(snapshot,'$.offline.receivedBy') AS receivedBy,
-          json_extract(snapshot,'$.offline.discountPaise') AS discountPaise
+          json_extract(snapshot,'$.offline.discountPaise') AS discountPaise,
+          json_extract(snapshot,'$.offline.deliveryFeePaise') AS offlineDeliveryFeePaise, pin
           FROM checkout_requests WHERE id=? AND json_valid(snapshot)`, order.request_id)
-          .first<{ name: unknown; email: unknown; firstName: unknown; offlineMode: string | null; offlineReference: string | null; receivedBy: string | null; discountPaise: number | null }>(),
+          .first<{ name: unknown; email: unknown; firstName: unknown; offlineMode: string | null; offlineReference: string | null; receivedBy: string | null; discountPaise: number | null; offlineDeliveryFeePaise: number | null; pin: string | null }>(),
         statement(db, `SELECT i.product_id AS productId, p.pack_ml AS packMl, i.quantity
           FROM order_items i LEFT JOIN products p ON i.product_id=p.id
           WHERE i.order_id=? ORDER BY p.pack_ml, i.product_id`, order.id).all<{ productId: string; packMl: number | null; quantity: number }>(),
@@ -357,7 +375,7 @@ async function handle(request: Request, env: Env) {
         placedAt: timing.startedFrom === "order" ? timing.startedAt ?? undefined : undefined,
         items: orderItems, payment: offlinePayment
       }),
-        address:order.address, owner:order.owner, customerNotifiedAt:order.customer_notified_at,
+        address:order.address, deliveryPin:contact?.pin, reorderDeliveryFeePaise:order.method === "delivery" ? contact?.offlineDeliveryFeePaise ?? order.delivery_paise : undefined, owner:order.owner, customerNotifiedAt:order.customer_notified_at,
         refundReviewOpen: Boolean(order.refund_review_open), refundCheck, updates, timing,
         razorpayPayment: Boolean(order.provider_order_id && payment && /^pay_[a-zA-Z0-9]+$/.test(payment.id)),
         pickupAddress: order.method === "pickup" || order.method === "courier" ? env.PICKUP_ADDRESS?.trim() : undefined,
