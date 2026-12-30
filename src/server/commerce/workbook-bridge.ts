@@ -41,7 +41,7 @@ export async function workbookBridge(db: CommerceDb, env: BridgeEnv, body: Recor
   }
   if (body.action !== "poll") return {error:"Unsupported workflow action."};
   const next = await statement(db,`SELECT id,entity_type,entity_id,attempts FROM sync_jobs
-    WHERE status IN ('PENDING','RUNNING') AND next_attempt_at<=? ORDER BY next_attempt_at LIMIT 20`,now).all<Pending>();
+    WHERE status IN ('PENDING','RUNNING') AND entity_type!='bottle_credit' AND next_attempt_at<=? ORDER BY next_attempt_at LIMIT 20`,now).all<Pending>();
   const rows = [];
   for (const job of next.results) {
     if (job.entity_type === "customer") {

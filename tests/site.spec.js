@@ -299,7 +299,7 @@ test("delivery and pickup give realistic estimates across midnight and the 8 pm 
   await page.getByRole("button", { name: "Back to pack" }).click();
 });
 
-test("subscription choices show a four-week total and bottle-return credit and hand off for a quote", async ({ page }) => {
+test("subscription choices show a four-week total and hand off for a quote", async ({ page }) => {
   await page.route(/google(tagmanager|analytics)\.com/, route => route.abort());
   await page.route("**/api/subscription-checkout/options", route => route.fulfill({ json: { eligible: false, enabled: false } }));
   await page.route("https://wa.me/**", route => route.fulfill({ body: "WhatsApp handoff" }));
@@ -325,7 +325,7 @@ test("subscription choices show a four-week total and bottle-return credit and h
     await expect(subtotal).toHaveText(total);
     await expect(summary.locator("p").first()).toHaveText(`${count} deliveries · ₹15 per delivery, included`);
   }
-  await expect(summary).toContainText("Return your glass bottles to receive a credit note for the delivery fee.");
+  await expect(summary).not.toContainText("bottle");
 
   await page.getByLabel("Delivery PIN code").fill("411008");
   await page.getByRole("radio", { name: "500 ml", exact: true }).check();

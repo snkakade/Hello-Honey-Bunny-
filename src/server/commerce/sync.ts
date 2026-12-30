@@ -23,7 +23,6 @@ export const projections = {
   cycle: { tab: "Web Subscription Cycles", sql: "SELECT id,subscription_id,provider_payment_id,start_date,end_date FROM subscription_cycles WHERE id=?" },
   refund: { tab: "Web Refunds", sql: "SELECT id,payment_id,amount_paise,status FROM refunds WHERE id=?" },
   exception: { tab: "Web Fulfilment Exceptions", sql: "SELECT reference,kind,datetime(created_at,'unixepoch','+330 minutes'),state FROM fulfilment_exceptions WHERE reference=?" },
-  bottle_credit: { tab: "Web Bottle Credits", sql: "SELECT order_id,bottles,amount_paise,datetime(recorded_at,'unixepoch','+330 minutes') FROM bottle_credits WHERE order_id=?" },
   drop: { tab: "Web Subscription Drops", sql: "SELECT d.cycle_id,c.subscription_id,d.service_date,r.route_id,d.status FROM scheduled_deliveries d JOIN subscription_cycles c ON c.id=d.cycle_id LEFT JOIN delivery_runs r ON r.id=d.run_id WHERE d.cycle_id||':'||d.service_date=?" },
   delivery_run: { tab: "Web Delivery Runs", sql: "SELECT id,route_id,service_date,capacity,reserved FROM delivery_runs WHERE id=?" }
 } as const;
@@ -143,7 +142,7 @@ export async function syncOperations(db: CommerceDb, env: OperationsEnv) {
     allocateManualOrders(db,endpoint,access).catch(() => "unavailable")
   ]) : [0,0];
   const { results: jobs } = await statement(db, `SELECT id,entity_type,entity_id,attempts FROM sync_jobs
-    WHERE status IN ('PENDING','RUNNING') AND next_attempt_at<=?
+    WHERE status IN ('PENDING','RUNNING') AND entity_type!='bottle_credit' AND next_attempt_at<=?
     ORDER BY next_attempt_at LIMIT 10`, nowSeconds()).all<Job>();
 
   let completed = 0;

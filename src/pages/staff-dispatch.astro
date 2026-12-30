@@ -6,7 +6,7 @@ const actions = [
   ["CONFIRM_STOCK", "Confirm stock"], ["SCHEDULE", "Set handover time"], ["PACKED", "Mark as packed"],
   ["READY", "Mark ready for collection"], ["DISPATCHED", "Mark out for delivery"], ["DELIVERED", "Complete handover"],
   ["FAILED", "Report missed handover"], ["CUSTOMER_NOTIFIED", "Record customer contact"],
-  ["RETRY_HANDOVER", "Reschedule handover"], ["RETURN_BOTTLES", "Record bottle return"],
+  ["RETRY_HANDOVER", "Reschedule handover"],
   ["REFUND_REVIEW", "Record refund request"], ["CANCEL_FULFILMENT", "Cancel fulfilment"]
 ];
 ---
@@ -146,9 +146,6 @@ const actions = [
                 </select>
               </label>
               <label id="dispatch-other" hidden>Briefly describe what happened<input name="other" maxlength="160" /></label>
-              <label id="dispatch-bottles" hidden><span id="dispatch-bottle-label">Number of bottles returned</span>
-                <input name="bottles" type="number" min="1" step="1" inputmode="numeric" />
-              </label>
               <p id="dispatch-action-note" hidden></p>
               <div class="desk-action-buttons">
                 <button class="desk-button desk-primary" type="submit"></button>
@@ -484,7 +481,6 @@ const actions = [
   const handoverDate = form.elements.namedItem("handoverDate") as HTMLInputElement;
   const handoverTime = form.elements.namedItem("handoverTime") as HTMLInputElement;
   const other = form.elements.namedItem("other") as HTMLInputElement;
-  const bottles = form.elements.namedItem("bottles") as HTMLInputElement;
   const newOrder = select<HTMLButtonElement>("#dispatch-new-order");
   const intake = select<HTMLDialogElement>("#dispatch-intake");
   const intakeForm = select<HTMLFormElement>("#dispatch-intake-form");
@@ -589,11 +585,9 @@ const actions = [
     handoverDate.required = handoverTime.required = ["SCHEDULE", "RETRY_HANDOVER"].includes(action);
     reason.required = action === "FAILED";
     other.required = reason.required && reason.value === "Other";
-    bottles.required = action === "RETURN_BOTTLES";
     select("#dispatch-schedule").hidden = !handoverDate.required;
     select("#dispatch-reason").hidden = !reason.required;
     select("#dispatch-other").hidden = !other.required;
-    select("#dispatch-bottles").hidden = !bottles.required;
     submit.textContent = action === "SCHEDULE" ? "Save handover time"
       : action === "RETRY_HANDOVER" ? "Save new handover time" : actionLabel(action);
     const actionNote = select("#dispatch-action-note");
@@ -610,7 +604,7 @@ const actions = [
     resetAction.hidden = action === primaryAction;
     showFields();
     if (focus) {
-      const target = handoverDate.required ? handoverDate : reason.required ? reason : bottles.required ? bottles : submit;
+      const target = handoverDate.required ? handoverDate : reason.required ? reason : submit;
       if (action) target.focus();
       else moreActions.querySelector("summary")?.focus();
     }
@@ -813,7 +807,7 @@ const actions = [
     orderItems?: { productId: string; packMl: number | null; quantity: number }[],
     payment?: { id: string | null; amount_paise: number; captured_at: number; method: string | null } | null,
     customerNotifiedAt?: number | null, refundReviewOpen?: boolean, razorpayPayment?: boolean,
-    bottleReturnQuantity?: number, body: string, updates?: { kind: string; actor: string; created_at: number }[]
+    body: string, updates?: { kind: string; actor: string; created_at: number }[]
   }) {
     activeReference = data.details.reference;
     const item = data.orderItems?.length === 1 ? data.orderItems[0] : undefined;
@@ -858,7 +852,6 @@ const actions = [
       allowed.add("DELIVERED");
       allowed.add("FAILED");
     }
-    if (capture && data.bottleReturnQuantity) allowed.add("RETURN_BOTTLES");
     if (capture && stage === "FAILED" && data.customerNotifiedAt && !data.refundReviewOpen) allowed.add("RETRY_HANDOVER");
     const next = refundTools
       ? { action: "", hint: "Open Razorpay Payments and find the payment reference below. After issuing the refund, check its status here." }
@@ -890,9 +883,6 @@ const actions = [
         || Boolean(data.refundReviewOpen && !["CUSTOMER_NOTIFIED", "CANCEL_FULFILMENT"].includes(action));
     }
     moreActions.hidden = extraActions.every(button => button.hidden);
-    bottles.min = bottles.max = String(data.bottleReturnQuantity ?? 1);
-    select("#dispatch-bottle-label").textContent = data.bottleReturnQuantity
-      ? `Number of bottles returned (all ${data.bottleReturnQuantity} required for credit)` : "Number of bottles returned";
     chooseAction(primaryAction);
     select("#dispatch-action-hint").textContent = next.hint;
     select("#dispatch-name").textContent = data.customerName ?? "Not provided";
@@ -1176,7 +1166,7 @@ const actions = [
       try {
         await loadQueue();
         report(order.needsStockReview ? `Order #${shortReference(order.reference)} saved. Confirm stock before packing.`
-          : `Order #${shortReference(order.reference)} added to Unassigned. Google Sheets sync is queued.`);
+          : `Order #${shortReference(order.reference)} added to Unassigned. It will appear in Google Sheets after the next sync.`);
       } catch {
         report(`Order #${shortReference(order.reference)} was saved. Refresh to see it in the queue.`);
       }
@@ -1220,7 +1210,7 @@ const actions = [
     if (!activeReference || !action) return;
     const note = ["SCHEDULE", "RETRY_HANDOVER"].includes(action) ? `${handoverDate.value} ${handoverTime.value}`
       : action === "FAILED" ? (reason.value === "Other" ? other.value.trim() : reason.value)
-      : action === "RETURN_BOTTLES" ? bottles.value : "";
+      : "";
     void updateOrder(action, note);
   });
 

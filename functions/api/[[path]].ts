@@ -351,7 +351,7 @@ async function handle(request: Request, env: Env) {
       }
       const order = await dispatchOrder(db,reference);
       if (!order?.stage) return json({error:"Paid order unavailable."},404);
-      const [{ results: updates }, contact, { results: orderItems }, payment, bottleCredit] = await Promise.all([
+      const [{ results: updates }, contact, { results: orderItems }, payment] = await Promise.all([
         statement(db, `SELECT kind,actor,created_at FROM dispatch_actions
           WHERE order_id=? AND result='Applied' ORDER BY created_at DESC,rowid DESC LIMIT 12`, order.id).all(),
         statement(db, `SELECT json_extract(snapshot,'$.checkoutContact.name') AS name,
@@ -367,8 +367,7 @@ async function handle(request: Request, env: Env) {
         statement(db, `SELECT i.product_id AS productId, p.pack_ml AS packMl, i.quantity
           FROM order_items i LEFT JOIN products p ON i.product_id=p.id
           WHERE i.order_id=? ORDER BY p.pack_ml, i.product_id`, order.id).all<{ productId: string; packMl: number | null; quantity: number }>(),
-        dispatchOrderPayment(db, order, env),
-        statement(db, "SELECT 1 FROM bottle_credits WHERE order_id=?", order.id).first()
+        dispatchOrderPayment(db, order, env)
       ]);
       const timing = dispatchTiming(order);
       const offlinePayment = contact?.offlineMode && payment
@@ -381,9 +380,6 @@ async function handle(request: Request, env: Env) {
       }),
         address:order.address, deliveryPin:contact?.pin, reorderDeliveryFeePaise:order.method === "delivery" ? contact?.offlineDeliveryFeePaise ?? order.delivery_paise : undefined, owner:order.owner, customerNotifiedAt:order.customer_notified_at,
         refundReviewOpen: Boolean(order.refund_review_open), refundCheck, updates, timing,
-        bottleReturnQuantity: !bottleCredit && order.stage === "DELIVERED" && order.payment_status === "CAPTURED"
-          && order.method === "delivery" && (contact?.offlineDeliveryFeePaise ?? order.delivery_paise) > 0
-          ? orderItems.reduce((quantity, item) => quantity + item.quantity, 0) : undefined,
         razorpayPayment: Boolean(order.provider_order_id && payment && /^pay_[a-zA-Z0-9]+$/.test(payment.id)),
         pickupAddress: order.method === "pickup" || order.method === "courier" ? env.PICKUP_ADDRESS?.trim() : undefined,
         customerName: typeof contact?.name === "string" ? contact.name.trim() || null : null,

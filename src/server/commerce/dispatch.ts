@@ -226,6 +226,7 @@ export function dispatchMessage(order: DispatchOrder, env: DispatchEnv, invoice?
 }
 
 export async function applyDispatchAction(db: CommerceDb, reference: string, action: string, actor: string, note: string, key?: string) {
+  if (action === "RETURN_BOTTLES") return "Bottle returns are no longer recorded.";
   if (!orderKey.test(reference) || !/^[\p{L}\p{N} ._-]{2,40}$/u.test(actor) || note.length > 160) return "Check the reference, staff initials and notes.";
   const order = await dispatchOrder(db, reference);
   if (!order?.stage) return "Paid order unavailable.";
@@ -291,15 +292,6 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
         WHERE id=? AND fulfilment_status='FAILED_DELIVERY' AND EXISTS(
           SELECT 1 FROM fulfilment_work WHERE order_id=orders.id AND owner=? AND stage='FAILED' AND customer_notified_at IS NOT NULL
         )`, order.id, actor);
-    } else if (action === "RETURN_BOTTLES") {
-      const bottles = Number(note);
-      if (order.stage !== "DELIVERED" || !Number.isSafeInteger(bottles) || bottles < 1) return "Enter the number of returned bottles after handover.";
-      change = statement(db, `INSERT OR IGNORE INTO bottle_credits(order_id,bottles,amount_paise)
-        SELECT o.id,?,q.delivery_paise FROM orders o JOIN quotes q ON q.id=o.quote_id
-        WHERE o.id=? AND o.payment_status='CAPTURED' AND ?=(SELECT SUM(quantity) FROM order_items WHERE order_id=o.id)
-        AND q.delivery_paise>0 AND EXISTS(SELECT 1 FROM checkout_requests WHERE quote_id=q.id AND method='delivery'
-          AND COALESCE(json_extract(snapshot,'$.offline.deliveryFeePaise'),q.delivery_paise)>0)`,
-        bottles, order.id, bottles);
     } else {
       const transition = stages[action];
       if (!transition || !transition.from.includes(order.stage) || order.payment_status !== "CAPTURED" ||
@@ -345,14 +337,12 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
         AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)
     ] : []),
     syncJob(db, "order", order.id),
-    ...(["FAILED", "REFUND_REVIEW", "CANCEL_FULFILMENT", "RETRY_HANDOVER"].includes(action) ? [syncDispatchException(db, order.id)] : []),
-    ...(action === "RETURN_BOTTLES" ? [statement(db, `INSERT OR IGNORE INTO sync_jobs(id,entity_type,entity_id,next_attempt_at)
-      SELECT 'bottle_credit:'||order_id,'bottle_credit',order_id,? FROM bottle_credits WHERE order_id=?`, now, order.id)] : [])
+    ...(["FAILED", "REFUND_REVIEW", "CANCEL_FULFILMENT", "RETRY_HANDOVER"].includes(action) ? [syncDispatchException(db, order.id)] : [])
   ]);
   const recorded = await statement(db, "SELECT result FROM dispatch_actions WHERE action_id=?", actionId).first<{ result: string }>();
   if (!recorded && action === "REFUND_REVIEW" && (await dispatchOrder(db, reference))?.refund_review_open) return "Applied";
   return recorded?.result ?? (action === "CONFIRM_STOCK" ? "Stock isn’t available yet, or the order changed. Refresh and check again."
-    : "No change applied. Check the current order state or existing credit.");
+    : "No change applied. Check the current order state.");
 }
 
 export async function dispatchActionKey(row: number, cells: string[]) {

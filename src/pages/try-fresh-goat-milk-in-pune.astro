@@ -6,7 +6,7 @@ import TrialProductGallery from "../components/TrialProductGallery.astro";
 import TrialRequestBuilder from "../components/TrialRequestBuilder.astro";
 import packPhoto from "../assets/images/trial-milk-packs.webp";
 import farmIllustration from "../assets/images/illustrated-landscape-v2.webp";
-import { site, whatsappUrl, withBase } from "../config/site";
+import { site, withBase } from "../config/site";
 import { getProduct } from "../data/products";
 import { goatMilkLactoseFaq } from "../data/faqs";
 import { trialConfirmations, trialPacks } from "../data/trial";
@@ -122,11 +122,10 @@ const faqs = [
             <div><dt>Storage</dt><dd>Keep refrigerated and follow the guidance for your batch.</dd></div>
           </dl>
           <details class="trial-disclosure trial-offers">
-            <summary><span><strong>Pack offers</strong><small>Pack savings and bottle return credit</small></span></summary>
+            <summary><span><strong>Pack offers</strong></span></summary>
             <div class="trial-disclosure-body">
               <dl class="trial-option-list">
                 <div><dt>Get {largePack.size} for ₹{largePack.price}</dt><dd>₹{twoPackSavings} less than two {smallPack.size} packs at the listed prices.</dd></div>
-                <div><dt>Glass bottle return</dt><dd>Return your empty bottle at your next handover. <a href={whatsappUrl("Hello, I’d like to use my bottle return credit.")} data-analytics-location="trial_bottle_return" data-analytics-label="Request bottle return credit">Message us with your order reference</a> to apply the delivery-fee credit before paying for your next order.</dd></div>
               </dl>
               <a class="text-link trial-context-link" href="#trial-request" data-trial-pack={largePack.size} data-analytics-location="trial_pack_offer" data-analytics-label="Select 1 litre from pack offers">Select 1 litre <span aria-hidden="true">→</span></a>
             </div>

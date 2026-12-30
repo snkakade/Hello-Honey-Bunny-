@@ -86,15 +86,15 @@ test("one paid order creates one task and only its owner can release paid pickup
   sqlite.close();
 });
 
-test("a delivery credit and manual stock allocation both survive repeated operations",async()=>{
+test("retired bottle returns leave no credit and manual stock allocation still works",async()=>{
   const fixture=database();
   const {sqlite,db,insert}=fixture;
   checkout(fixture,"delivery");
-  for (const action of ["CLAIM","PACKED","DISPATCHED","DELIVERED","RETURN_BOTTLES"]) {
-    expect(await applyDispatchAction(db,"order-fixture",action,"SK",action==="RETURN_BOTTLES"?"1":"",action)).toBe("Applied");
+  for (const action of ["CLAIM","PACKED","DISPATCHED","DELIVERED"]) {
+    expect(await applyDispatchAction(db,"order-fixture",action,"SK","",action)).toBe("Applied");
   }
-  await applyDispatchAction(db,"order-fixture","RETURN_BOTTLES","SK","1","second-credit");
-  expect(sqlite.prepare("SELECT amount_paise FROM bottle_credits").all()).toEqual([{amount_paise:4800}]);
+  expect(await applyDispatchAction(db,"order-fixture","RETURN_BOTTLES","SK","1")).toBe("Bottle returns are no longer recorded.");
+  expect(sqlite.prepare("SELECT amount_paise FROM bottle_credits").all()).toEqual([]);
   insert("INSERT INTO checkout_stock(product_id,available) VALUES ('MILK-500',2)");
   for (let i=0;i<2;i++) insert(`INSERT OR IGNORE INTO manual_milk_allocations(reference,channel,product_id,quantity,owner)
     VALUES ('HHB-FIXTURE','WhatsApp','MILK-500',1,'SK')`);
