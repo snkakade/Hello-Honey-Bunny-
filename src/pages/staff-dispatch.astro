@@ -214,10 +214,14 @@ const actions = [
         <p id="dispatch-intake-note">Log a payment you’ve already received. The order will be added to Unassigned.</p>
         <fieldset class="desk-intake-grid">
           <legend>Customer</legend>
-          <div class="desk-customer-search">
-            <label>Customer name<input name="name" autocomplete="off" required minlength="2" maxlength="120" aria-describedby="dispatch-customer-status" /></label>
+          <div class="desk-customer-field">
+            <div class="desk-customer-search">
+              <label>Customer name<input name="name" autocomplete="off" required minlength="2" maxlength="120"
+                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dispatch-customer-matches"
+                aria-describedby="dispatch-customer-status" /></label>
+              <ul id="dispatch-customer-matches" role="listbox" aria-label="Matching customers" hidden></ul>
+            </div>
             <p id="dispatch-customer-status" role="status"></p>
-            <ul id="dispatch-customer-matches" aria-label="Matching customers" hidden></ul>
           </div>
           <label>Mobile number<input name="phone" type="tel" autocomplete="off" required maxlength="40" /></label>
           <label class="desk-intake-wide">Email address (optional)<input name="email" type="email" autocomplete="off" maxlength="254" /></label>
@@ -367,7 +371,7 @@ const actions = [
   .dispatch-page .desk-intake { width: min(38rem, calc(100% - 1rem)); max-height: calc(100dvh - 1rem); margin: auto; padding: 0; color: var(--ink); background: var(--desk-panel); border: 1px solid var(--line); border-radius: var(--radius-md); }
   .desk-intake::backdrop { background: rgb(16 38 28 / .58); }
   .dispatch-page #dispatch-intake-form { gap: 0; }
-  .desk-intake-header, .desk-intake-footer { position: sticky; z-index: 1; background: var(--desk-panel); padding: .75rem 1rem; }
+  .desk-intake-header, .desk-intake-footer { position: sticky; z-index: 3; background: var(--desk-panel); padding: .75rem 1rem; }
   .desk-intake-header { top: 0; display: flex; align-items: center; justify-content: space-between; gap: .6rem; border-bottom: 1px solid var(--desk-soft-line); }
   .dispatch-page .desk-intake-header h2 { font-size: clamp(1.4rem, 4vw, 1.95rem); }
   .desk-intake-body { display: grid; gap: .8rem; padding: .9rem 1rem; }
@@ -378,12 +382,24 @@ const actions = [
   .desk-intake legend { padding-inline: .25rem; font-weight: 700; color: var(--forest); }
   .desk-intake-grid { display: grid; gap: .6rem .75rem; }
   .desk-intake-wide { grid-column: 1 / -1; }
-  .desk-customer-search { min-width: 0; }
+  .desk-customer-field { min-width: 0; }
+  .desk-customer-search { position: relative; }
   #dispatch-customer-status { margin: .25rem 0 0; color: var(--muted); font-size: .8rem; }
   #dispatch-customer-status:empty { display: none; }
-  #dispatch-customer-matches { margin: .3rem 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-sm); max-height: 12rem; overflow: auto; }
-  #dispatch-customer-matches button { width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-  #dispatch-customer-matches li + li { border-top: 1px solid var(--line); }
+  #dispatch-customer-matches {
+    position: absolute; z-index: 2; inset: calc(100% + .25rem) 0 auto;
+    max-height: 12rem; overflow: auto; overscroll-behavior: contain;
+    margin: 0; padding: .25rem; list-style: none; background: var(--desk-panel);
+    border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 .45rem 1rem rgb(16 38 28 / .18);
+  }
+  #dispatch-customer-matches li {
+    display: grid; align-content: center; gap: .1rem; min-height: 44px;
+    padding: .4rem .6rem; cursor: pointer; border-radius: .35rem; overflow-wrap: anywhere;
+  }
+  #dispatch-customer-matches li:hover,
+  #dispatch-customer-matches li[aria-selected="true"] { background: var(--desk-subtle); }
+  #dispatch-customer-matches strong { color: var(--forest); font-size: .9rem; }
+  #dispatch-customer-matches small { color: var(--muted); font-size: .78rem; }
   #dispatch-intake-error { color: #842e1e; }
   #dispatch-intake-error:empty { display: none; }
   @media (max-width: 51.999rem) {
@@ -481,6 +497,9 @@ const actions = [
   const reorder = select<HTMLButtonElement>("#dispatch-reorder");
   const matches = select<HTMLUListElement>("#dispatch-customer-matches");
   const customerStatus = select("#dispatch-customer-status");
+  const customerName = intakeField("name");
+  let customerResults: CustomerMatch[] = [];
+  let activeMatch = -1;
   let searchRevision = 0;
   let customerLookup: ReturnType<typeof setTimeout> | undefined;
   let intakeTrigger: HTMLButtonElement = newOrder;
@@ -1017,8 +1036,14 @@ const actions = [
   function clearCustomerMatches() {
     searchRevision++;
     clearTimeout(customerLookup);
+    customerLookup = undefined;
+    customerResults = [];
+    activeMatch = -1;
     matches.replaceChildren();
     matches.hidden = true;
+    customerName.setAttribute("aria-expanded", "false");
+    customerName.removeAttribute("aria-activedescendant");
+    customerStatus.classList.remove("desk-visually-hidden");
     customerStatus.textContent = "";
   }
 
@@ -1029,34 +1054,74 @@ const actions = [
     showIntakeFields();
   }
 
-  intakeField("name").addEventListener("input", () => {
+  function selectCustomer(index: number) {
+    const customer = customerResults[index];
+    if (!customer) return;
+    fillCustomer(customer);
     clearCustomerMatches();
-    const query = intakeField("name").value.trim();
+    intakeField("phone").focus();
+  }
+
+  customerName.addEventListener("blur", clearCustomerMatches);
+  matches.addEventListener("mousedown", event => event.preventDefault());
+  customerName.addEventListener("keydown", event => {
+    if (event.key === "Escape" && (customerName.getAttribute("aria-expanded") === "true" || customerLookup !== undefined)) {
+      event.preventDefault();
+      event.stopPropagation();
+      clearCustomerMatches();
+      return;
+    }
+    if (matches.hidden) return;
+    if (event.key === "Enter" && activeMatch >= 0) {
+      event.preventDefault();
+      selectCustomer(activeMatch);
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    const last = customerResults.length - 1;
+    activeMatch = event.key === "ArrowDown" ? Math.min(activeMatch + 1, last)
+      : activeMatch <= 0 ? last : activeMatch - 1;
+    Array.from(matches.children).forEach((option, index) => option.setAttribute("aria-selected", String(index === activeMatch)));
+    const option = matches.children[activeMatch];
+    customerName.setAttribute("aria-activedescendant", option.id);
+    option.scrollIntoView({ block: "nearest" });
+  });
+
+  customerName.addEventListener("input", () => {
+    clearCustomerMatches();
+    const query = customerName.value.trim();
     if (query.length < 2) return;
     const revision = searchRevision;
     customerLookup = setTimeout(async () => {
-      const isCurrent = () => intake.open && revision === searchRevision && intakeField("name").value.trim() === query;
+      const isCurrent = () => intake.open && revision === searchRevision && customerName.value.trim() === query;
       try {
         const { customers }: { customers: CustomerMatch[] } = await send({ action: "FIND_CUSTOMERS", query });
         if (!isCurrent()) return;
-        for (const customer of customers) {
+        customerResults = customers;
+        customers.forEach((customer, index) => {
           const row = document.createElement("li");
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "desk-button desk-plain";
-          button.textContent = `${customer.name} · ${customer.phone}${customer.email ? ` · ${customer.email}` : ""}`;
-          button.addEventListener("click", () => {
-            fillCustomer(customer);
-            clearCustomerMatches();
-            intakeField("phone").focus();
-          });
-          row.append(button);
+          row.id = `dispatch-customer-option-${index}`;
+          row.setAttribute("role", "option");
+          row.setAttribute("aria-selected", "false");
+          const name = document.createElement("strong");
+          name.textContent = customer.name ?? "";
+          const contact = document.createElement("small");
+          contact.textContent = [customer.phone, customer.email].filter(Boolean).join(" · ");
+          row.append(name, contact);
+          row.addEventListener("click", () => selectCustomer(index));
           matches.append(row);
-        }
+        });
         matches.hidden = !customers.length;
-        customerStatus.textContent = customers.length ? "Select a customer to fill their details." : "No matching customers. Enter their details below.";
+        customerName.setAttribute("aria-expanded", String(customers.length > 0));
+        customerStatus.classList.toggle("desk-visually-hidden", customers.length > 0);
+        customerStatus.textContent = customers.length
+          ? `${customers.length} matching ${customers.length === 1 ? "customer" : "customers"}. Use the arrow keys and Enter to select.`
+          : "No matching customers. Enter their details below.";
       } catch {
         if (isCurrent()) customerStatus.textContent = "Customer search is unavailable. Enter their details below.";
+      } finally {
+        if (isCurrent()) customerLookup = undefined;
       }
     }, 250);
   });
