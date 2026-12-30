@@ -3,10 +3,11 @@ import OrderUtility from "../layouts/OrderUtility.astro";
 import { dispatchStaff } from "../server/commerce/dispatch";
 import { offlinePaymentModes } from "../server/commerce/offline-order";
 const actions = [
-  ["CLAIM", "Take this order"], ["CONFIRM_STOCK", "Confirm stock"], ["SCHEDULE", "Set pickup or delivery time"], ["PACKED", "Order packed"],
-  ["READY", "Ready for pickup"], ["DISPATCHED", "Sent out for delivery"], ["DELIVERED", "Handed to customer or driver"],
-  ["FAILED", "Pickup or delivery didn’t happen"], ["CUSTOMER_NOTIFIED", "Customer was contacted"],
-  ["RETURN_BOTTLES", "Customer returned bottles"], ["REFUND_REVIEW", "Record customer refund request"], ["CANCEL_FULFILMENT", "Cancel fulfilment"]
+  ["CONFIRM_STOCK", "Confirm stock"], ["SCHEDULE", "Set handover time"], ["PACKED", "Mark as packed"],
+  ["READY", "Mark ready for collection"], ["DISPATCHED", "Mark out for delivery"], ["DELIVERED", "Complete handover"],
+  ["FAILED", "Report missed handover"], ["CUSTOMER_NOTIFIED", "Record customer contact"],
+  ["RETRY_HANDOVER", "Reschedule handover"], ["RETURN_BOTTLES", "Record bottle return"],
+  ["REFUND_REVIEW", "Record refund request"], ["CANCEL_FULFILMENT", "Cancel fulfilment"]
 ];
 ---
 <OrderUtility title="Staff dispatch" class="dispatch-page" showHeading={false}>
@@ -132,9 +133,7 @@ const actions = [
             </div>
             <button id="dispatch-claim" class="desk-button desk-primary" type="button" hidden>Take this order</button>
             <form id="dispatch-form" method="post" hidden>
-              <label>Order update
-                <select name="action" required><option value="">Choose an action</option>{actions.filter(([value]) => value !== "CLAIM").map(([value,label]) => <option value={value}>{label}</option>)}</select>
-              </label>
+              <input type="hidden" name="action" />
               <fieldset id="dispatch-schedule" hidden>
                 <legend>Pickup or delivery schedule (India time)</legend>
                 <label>Date<input name="handoverDate" type="date" /></label>
@@ -147,12 +146,21 @@ const actions = [
                 </select>
               </label>
               <label id="dispatch-other" hidden>Briefly describe what happened<input name="other" maxlength="160" /></label>
-              <label id="dispatch-bottles" hidden>Number of bottles returned
-                <select name="bottles"><option value="">Choose a number</option>{Array.from({length:24}, (_, i) => <option value={i + 1}>{i + 1}</option>)}</select>
+              <label id="dispatch-bottles" hidden><span id="dispatch-bottle-label">Number of bottles returned</span>
+                <input name="bottles" type="number" min="1" step="1" inputmode="numeric" />
               </label>
               <p id="dispatch-action-note" hidden></p>
-              <button class="desk-button desk-primary" type="submit">Save update</button>
+              <div class="desk-action-buttons">
+                <button class="desk-button desk-primary" type="submit"></button>
+                <button class="desk-button desk-quiet" type="button" id="dispatch-reset-action" hidden>Back to next step</button>
+              </div>
             </form>
+            <details id="dispatch-more-actions" hidden>
+              <summary>More actions</summary>
+              <div class="desk-action-buttons">
+                {actions.map(([value, label]) => <button class="desk-button desk-quiet" type="button" data-order-action={value} hidden>{label}</button>)}
+              </div>
+            </details>
           </section>
 
           <div class="desk-records">
@@ -320,6 +328,8 @@ const actions = [
   .dispatch-page .desk-next { border: 1px solid #ddcba7; border-inline-start: 3px solid var(--honey-dark); border-radius: var(--radius-sm); background: #faf0dc; padding: .8rem; gap: .65rem; }
   #dispatch-action-hint { font-size: .875rem; color: var(--ink); margin-top: .2rem; }
   #dispatch-action-note { font-size: .875rem; color: var(--ink); }
+  .desk-action-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+  #dispatch-more-actions { border-top: 1px solid #ddcba7; }
   #dispatch-action-hint:empty { display: none; }
   .dispatch-page label { min-width: 0; font-size: .875rem; font-weight: 660; }
   .dispatch-page :is(input,select,textarea) { min-width: 0; font-size: 1rem; background: var(--desk-panel); }
@@ -448,12 +458,17 @@ const actions = [
   const listButton = select<HTMLButtonElement>("#dispatch-list");
   const items = select("#dispatch-list-items");
   const exceptions = select("#dispatch-exceptions");
-  const actionField = form.elements.namedItem("action") as HTMLSelectElement;
+  const actionField = form.elements.namedItem("action") as HTMLInputElement;
+  const moreActions = select<HTMLDetailsElement>("#dispatch-more-actions");
+  const extraActions = Array.from(moreActions.querySelectorAll<HTMLButtonElement>("[data-order-action]"));
+  const resetAction = select<HTMLButtonElement>("#dispatch-reset-action");
+  const actionLabel = (action: string) => extraActions.find(button => button.dataset.orderAction === action)?.textContent?.trim() ?? "";
+  let primaryAction = "";
   const reason = form.elements.namedItem("reason") as HTMLSelectElement;
   const handoverDate = form.elements.namedItem("handoverDate") as HTMLInputElement;
   const handoverTime = form.elements.namedItem("handoverTime") as HTMLInputElement;
   const other = form.elements.namedItem("other") as HTMLInputElement;
-  const bottles = form.elements.namedItem("bottles") as HTMLSelectElement;
+  const bottles = form.elements.namedItem("bottles") as HTMLInputElement;
   const newOrder = select<HTMLButtonElement>("#dispatch-new-order");
   const intake = select<HTMLDialogElement>("#dispatch-intake");
   const intakeForm = select<HTMLFormElement>("#dispatch-intake-form");
@@ -477,7 +492,7 @@ const actions = [
     .find(option => option.value === id)?.textContent?.trim() || id;
   const labels: Record<string, string> = {
     CLAIM:"Took this order", CONFIRM_STOCK:"Confirmed stock", SCHEDULE:"Set pickup or delivery time", PACKED:"Packed order",
-    READY:"Ready for pickup", DELIVERED:"Completed handover",
+    READY:"Ready for pickup", RETRY_HANDOVER:"Rescheduled handover", DELIVERED:"Completed handover",
     CUSTOMER_NOTIFIED:"Contacted customer",
     RETURN_BOTTLES:"Recorded returned bottles", REFUND_REVIEW:"Recorded customer refund request", CANCEL_FULFILMENT:"Cancelled fulfilment",
     CANCELLED:"Cancelled", WAITING:"To pack", OUT_FOR_DELIVERY:"Out for delivery", FAILED_DELIVERY:"Needs follow-up", DISPATCHED:"Out for delivery",
@@ -553,7 +568,7 @@ const actions = [
 
   function showFields() {
     const action = actionField.value;
-    handoverDate.required = handoverTime.required = action === "SCHEDULE";
+    handoverDate.required = handoverTime.required = ["SCHEDULE", "RETRY_HANDOVER"].includes(action);
     reason.required = action === "FAILED";
     other.required = reason.required && reason.value === "Other";
     bottles.required = action === "RETURN_BOTTLES";
@@ -561,13 +576,33 @@ const actions = [
     select("#dispatch-reason").hidden = !reason.required;
     select("#dispatch-other").hidden = !other.required;
     select("#dispatch-bottles").hidden = !bottles.required;
+    submit.textContent = action === "SCHEDULE" ? "Save handover time"
+      : action === "RETRY_HANDOVER" ? "Save new handover time" : actionLabel(action);
     const actionNote = select("#dispatch-action-note");
     actionNote.textContent = action === "CANCEL_FULFILMENT"
       ? "This stops fulfilment and moves the order out of the active queue. Payment stays as recorded."
       : action === "REFUND_REVIEW" ? "This records the request in Needs follow-up. The payment status updates after the refund is processed." : "";
     actionNote.hidden = !actionNote.textContent;
   }
-  actionField.addEventListener("change", showFields);
+  function chooseAction(action: string, focus = false) {
+    form.reset();
+    moreActions.open = false;
+    actionField.value = action;
+    form.hidden = !action;
+    resetAction.hidden = action === primaryAction;
+    showFields();
+    if (focus) {
+      const target = handoverDate.required ? handoverDate : reason.required ? reason : bottles.required ? bottles : submit;
+      if (action) target.focus();
+      else moreActions.querySelector("summary")?.focus();
+    }
+  }
+  for (const button of extraActions) {
+    button.addEventListener("click", () => {
+      if (!busy && !button.hidden) chooseAction(button.dataset.orderAction!, true);
+    });
+  }
+  resetAction.addEventListener("click", () => chooseAction(primaryAction, true));
   reason.addEventListener("change", showFields);
 
   function clearWork() {
@@ -635,7 +670,7 @@ const actions = [
 
   function setBusy(value: boolean) {
     busy = value;
-    for (const button of [openButton, listButton, submit, lockButton, claimButton, refundButton, newOrder, reorder, intakeClose, intakeSave]) button.disabled = value;
+    for (const button of [openButton, listButton, submit, lockButton, claimButton, refundButton, newOrder, reorder, intakeClose, intakeSave, resetAction, ...extraActions]) button.disabled = value;
   }
   async function runTask(pending: string, task: () => Promise<void>) {
     if (busy) return;
@@ -752,7 +787,7 @@ const actions = [
     orderItems?: { productId: string; packMl: number | null; quantity: number }[],
     payment?: { id: string | null; amount_paise: number; captured_at: number; method: string | null } | null,
     customerNotifiedAt?: number | null, refundReviewOpen?: boolean, razorpayPayment?: boolean,
-    body: string, updates?: { kind: string; actor: string; created_at: number }[]
+    bottleReturnQuantity?: number, body: string, updates?: { kind: string; actor: string; created_at: number }[]
   }) {
     activeReference = data.details.reference;
     const item = data.orderItems?.length === 1 ? data.orderItems[0] : undefined;
@@ -783,9 +818,10 @@ const actions = [
     const isMine = data.owner === signedInActor;
     const refundTools = Boolean(data.razorpayPayment && data.refundReviewOpen && data.details.payment !== "REFUNDED");
     select("#dispatch-refund-tools").hidden = !refundTools;
-    form.hidden = !isMine;
     claimButton.hidden = Boolean(data.owner);
-    const allowed = new Set(["CUSTOMER_NOTIFIED"]);
+    const allowed = new Set<string>();
+    const active = !["DELIVERED", "CANCELLED"].includes(fulfilmentStatus ?? "") && stage !== "DELIVERED";
+    if (active || data.refundReviewOpen) allowed.add("CUSTOMER_NOTIFIED");
     if ((capture || data.details.payment === "PARTIALLY_REFUNDED") && !data.refundReviewOpen) allowed.add("REFUND_REVIEW");
     if (stage === "FAILED" && data.customerNotifiedAt && fulfilmentStatus === "FAILED_DELIVERY") allowed.add("CANCEL_FULFILMENT");
     if (capture && data.receivedBy && data.details.fulfilment === "REQUESTED") allowed.add("CONFIRM_STOCK");
@@ -796,10 +832,8 @@ const actions = [
       allowed.add("DELIVERED");
       allowed.add("FAILED");
     }
-    if (capture && delivery && stage === "DELIVERED") allowed.add("RETURN_BOTTLES");
-    for (const option of actionField.options) {
-      if (option.value) option.hidden = option.disabled = !allowed.has(option.value);
-    }
+    if (capture && data.bottleReturnQuantity) allowed.add("RETURN_BOTTLES");
+    if (capture && stage === "FAILED" && data.customerNotifiedAt && !data.refundReviewOpen) allowed.add("RETRY_HANDOVER");
     const next = refundTools
       ? { action: "", hint: "Open Razorpay Payments and find the payment reference below. After issuing the refund, check its status here." }
       : !data.owner ? { action: "", hint: "Take this order so the team knows who’s handling it." }
@@ -814,13 +848,26 @@ const actions = [
       : allowed.has("DISPATCHED") ? { action: "DISPATCHED", hint: "Send the order to the address above. Mark it out for delivery when the driver leaves." }
       : allowed.has("READY") ? { action: "READY", hint: "Mark the order ready when it can be collected, then contact the customer." }
       : allowed.has("DELIVERED") ? { action: "DELIVERED", hint: "Mark the handover complete once the customer or driver has received the order." }
-      : stage === "DELIVERED" ? { action: "", hint: "Handover complete. Record any returned bottles below if applicable." }
-      : stage === "FAILED" ? { action: "", hint: data.customerNotifiedAt
-        ? "Customer contacted. Record a refund request or cancel fulfilment based on what you agreed."
-        : "Contact the customer to agree on the next step, then record that you contacted them." }
+      : stage === "DELIVERED" ? { action: "", hint: "Handover complete." }
+      : stage === "FAILED" ? {
+        action: allowed.has("RETRY_HANDOVER") ? "RETRY_HANDOVER" : data.customerNotifiedAt ? "" : "CUSTOMER_NOTIFIED",
+        hint: data.customerNotifiedAt
+          ? "Set a new time if the customer wants to try again. Refund and cancellation are under More actions."
+          : "Contact the customer to agree on the next step, then record the contact here."
+      }
       : { action: "", hint: "" };
-    actionField.value = next.action;
-    showFields();
+    primaryAction = isMine ? next.action : "";
+    moreActions.open = false;
+    for (const button of extraActions) {
+      const action = button.dataset.orderAction!;
+      button.hidden = !isMine || action === primaryAction || !allowed.has(action)
+        || Boolean(data.refundReviewOpen && !["CUSTOMER_NOTIFIED", "CANCEL_FULFILMENT"].includes(action));
+    }
+    moreActions.hidden = extraActions.every(button => button.hidden);
+    bottles.min = bottles.max = String(data.bottleReturnQuantity ?? 1);
+    select("#dispatch-bottle-label").textContent = data.bottleReturnQuantity
+      ? `Number of bottles returned (all ${data.bottleReturnQuantity} required for credit)` : "Number of bottles returned";
+    chooseAction(primaryAction);
     select("#dispatch-action-hint").textContent = next.hint;
     select("#dispatch-name").textContent = data.customerName ?? "Not provided";
     select("#dispatch-email").textContent = data.customerEmail ?? "Not provided";
@@ -1099,14 +1146,15 @@ const actions = [
     event.preventDefault();
     const action = actionField.value;
     if (!activeReference || !action) return;
-    const note = action === "SCHEDULE" ? `${handoverDate.value} ${handoverTime.value}`
+    const note = ["SCHEDULE", "RETRY_HANDOVER"].includes(action) ? `${handoverDate.value} ${handoverTime.value}`
       : action === "FAILED" ? (reason.value === "Other" ? other.value.trim() : reason.value)
       : action === "RETURN_BOTTLES" ? bottles.value : "";
     void updateOrder(action, note);
   });
 
   async function updateOrder(action: string, note = "") {
-    if (!activeReference) return;
+    if (!activeReference || busy) return;
+    let saved = false;
     await runTask(action === "CLAIM" ? "Taking the order…" : "Saving the update…", async () => {
       renderOrder(await send({ reference: activeReference, action, note }));
       await loadQueue().catch(() => {});
@@ -1117,8 +1165,12 @@ const actions = [
       report(action === "CLAIM" ? "Order assigned to you."
         : action === "REFUND_REVIEW" ? "Refund request recorded."
         : action === "CANCEL_FULFILMENT" ? "Fulfilment cancelled." : "Order updated.");
-      if (action === "CLAIM") actionField.focus();
+      saved = true;
     });
+    if (saved) {
+      const target = form.hidden ? select("#dispatch-order") : handoverDate.required ? handoverDate : submit;
+      target.focus();
+    }
   }
 
   refundButton.addEventListener("click", () => {

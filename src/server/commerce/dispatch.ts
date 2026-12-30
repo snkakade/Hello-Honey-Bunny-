@@ -234,6 +234,7 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
   if (previous) return previous.result;
   const now = nowSeconds();
   let change;
+  let retrySchedule: { day: string; timestamp: number } | undefined;
   const beforeChange = [];
   if (action === "CLAIM") {
     if (order.owner) return order.owner === actor ? "Applied" : "Assigned to another staff member.";
@@ -241,6 +242,9 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
       actor, now, now, order.id);
   } else {
     if (order.owner !== actor) return "Choose Take this order before making updates.";
+    if (order.refund_review_open && (action === "SCHEDULE" || action === "CONFIRM_STOCK" || (Object.hasOwn(stages, action) && action !== "FAILED"))) {
+      return "Resolve the refund review before continuing fulfilment.";
+    }
     if (action === "CUSTOMER_NOTIFIED") {
       change = statement(db, `UPDATE fulfilment_work SET customer_notified_at=?,updated_at=CASE
         WHEN EXISTS(SELECT 1 FROM orders WHERE id=fulfilment_work.order_id AND fulfilment_status IN ('DELIVERED','CANCELLED'))
@@ -257,12 +261,19 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
       change = statement(db, `UPDATE orders SET fulfilment_status='CONFIRMED' WHERE id=? AND fulfilment_status='REQUESTED'
         AND payment_status='CAPTURED' AND EXISTS (SELECT 1 FROM fulfilment_work WHERE order_id=? AND owner=?)
         AND EXISTS (SELECT 1 FROM checkout_stock_holds WHERE quote_id=orders.quote_id)`, order.id, order.id, actor);
-    } else if (action === "SCHEDULE") {
+    } else if (action === "SCHEDULE" || action === "RETRY_HANDOVER") {
       const [day,time] = note.trim().split(" ");
       const timestamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(note.trim()) ? Date.parse(`${day}T${time}:00+05:30`) / 1000 : NaN;
       if (!Number.isSafeInteger(timestamp) || timestamp <= now ||
         new Date((timestamp + 19800) * 1000).toISOString().slice(0,16) !== `${day}T${time}`) return "Choose a handover date and time in the future.";
-      change = statement(db,`UPDATE checkout_requests SET service_date=?,handover_at=?
+      if (action === "RETRY_HANDOVER") {
+        retrySchedule = { day, timestamp };
+        change = statement(db, `UPDATE orders SET fulfilment_status='CONFIRMED'
+          WHERE id=? AND fulfilment_status='FAILED_DELIVERY' AND payment_status='CAPTURED'
+          AND EXISTS (SELECT 1 FROM fulfilment_work WHERE order_id=orders.id AND owner=? AND stage='FAILED' AND customer_notified_at IS NOT NULL)
+          AND EXISTS (SELECT 1 FROM checkout_requests WHERE quote_id=orders.quote_id)
+          AND NOT EXISTS (SELECT 1 FROM fulfilment_exceptions WHERE reference=orders.id AND kind='Refund review' AND state='OPEN')`, order.id, actor);
+      } else change = statement(db,`UPDATE checkout_requests SET service_date=?,handover_at=?
         WHERE quote_id=(SELECT o.quote_id FROM orders o JOIN fulfilment_work w ON w.order_id=o.id
         WHERE o.id=? AND o.payment_status='CAPTURED' AND o.fulfilment_status='CONFIRMED' AND w.owner=?
         AND w.stage IN ('WAITING','PACKED'))`,day,timestamp,order.id,actor);
@@ -296,10 +307,11 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
         (["READY","DISPATCHED"].includes(action) && !order.handover_at) ||
         (action === "READY" && order.method === "delivery") || (action === "DISPATCHED" && order.method !== "delivery") ||
         (action === "FAILED" && note.trim().length < 3)) return "This action is unavailable for the order’s current state.";
-      change = statement(db, `UPDATE fulfilment_work SET stage=?,updated_at=?,note=?
+      change = statement(db, `UPDATE fulfilment_work SET stage=?,updated_at=?,note=?,
+        customer_notified_at=CASE WHEN ?='FAILED' THEN NULL ELSE customer_notified_at END
         WHERE order_id=? AND owner=? AND stage=? AND EXISTS(SELECT 1 FROM orders WHERE id=? AND payment_status='CAPTURED'
         AND fulfilment_status IN ('CONFIRMED','OUT_FOR_DELIVERY'))`,
-        transition.stage, now, note, order.id, actor, order.stage, order.id);
+        transition.stage, now, note, transition.stage, order.id, actor, order.stage, order.id);
     }
   }
   const transition = stages[action];
@@ -310,12 +322,22 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
       actionId, order.id, action, actor),
     ...(transition ? [statement(db, `UPDATE orders SET fulfilment_status=? WHERE id=?
       AND payment_status='CAPTURED' AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, transition.status, order.id, actionId)] : []),
+    ...(retrySchedule ? [
+      statement(db, `UPDATE checkout_requests SET service_date=?,handover_at=? WHERE id=?
+        AND EXISTS (SELECT 1 FROM dispatch_actions WHERE action_id=?)`, retrySchedule.day, retrySchedule.timestamp, order.request_id, actionId),
+      statement(db, `UPDATE fulfilment_work SET stage='PACKED',updated_at=?,note=NULL,customer_notified_at=NULL
+        WHERE order_id=? AND EXISTS (SELECT 1 FROM dispatch_actions WHERE action_id=?)`, now, order.id, actionId),
+      statement(db, `UPDATE fulfilment_exceptions SET state='RESOLVED' WHERE reference=? AND kind='Failed handover'
+        AND EXISTS (SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)
+    ] : []),
     ...(action === "CONFIRM_STOCK" ? [statement(db, `UPDATE fulfilment_work SET updated_at=?
       WHERE order_id=? AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, now, order.id, actionId),
       statement(db, `UPDATE fulfilment_exceptions SET state='RESOLVED'
       WHERE reference=? AND kind='Paid order needs stock review' AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)] : []),
-    ...(action === "FAILED" ? [statement(db, `INSERT OR IGNORE INTO fulfilment_exceptions(reference,kind)
-      SELECT ?,'Failed handover' WHERE EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)] : []),
+    ...(action === "FAILED" ? [statement(db, `INSERT INTO fulfilment_exceptions(reference,kind,state,created_at)
+      SELECT ?,'Failed handover','OPEN',? WHERE EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)
+      ON CONFLICT(reference) DO UPDATE SET kind=excluded.kind,state=excluded.state,created_at=excluded.created_at
+      WHERE fulfilment_exceptions.state='RESOLVED'`, order.id, now, actionId)] : []),
     ...(action === "CANCEL_FULFILMENT" ? [
       statement(db, `UPDATE fulfilment_work SET stage='STOPPED',updated_at=? WHERE order_id=?
         AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, now, order.id, actionId),
@@ -323,7 +345,7 @@ export async function applyDispatchAction(db: CommerceDb, reference: string, act
         AND EXISTS(SELECT 1 FROM dispatch_actions WHERE action_id=?)`, order.id, actionId)
     ] : []),
     syncJob(db, "order", order.id),
-    ...(["REFUND_REVIEW", "CANCEL_FULFILMENT"].includes(action) ? [syncDispatchException(db, order.id)] : []),
+    ...(["FAILED", "REFUND_REVIEW", "CANCEL_FULFILMENT", "RETRY_HANDOVER"].includes(action) ? [syncDispatchException(db, order.id)] : []),
     ...(action === "RETURN_BOTTLES" ? [statement(db, `INSERT OR IGNORE INTO sync_jobs(id,entity_type,entity_id,next_attempt_at)
       SELECT 'bottle_credit:'||order_id,'bottle_credit',order_id,? FROM bottle_credits WHERE order_id=?`, now, order.id)] : [])
   ]);

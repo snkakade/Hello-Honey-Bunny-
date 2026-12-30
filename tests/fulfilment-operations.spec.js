@@ -102,6 +102,35 @@ test("a delivery credit and manual stock allocation both survive repeated operat
   sqlite.close();
 });
 
+test("a missed handover can be rescheduled with its original payment after customer contact", async () => {
+  const fixture = database();
+  const { sqlite, db } = fixture;
+  checkout(fixture, "delivery");
+  fixture.insert("INSERT INTO payments(id,order_id,amount_paise,captured_at) VALUES ('pay_fixture','order-fixture',31300,1)");
+  const apply = (action, note = "") => applyDispatchAction(db, "request-fixture", action, "SK", note);
+  try {
+    for (const action of ["CLAIM", "CUSTOMER_NOTIFIED", "PACKED", "DISPATCHED"]) {
+      expect(await apply(action)).toBe("Applied");
+    }
+    const schedule = new Date(Date.now() + 86400000 + 19800000).toISOString().slice(0, 16).replace("T", " ");
+    expect(await apply("FAILED", "Customer unavailable")).toBe("Applied");
+    expect(await apply("RETRY_HANDOVER", schedule)).not.toBe("Applied");
+    expect(await apply("CUSTOMER_NOTIFIED")).toBe("Applied");
+    expect(await apply("RETRY_HANDOVER", schedule)).toBe("Applied");
+    expect(await dispatchOrder(db, "request-fixture")).toMatchObject({
+      fulfilment_status: "CONFIRMED", stage: "PACKED", payment_status: "CAPTURED",
+      service_date: schedule.slice(0, 10), customer_notified_at: null
+    });
+    expect(sqlite.prepare("SELECT state FROM fulfilment_exceptions").get().state).toBe("RESOLVED");
+    expect(sqlite.prepare("SELECT count(*) AS count FROM payments").get().count).toBe(1);
+    expect(await apply("DISPATCHED")).toBe("Applied");
+    expect(await apply("FAILED", "Customer unavailable")).toBe("Applied");
+    expect(sqlite.prepare("SELECT state FROM fulfilment_exceptions").get().state).toBe("OPEN");
+  } finally {
+    sqlite.close();
+  }
+});
+
 test("a contacted failed order can enter refund review and stop fulfilment", async () => {
   const fixture = database();
   const { sqlite, db, insert } = fixture;
@@ -193,7 +222,7 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
   await page.getByLabel("Your name").selectOption("MW");
   await page.getByLabel("Staff access key").fill(key);
   await page.getByRole("button", { name: "Unlock order desk" }).click();
-  await expect(page.getByLabel("Order update")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark as packed", exact: true })).toBeVisible();
   await expect(page.locator("#dispatch-name")).toHaveText("Fixture Buyer");
   await expect(page.locator("#dispatch-order-items")).toHaveText("1 × Fresh goat milk · 500 ml");
   await expect(page.locator("#dispatch-total")).toHaveText("₹265");
@@ -208,15 +237,16 @@ test("staff and customer pages stay readable across checkout viewport sizes",asy
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
-  await page.getByLabel("Order update").selectOption("SCHEDULE");
+  await page.getByText("More actions", { exact: true }).click();
+  await page.getByRole("button", { name: "Set handover time" }).click();
   await expect(page.getByLabel("Date", { exact: true })).toBeVisible();
   await page.getByLabel("Date", { exact: true }).fill("2030-01-02");
   await page.getByLabel("Time", { exact: true }).fill("15:30");
-  await page.getByRole("button", { name: "Save update" }).click();
+  await page.getByRole("button", { name: "Save handover time" }).click();
   await expect(page.locator("#dispatch-history li")).toHaveAttribute("data-tone", "schedule");
   await expect(page.locator("#dispatch-history")).toContainText(/Set pickup or delivery time.*MW · .+2030/);
   await page.reload();
-  await expect(page.getByLabel("Order update")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark as packed", exact: true })).toBeVisible();
   await expect(page.getByLabel("Staff access key")).toBeHidden();
   await page.getByRole("button", { name: "Lock desk" }).click();
   await expect(page.getByLabel("Staff access key")).toBeVisible();
@@ -250,11 +280,11 @@ test("mobile staff can filter the queue, claim an order and return to the queue"
   await page.getByRole("button", { name: /1 × 1 litre/ }).click();
   await expect(page.getByRole("heading", { name: "Delivery order" })).toBeFocused();
   await expect(page.getByRole("heading", { name: "Paid orders" })).toBeHidden();
-  await expect(page.getByLabel("Order update")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Mark as packed", exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Take this order" }).click();
-  await expect(page.getByLabel("Order update")).toBeFocused();
+  await expect(page.getByRole("button", { name: "Mark as packed", exact: true })).toBeFocused();
   await expect(page.locator("#dispatch-owner")).toHaveText("Shrey Kakade");
-  await expect(page.locator('option[value="READY"]')).toHaveAttribute("disabled", "");
+  await expect(page.getByRole("button", { name: "Mark ready for collection" })).toBeHidden();
   await page.getByRole("button", { name: /All orders/ }).click();
   await page.getByRole("button", { name: "My orders (1)" }).click();
   await expect(page.locator("#dispatch-list-items li")).toHaveCount(1);
@@ -290,27 +320,26 @@ test("dispatch guides packing, delivery and handover, then freezes the timer", a
     } });
   });
   await page.goto("/staff-dispatch#fixture-delivery");
-  const update = page.getByLabel("Order update");
-  const save = page.getByRole("button", { name: "Save update" });
+  const next = page.locator("#dispatch-form button[type=submit]");
   const elapsed = page.locator("#dispatch-elapsed");
   await expect(page.getByRole("heading", { name: "What to pack" })).toBeVisible();
-  await expect(update).toHaveValue("PACKED");
+  await expect(next).toHaveText("Mark as packed");
   await expect(elapsed).toHaveText("01:00:00");
   await page.clock.runFor(2000);
   await expect(elapsed).toHaveText(/01:00:0[2-9]/);
-  await save.click();
+  await next.click();
   await expect(page.getByRole("heading", { name: "Where to deliver" })).toBeVisible();
   await expect(page.locator("#dispatch-destination")).toHaveText("Fixture delivery address");
   await page.getByText("Packed items", { exact: true }).click();
   await expect(page.locator("#dispatch-order-items")).toBeVisible();
-  await expect(update).toHaveValue("SCHEDULE");
+  await expect(next).toHaveText("Save handover time");
   await page.getByLabel("Date", { exact: true }).fill("2030-01-02");
   await page.getByLabel("Time", { exact: true }).fill("15:30");
-  await save.click();
-  await expect(update).toHaveValue("DISPATCHED");
-  await save.click();
-  await expect(update).toHaveValue("DELIVERED");
-  await save.click();
+  await next.click();
+  await expect(next).toHaveText("Mark out for delivery");
+  await next.click();
+  await expect(next).toHaveText("Complete handover");
+  await next.click();
   await expect(page.locator("#dispatch-timer-label")).toHaveText("Time to handover");
   await page.clock.runFor(5000);
   await expect(elapsed).toHaveText("01:00:00");
