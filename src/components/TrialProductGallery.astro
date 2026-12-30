@@ -1,0 +1,183 @@
+---
+import { Image, Picture } from "astro:assets";
+import packPhoto from "../assets/images/trial-milk-packs.webp";
+import pourPhoto from "../assets/images/trial-milk-pour.webp";
+import handlingPhoto from "../assets/images/trial-milk-handling.webp";
+import comparisonPhoto from "../assets/images/trial-milk-comparison.webp";
+
+const slides = [
+  { title: "Pack sizes", image: packPhoto, alt: "Two bottles of fresh goat milk with Hello Honey Bunny labels" },
+  { title: "Milk & storage", image: pourPhoto, alt: "Goat milk poured from a glass bottle. Keep your milk refrigerated and follow the batch guidance." },
+  { title: "Five order checks", image: handlingPhoto, alt: "Capped milk bottle illustrating order checks for stock, pack and quantity, total, fulfilment and timing." },
+  { title: "Goat vs cow", image: comparisonPhoto, alt: "Goat and cow milk side by side. Both contain protein, calcium and lactose." }
+];
+const imageSizes = "(max-width: 739px) calc(100vw - 24px), (max-width: 999px) 52vw, (max-width: 1310px) 57vw, 735px";
+---
+<section class="trial-gallery" aria-label="Goat milk product gallery" data-trial-gallery>
+  <div class="gallery-frame">
+    <div class="gallery-track" data-gallery-track tabindex="0" role="group" aria-label="Swipe or use arrow keys to browse product images">
+      {slides.map((slide, index) => (
+        <figure class="gallery-slide" id={`trial-gallery-${index + 1}`}>
+          {index === 0
+            ? <Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 420, 560, 800, 1100]} sizes={imageSizes} alt={slide.alt} fetchpriority={index === 0 ? "high" : "low"} loading={index === 0 ? "eager" : "lazy"} decoding="async" />
+            : <>
+                <template data-gallery-image><Picture src={slide.image} formats={["avif"]} fallbackFormat="webp" widths={[360, 420, 560, 800, 1100]} sizes={imageSizes} alt={slide.alt} fetchpriority={index === 0 ? "high" : "low"} loading={index === 0 ? "eager" : "lazy"} decoding="async" /></template>
+                <noscript><img src={slide.image.src} width={slide.image.width} height={slide.image.height} alt={slide.alt} loading="lazy" /></noscript>
+              </>}
+        </figure>
+      ))}
+    </div>
+    <div class="gallery-arrows" data-gallery-arrows hidden>
+      <button type="button" aria-label="Previous product image">‹</button>
+      <button type="button" aria-label="Next product image">›</button>
+    </div>
+  </div>
+
+  <ul class="gallery-thumbnails" aria-label="Choose a product image">
+    {slides.map((slide, index) => (
+      <li>
+        <a href={`#trial-gallery-${index + 1}`} aria-label={slide.title} aria-current={index === 0 ? "true" : undefined}>
+          <Image src={slide.image} width={192} height={144} widths={[128, 192, 384]} sizes="(max-width: 739px) 44px, (max-width: 1310px) 14vw, 180px" format="webp" alt="" loading="lazy" />
+        </a>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<script>
+  const gallery = document.querySelector<HTMLElement>("[data-trial-gallery]");
+  const track = gallery?.querySelector<HTMLElement>("[data-gallery-track]");
+  const arrows = gallery?.querySelector<HTMLElement>("[data-gallery-arrows]");
+  if (gallery && track && arrows) {
+    const thumbnails = [...gallery.querySelectorAll<HTMLAnchorElement>(".gallery-thumbnails a")];
+    const [previous, next] = [...arrows.querySelectorAll("button")];
+    const slides = [...track.querySelectorAll<HTMLElement>(".gallery-slide")];
+    const loadSlide = (slide?: HTMLElement) => {
+      const image = slide?.querySelector<HTMLTemplateElement>("[data-gallery-image]");
+      if (image) image.replaceWith(image.content.cloneNode(true));
+    };
+    const visibleSlides = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting) {
+          loadSlide(target as HTMLElement);
+          visibleSlides.unobserve(target);
+        }
+      }
+    }, { root: track, threshold: .01 });
+    slides.slice(1).forEach(slide => visibleSlides.observe(slide));
+    const activeIndex = () => Math.round(track.scrollLeft / track.clientWidth);
+    let current = 0;
+    const syncControls = () => {
+      const active = activeIndex();
+      if (active !== current && thumbnails[active]) {
+        current = active;
+        Reflect.get(window, "hhbTrack")?.("gallery_image_view", {
+          placement: "trial_gallery", gallery_image: thumbnails[active].getAttribute("aria-label"), image_position: active + 1
+        });
+      }
+      thumbnails.forEach((thumbnail, index) => {
+        if (index === active) thumbnail.setAttribute("aria-current", "true");
+        else thumbnail.removeAttribute("aria-current");
+      });
+    };
+
+    const select = (index: number) => {
+      const target = (index + thumbnails.length) % thumbnails.length;
+      loadSlide(slides[target]);
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      track.scrollTo({ left: target * track.clientWidth, behavior: reduceMotion ? "instant" : "smooth" });
+    };
+
+    thumbnails.forEach((thumbnail, index) => thumbnail.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      select(index);
+    }));
+    previous.addEventListener("click", () => select(activeIndex() - 1));
+    next.addEventListener("click", () => select(activeIndex() + 1));
+    track.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      select(activeIndex() + (event.key === "ArrowLeft" ? -1 : 1));
+    });
+    track.addEventListener("scroll", syncControls, { passive: true });
+    syncControls();
+    arrows.hidden = false;
+  }
+</script>
+
+<style>
+  .trial-gallery { min-width: 0; }
+  .gallery-frame { position: relative; }
+  .gallery-track {
+    display: flex;
+    overflow-x: auto;
+    background: var(--cream);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .gallery-track::-webkit-scrollbar { display: none; }
+  .gallery-slide { position: relative; flex: 0 0 100%; min-width: 0; margin: 0; scroll-snap-align: start; }
+  .gallery-slide img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+  .gallery-arrows { position: absolute; inset: 50% .55rem auto; display: flex; justify-content: space-between; pointer-events: none; transform: translateY(-50%); }
+  .gallery-arrows[hidden] { display: none; }
+  .gallery-arrows button {
+    position: relative;
+    isolation: isolate;
+    width: 44px;
+    height: 44px;
+    padding: 0 0 .2rem;
+    color: var(--forest);
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    font-size: 1.7rem;
+    line-height: 1;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .gallery-arrows button::before {
+    position: absolute;
+    z-index: -1;
+    inset: 4px;
+    background: var(--milk);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    content: "";
+  }
+
+  .gallery-thumbnails {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: .5rem;
+    margin: .5rem -.25rem 0;
+    padding: .25rem;
+    list-style: none;
+  }
+
+  .gallery-thumbnails a {
+    display: grid;
+    height: 100%;
+    padding: .25rem;
+    color: var(--forest);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+  }
+
+  .gallery-thumbnails a[aria-current="true"] { background: var(--cream); border-color: var(--forest); }
+  .gallery-thumbnails a:focus-visible { outline-offset: 1px; }
+  .gallery-thumbnails img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--radius-sm) / 2); }
+  @media (max-width: 739px) {
+    .gallery-track { border-radius: var(--radius-sm); }
+    .gallery-thumbnails { grid-auto-columns: 44px; justify-content: center; gap: 0; margin: 0 0 -.35rem; padding: 0; }
+    .gallery-thumbnails a { position: relative; min-height: 44px; place-items: center; padding: 0; border: 0; }
+    .gallery-thumbnails a[aria-current="true"] { background: transparent; }
+    .gallery-thumbnails a::before { width: 8px; height: 8px; border: 1px solid var(--forest); border-radius: 50%; content: ""; }
+    .gallery-thumbnails a[aria-current="true"]::before { background: var(--forest); }
+    .gallery-thumbnails img { display: none; }
+  }
+</style>

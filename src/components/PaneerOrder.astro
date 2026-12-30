@@ -1,0 +1,137 @@
+---
+import { site, whatsappUrl } from "../config/site";
+import type { Product } from "../data/products";
+
+interface Props { product: Product }
+const { product } = Astro.props;
+const fallback = whatsappUrl("Hello, I’d like to request goat milk paneer from your website. Please confirm the available pack sizes, price and delivery or pickup options.");
+---
+<section class="paneer-order-card" id="paneer-order" aria-labelledby="paneer-order-title" tabindex="-1">
+  <h2 id="paneer-order-title">Order goat milk paneer</h2>
+  <form id="paneer-order-form" data-product-id={product.id} data-collection-area={site.collectionArea} hidden>
+    <fieldset>
+      <legend>Preferred pack size</legend>
+      <div class="paneer-packs">
+        {product.indicativePackSizes.map((size, index) => (
+          <label><input type="radio" name="pack" value={size} checked={index === 0} required /> <strong>{size}</strong></label>
+        ))}
+      </div>
+    </fieldset>
+    <div class="paneer-order-options">
+      <div>
+        <label for="paneer-fulfilment">How would you like it?</label>
+        <div class="paneer-select">
+          <select id="paneer-fulfilment" name="fulfilment">
+            <option value="delivery">Deliver to me</option>
+            <option value="pickup">Pick it up in Baner</option>
+            <option value="courier">My own Porter</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label for="paneer-quantity">Quantity</label>
+        <input id="paneer-quantity" name="quantity" type="number" inputmode="numeric" min="1" max={site.maxRequestQuantity} step="1" value="1" required />
+      </div>
+    </div>
+    <div id="paneer-delivery-fields">
+      <label for="paneer-pin">Delivery PIN code</label>
+      <input id="paneer-pin" name="pin" type="text" inputmode="numeric" autocomplete="postal-code" placeholder="e.g. 411038" maxlength="6" pattern="[1-9][0-9]{5}" aria-describedby="paneer-delivery-fee" required />
+      <p id="paneer-delivery-fee" class="paneer-order-note" role="status" hidden></p>
+    </div>
+    <p id="paneer-collection" class="paneer-order-note" hidden></p>
+    <button class="button button-accent" type="submit" data-analytics-location="paneer_order" data-analytics-label="Continue on WhatsApp">Continue on WhatsApp <span aria-hidden="true">↗</span></button>
+  </form>
+  <a class="button button-accent" href={fallback} data-paneer-fallback data-analytics-location="paneer_order_fallback" data-analytics-label="Ask about goat milk paneer on WhatsApp">Ask on WhatsApp <span aria-hidden="true">↗</span></a>
+  <p class="paneer-order-note">Pack sizes, availability and final price are confirmed on WhatsApp.</p>
+</section>
+
+<script>
+  import { formatTrialPrice } from "../data/trial";
+  import { isFulfilmentMethod } from "../data/checkout-fulfilment";
+  import { enquiryReference } from "../scripts/enquiry-reference";
+  import { whatsappUrl } from "../config/site";
+  import { bindDeliveryEstimate } from "../scripts/delivery-estimate";
+
+  const form = document.querySelector<HTMLFormElement>("#paneer-order-form");
+  const method = document.querySelector<HTMLSelectElement>("#paneer-fulfilment");
+  const pin = document.querySelector<HTMLInputElement>("#paneer-pin");
+  const delivery = document.querySelector<HTMLElement>("#paneer-delivery-fields");
+  const collection = document.querySelector<HTMLElement>("#paneer-collection");
+  const quote = document.querySelector<HTMLElement>("#paneer-delivery-fee");
+  const fallback = document.querySelector<HTMLAnchorElement>("[data-paneer-fallback]");
+
+  if (form && method && pin && delivery && collection && quote && fallback) {
+    const placement = "paneer_order";
+    const area = form.dataset.collectionArea;
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const validPin = (value: string) => /^[1-9][0-9]{5}$/.test(value);
+    let revision = 0;
+    let fee: number | null = null;
+    const estimate = bindDeliveryEstimate(quote, value => { fee = value; }, validPin, placement);
+    const syncDelivery = async () => {
+      const wantsDelivery = method.value === "delivery";
+      delivery.hidden = !wantsDelivery;
+      pin.disabled = !wantsDelivery;
+      collection.hidden = wantsDelivery;
+      collection.textContent = method.value === "courier" ? `Collection in ${area}. Pay Porter separately.` : `Arrange collection in ${area}.`;
+      const current = ++revision;
+      submit.disabled = wantsDelivery && validPin(pin.value);
+      await estimate(wantsDelivery ? pin.value : "");
+      if (current === revision) submit.disabled = false;
+    };
+    method.addEventListener("change", syncDelivery);
+    pin.addEventListener("input", syncDelivery);
+    window.addEventListener("pageshow", syncDelivery);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (submit.disabled || !form.reportValidity() || !isFulfilmentMethod(method.value)) return;
+      const data = new FormData(form);
+      const pack = String(data.get("pack"));
+      const quantity = Number(data.get("quantity"));
+      const isDelivery = method.value === "delivery";
+      const isCourier = method.value === "courier";
+      const fulfilment = isDelivery ? "Home delivery" : isCourier ? "Customer-booked Porter" : "Customer pickup";
+      const message = [
+        "*New website order request*", `*Reference:* ${enquiryReference()}`, "", "*Product:* Goat milk paneer", `*Preferred pack:* ${pack}`, `*Quantity:* ${quantity}`,
+        `*Fulfilment:* ${fulfilment}`,
+        isDelivery ? `*Delivery PIN:* ${pin.value}` : `*Collection area:* ${area}`,
+        ...(isDelivery && fee !== null ? [`*Estimated delivery fee:* ${formatTrialPrice(fee)}`] : []),
+        ...(isCourier ? ["*Porter fee:* Customer pays Porter directly"] : []),
+        "", "Please confirm availability, the final price and the handover time."
+      ].join("\n");
+      const intent = {
+        placement, product_id: form.dataset.productId, pack_size: pack, quantity, contact_method: "whatsapp",
+        shipping_tier: method.value, quote_result: isDelivery ? fee === null ? "manual_confirmation" : "estimated" : "not_applicable"
+      };
+      const track = Reflect.get(window, "hhbTrack");
+      track?.("whatsapp_click", { ...intent, destination_hostname: "wa.me" });
+      track?.("order_enquiry_handoff", intent);
+      window.location.assign(whatsappUrl(message));
+    });
+    syncDelivery();
+    form.hidden = false;
+    fallback.hidden = true;
+  }
+</script>
+
+<style>
+  .paneer-order-card { padding: clamp(.95rem, 1.4vw, 1.3rem); color: var(--milk); background: var(--forest); border-radius: var(--radius-md); font-size: .875rem; line-height: 1.45; }
+  h2 { margin-bottom: .8rem; color: var(--milk); font-size: 1.65rem; line-height: 1.15; text-wrap: initial; }
+  fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
+  legend, label:not(.paneer-packs label) { display: block; margin-bottom: .35rem; font-weight: 650; }
+  .paneer-packs, .paneer-order-options { display: grid; gap: .5rem; }
+  .paneer-packs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .paneer-packs label { display: flex; align-items: center; gap: .45rem; min-height: 54px; padding: .55rem .7rem; border: 1px solid rgba(255, 250, 240, .45); border-radius: var(--radius-sm); cursor: pointer; }
+  .paneer-packs label:has(:checked) { color: var(--forest-deep); background: var(--milk); border-color: var(--milk); }
+  .paneer-packs input { margin: 0; accent-color: var(--forest); }
+  .paneer-order-options { grid-template-columns: minmax(0, 1.8fr) minmax(5rem, 1fr); margin-block: .8rem; }
+  select, input:not([type="radio"]) { width: 100%; min-width: 0; min-height: 46px; padding: .55rem .65rem; background: var(--milk); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; font-size: 1rem; }
+  .paneer-select { position: relative; }
+  .paneer-select select { appearance: none; padding-inline-end: 1.75rem; }
+  .paneer-select::after { position: absolute; top: calc(50% - .3rem); inset-inline-end: .8rem; width: .45rem; height: .45rem; border: solid var(--forest); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; content: ""; }
+  input::placeholder { color: var(--muted); }
+  .paneer-order-card .button { width: 100%; min-height: 46px; margin-top: .75rem; }
+  .paneer-order-card .button[hidden] { display: none; }
+  .paneer-order-note { margin: .6rem 0 0; font-size: .8125rem; }
+  @media (max-width: 739px) { .paneer-order-card { border-radius: var(--radius-sm); } }
+</style>

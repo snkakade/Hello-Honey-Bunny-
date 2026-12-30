@@ -1,0 +1,162 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Breadcrumbs from "../components/Breadcrumbs.astro";
+import FaqAccordion from "../components/FaqAccordion.astro";
+import DairyProductHero from "../components/DairyProductHero.astro";
+import "../styles/dairy-product-page.css";
+import TrialRequestBuilder from "../components/TrialRequestBuilder.astro";
+import packPhoto from "../assets/images/trial-milk-packs.webp";
+import { getProduct } from "../data/products";
+import { goatMilkLactoseFaq } from "../data/faqs";
+import { trialPacks } from "../data/trial";
+import { breadcrumbSchema } from "../utils/schema";
+import { site, withBase } from "../config/site";
+
+const packPrices = trialPacks.map(({ size, price }) => `${size} for ₹${price}`).join(" and ");
+const faqs = [
+  {
+    category: "Ordering",
+    question: "How do I order goat milk online?",
+    answer: "Choose 500 ml or 1 litre, select delivery in Pune or PCMC, pickup in Baner or your own Porter, and send your request on WhatsApp. We confirm the current batch, final total and timing before accepting your order."
+  },
+  {
+    category: "Ordering",
+    question: "What is the price of goat milk in Pune?",
+    answer: `The listed pack prices are ${packPrices}. Checkout shows an estimated delivery fee where available. We confirm your final total on WhatsApp.`
+  },
+  {
+    category: "Delivery",
+    question: "Where can I find fresh goat milk near me?",
+    answer: "Hello Honey Bunny supplies fresh goat milk from our Kunjirwadi dairy. We serve Pune and nearby PCMC and offer collection in Baner, subject to the current batch.",
+    link: { href: "/delivery-areas", label: "See the listed delivery areas" }
+  },
+  {
+    category: "First batch",
+    question: "Can I buy organic goat milk?",
+    answer: "We’re working toward organic certification. We feed our goats natural feed without synthetic additives."
+  },
+  {
+    category: "Ordering",
+    question: "What should I ask when comparing goat milk suppliers near me?",
+    answer: "Ask where the milk comes from, how it was processed, what storage guidance comes with the batch and what the final delivery total will be.",
+    link: { href: "/journal/how-to-buy-fresh-goat-milk-pune", label: "Read the goat milk buying checklist" }
+  },
+  {
+    category: "First batch",
+    question: "Where can I collect fresh goat milk?",
+    answer: `Collection is in ${site.collectionArea}. Confirm availability and pickup time before travelling. You can also book your own Porter once you have the handover details.`,
+    link: { href: "/journal/goat-milk-near-me-pune", label: "Read the Pune pickup and delivery guide" }
+  },
+  {
+    category: "First batch",
+    question: "Can I add extra packs or goat milk paneer?",
+    answer: "Use the request form if you’d like extra packs, paneer or a combination of pack sizes.",
+    link: { href: "/request-a-batch?product=fresh-goat-milk", label: "Build a milk or paneer request" }
+  },
+  {
+    category: "Ordering",
+    question: "Can I request goat milk every week?",
+    answer: "Yes. Choose daily, alternate-day or twice-weekly delivery over four weeks. We’ll confirm the quantity, price and route before starting your plan, along with your first delivery date and window.",
+    link: { href: "/goat-milk-subscription", label: "Compare goat milk subscription plans" }
+  },
+  {
+    category: "First batch",
+    question: "What does fresh goat milk taste like?",
+    answer: "Goat milk can have a lightly tangy finish and a more noticeable dairy flavour than mild, lightly sweet cow milk. Try it plain or in your usual chai.",
+    link: { href: "/journal/goat-milk-vs-cow-milk", label: "See the taste and nutrition comparison" }
+  },
+  goatMilkLactoseFaq,
+  {
+    category: "First batch",
+    question: "How should I store the milk?",
+    answer: getProduct("fresh-goat-milk").storageSummary!,
+    link: { href: "/journal/how-to-store-fresh-goat-milk", label: "Read the goat milk storage guide" }
+  },
+  {
+    category: "First batch",
+    question: "Is bakri ka doodh the same as goat milk?",
+    answer: "Yes. Bakri ka doodh (बकरी का दूध) is the Hindi name for goat milk. In Marathi it’s called sheliche doodh (शेळीचे दूध)."
+  },
+  {
+    category: "Ordering",
+    lang: "hi",
+    question: "पुणे में ताज़ा बकरी का दूध कहाँ मिलेगा?",
+    answer: "पुणे और पिंपरी-चिंचवड़ में डिलीवरी के लिए अपना पिन कोड डालें या समय तय करके बानेर, पुणे से दूध लें। ऑर्डर करते समय कीमत और डिलीवरी के विकल्प देखें।"
+  },
+  {
+    category: "Ordering",
+    lang: "mr",
+    question: "पुण्यात ताजे शेळीचे दूध कुठे मिळेल?",
+    answer: "पुणे आणि पिंपरी-चिंचवडमध्ये घरपोच डिलिव्हरीसाठी तुमचा पिन कोड टाका किंवा वेळ ठरवून बाणेर, पुणे येथून दूध घ्या. ऑर्डर करताना किंमत आणि डिलिव्हरीचे पर्याय पाहा."
+  }
+];
+const product = getProduct("fresh-goat-milk");
+const crumbs = [{ name: "Home", path: "/" }, { name: product.name, path: product.slug }];
+const orderLink = "#trial-request";
+const guide = withBase("/journal/goat-milk-near-me-pune");
+const packAlt = "Hello Honey Bunny fresh goat milk in 500 ml and 1 litre glass bottles";
+const description = "Buy fresh goat milk in Pune in 500 ml or 1 litre packs. Check prices, request Pune and PCMC delivery, or arrange Baner pickup on WhatsApp.";
+---
+<BaseLayout title={product.seoTitle!} description={description} canonicalPath={product.slug} activePage="milk" batchCtaHref={orderLink} compactMobileHeader nativeScroll image={packPhoto.src} imageAlt={packAlt} schema={breadcrumbSchema(crumbs)}>
+  <main id="main" class="dairy-product-page">
+    <Breadcrumbs items={crumbs} />
+    <DairyProductHero headingId="milk-title" heading="Fresh goat milk" description="Order one pack for delivery in Pune or PCMC, or arrange pickup in Baner." image={packPhoto} imageAlt={packAlt}>
+      <a slot="jump" class="text-link dairy-hero-jump" href={orderLink} data-trial-focus-pack data-analytics-location="fresh_milk_intro" data-analytics-label="Choose a pack">Choose a pack <span aria-hidden="true">↓</span></a>
+      <TrialRequestBuilder mode="whatsapp" />
+      <p class="dairy-extras"><a class="text-link" href={withBase(`/request-a-batch?product=${product.id}`)} data-analytics-location="fresh_milk_mixed_order" data-analytics-label="Request extra packs or paneer">Need extra packs or paneer? <span aria-hidden="true">→</span></a></p>
+    </DairyProductHero>
+
+    <section class="section section-cream" id="milk-delivery" aria-labelledby="milk-delivery-title">
+      <div class="container dairy-information dairy-fulfilment">
+        <div>
+          <h2 id="milk-delivery-title">Goat milk delivery and pickup in Pune</h2>
+          <dl class="dairy-fulfilment-options">
+            <div>
+              <dt>Delivery in Pune and PCMC</dt>
+              <dd>Check your PIN at checkout. We consider requests in Hadapsar, Kharadi, Kothrud and Katraj, plus Pimpri, Chinchwad and Pimple Saudagar. See the <a href={withBase("/delivery-areas")}>localities and scheduled route days</a>.</dd>
+            </div>
+            <div>
+              <dt>Collection in {site.collectionArea}</dt>
+              <dd>Arrange a pickup or book your own Porter. If you’re deciding between the two, read our <a href={guide} data-analytics-location="fresh_milk_delivery_guide" data-analytics-label="Read the Pune pickup and delivery guide">goat milk pickup and delivery guide</a>.</dd>
+            </div>
+          </dl>
+        </div>
+        <div class="dairy-confirmation">
+          <h3>Before we confirm your order</h3>
+          <p>Checkout shows the milk price and any delivery estimate. Add your preferred date to the WhatsApp message if you have one. See <a href={withBase("/delivery-areas")}>how delivery fees are calculated</a>.</p>
+          <p>We confirm the current batch, pack size, final price and pickup time or delivery window before accepting your order.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="milk-faqs" aria-labelledby="milk-faq-title">
+      <div class="narrow">
+        <div class="section-heading">
+          <h2 id="milk-faq-title">Questions before you order?</h2>
+        </div>
+        <FaqAccordion items={faqs} />
+      </div>
+    </section>
+
+    <section class="section section-cream" id="milk-storage" aria-labelledby="milk-storage-title">
+      <div class="container dairy-information">
+        <div>
+          <h2 id="milk-storage-title">Storing fresh goat milk</h2>
+          <p>{product.storageSummary} See our <a href={withBase("/journal/how-to-store-fresh-goat-milk")}>goat milk storage guide</a>.</p>
+        </div>
+        <div>
+          <h2>Dairy safety note</h2>
+          <p>Goat milk contains milk proteins. If you have a suspected or diagnosed cow’s milk protein allergy, ask your clinician before trying goat milk because the proteins can cross-react. For babies under 12 months, use breast milk or age-appropriate commercial infant formula as the main milk drink.</p>
+          <p>Read our <a href={withBase("/journal/goat-milk-benefits-nutrition")}>goat milk benefits and nutrition guide</a> or the <a href={withBase("/faqs")}>ordering and dairy safety FAQs</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="milk-order-again">
+      <div class="container dairy-bottom">
+        <h2 id="milk-order-again">Ready to try a pack?</h2>
+        <a class="button button-primary" href={orderLink} data-trial-focus-pack data-analytics-location="fresh_milk_bottom" data-analytics-label="Choose a fresh goat milk pack">Choose a pack <span aria-hidden="true">↑</span></a>
+      </div>
+    </section>
+  </main>
+</BaseLayout>
