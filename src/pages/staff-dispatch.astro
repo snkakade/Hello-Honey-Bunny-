@@ -438,7 +438,7 @@ const actions = [
   const filters = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-filter]"));
   const referencePattern = /^[a-zA-Z0-9_-]{1,80}$/;
   type QueueOrder = { reference: string; method?: string; stage?: string; status?: string; owner?: string;
-    service_date?: string; productId?: string | null; quantity?: number | null; completedAt?: number };
+    customerName?: string | null; placedAt?: number | null; paidAt?: number | null; productId?: string | null; quantity?: number | null };
   let queue: QueueOrder[] = [];
   let completed: QueueOrder[] = [];
   let filter = "all";
@@ -507,7 +507,6 @@ const actions = [
     return display.length > 12 ? display.slice(0, 8).toUpperCase() : display;
   };
   const packName = (productId: string) => productId === "MILK-1L" ? "1 litre" : productId === "MILK-500" ? "500 ml" : "";
-  const dateLabel = new Intl.DateTimeFormat("en-IN", { day:"numeric", month:"short", timeZone:"Asia/Kolkata" });
   const timestamp = new Intl.DateTimeFormat("en-IN", {dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kolkata"});
   const report = (text: string, error = false) => {
     result.textContent = text;
@@ -707,7 +706,11 @@ const actions = [
       title.className = "desk-row-title";
       const label = document.createElement("strong");
       const pack = order.productId && packName(order.productId);
-      label.textContent = pack && order.quantity ? `${order.quantity} × ${pack} · ${friendly(order.method)}` : friendly(order.method) || "Order";
+      const method = friendly(order.method);
+      label.textContent = order.customerName || "Customer name not recorded";
+      const orderSummary = document.createElement("span");
+      orderSummary.className = "desk-row-meta";
+      orderSummary.textContent = [pack && order.quantity ? `${order.quantity} × ${pack}` : "", method].filter(Boolean).join(" · ");
       const status = document.createElement("span");
       status.className = "desk-badge";
       status.textContent = order.status === "CANCELLED" ? "Cancelled" : filter === "completed" ? "Completed" : friendly(order.status === "REQUESTED" ? "REQUESTED" : order.stage || order.status);
@@ -715,10 +718,14 @@ const actions = [
       title.append(label, status);
       const meta = document.createElement("small");
       meta.className = "desk-row-meta";
-      const day = order.service_date && Date.parse(order.service_date);
-      const date = order.completedAt ? timestamp.format(order.completedAt * 1000) : day ? dateLabel.format(day) : "";
-      meta.textContent = [`#${shortReference(order.reference)}`, date, order.owner ? staffName(order.owner) : "Unassigned"].filter(Boolean).join(" · ");
-      button.append(title, meta);
+      if (typeof order.placedAt === "number" && Number.isSafeInteger(order.placedAt) && order.placedAt > 0) {
+        meta.textContent = `Ordered ${timestamp.format(order.placedAt * 1000)}`;
+      } else if (order.paidAt) {
+        meta.textContent = `Paid ${timestamp.format(order.paidAt * 1000)}`;
+      } else {
+        meta.textContent = "Order time not recorded";
+      }
+      button.append(title, orderSummary, meta);
       button.addEventListener("click", () => { void openOrder(order.reference); });
       row.append(button);
       items.append(row);

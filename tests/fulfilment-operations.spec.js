@@ -301,7 +301,7 @@ test("dispatch guides packing, delivery and handover, then freezes the timer", a
     const { action, note } = route.request().postDataJSON();
     if (action === "SESSION") return route.fulfill({ json: { actor: "SK" } });
     if (action === "QUEUE") {
-      const row = { reference: "fixture-delivery", method: "delivery", stage, owner: "SK" };
+      const row = { reference: "fixture-delivery", method: "delivery", stage, owner: "SK", customerName: "Shrey", placedAt: serverNow - 3600 };
       return route.fulfill({ json: {
         orders: endedAt ? [] : [row],
         completed: endedAt ? [{ ...row, completedAt: endedAt }] : [],
@@ -347,7 +347,12 @@ test("dispatch guides packing, delivery and handover, then freezes the timer", a
   await expect(page.locator("#dispatch-list-items li")).toHaveCount(0);
   await page.getByRole("button", { name: "Completed (1)", exact: true }).click();
   await expect(page.locator("#dispatch-list-items li")).toHaveCount(1);
-  await page.getByRole("button", { name: /Delivery Completed/ }).click();
+  const completedCard = page.getByRole("button", { name: /Shrey Completed/ });
+  await expect(completedCard).toContainText(`Ordered ${new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata"
+  }).format((serverNow - 3600) * 1000)}`);
+  await expect(completedCard).not.toContainText("#FIXTURE");
+  await completedCard.click();
   await expect(page.locator("#dispatch-timer-label")).toHaveText("Time to handover");
 });
 
@@ -500,7 +505,7 @@ test("offline paid orders are retry-safe, reserve stock, enter dispatch and proj
     expect(sqlite.prepare("SELECT available FROM checkout_stock WHERE product_id='MILK-500'").get().available).toBe(1);
     expect(sqlite.prepare("SELECT COUNT(*) AS n FROM orders").get().n).toBe(1);
     expect(await (await send({ action: "QUEUE" }, auth)).json()).toMatchObject({
-      orders: [{ reference, owner: null, stage: "WAITING", quantity: 2 }]
+      orders: [{ reference, owner: null, stage: "WAITING", quantity: 2, customerName: "Offline Customer", placedAt: expect.any(Number) }]
     });
     expect(await (await send({ reference }, auth)).json()).toMatchObject({
       customerName: "Offline Customer", recipient: "+919876543210", receivedBy: "MW", discountPaise: 3500,

@@ -302,7 +302,10 @@ async function handle(request: Request, env: Env) {
         return "error" in result ? json({ error: result.error }, result.status) : json(result, 201);
       }
       if (action === "QUEUE") {
-        const queueOrders = `SELECT o.id,COALESCE(q.id,o.id) AS reference,q.method,q.service_date,w.owner,w.stage,o.fulfilment_status AS status,
+        const queueOrders = `SELECT o.id,COALESCE(q.id,o.id) AS reference,q.method,w.owner,w.stage,o.fulfilment_status AS status,
+            CASE WHEN json_valid(q.snapshot) THEN NULLIF(trim(json_extract(q.snapshot,'$.checkoutContact.name')), '') END AS customerName,
+            CASE WHEN json_valid(q.snapshot) THEN json_extract(q.snapshot,'$.checkoutContact.submittedAt') END AS placedAt,
+            (SELECT MIN(p.captured_at) FROM payments p WHERE p.order_id=o.id) AS paidAt,
             (SELECT CASE WHEN COUNT(*)=1 THEN MIN(product_id) END FROM order_items WHERE order_id=o.id) AS productId,
             (SELECT SUM(quantity) FROM order_items WHERE order_id=o.id) AS quantity`;
         const queueSource = `FROM fulfilment_work w JOIN orders o ON o.id=w.order_id
